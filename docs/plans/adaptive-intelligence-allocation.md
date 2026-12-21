@@ -4,7 +4,7 @@
 
 Make adaptive intelligence allocation the primary long-term purpose of Conatus: dynamically allocate local and cloud capabilities, reasoning effort and relevant context throughout a task to achieve reliable outcomes with minimum unnecessary resource consumption.
 
-**Next priority** · Implement this plan, starting with model and effort recommendations in Effort Check. Defer further benchmark testing and [Codex versus Cona comparisons](vscode-codex-vs-cona.md) until the adaptive implementation is ready to evaluate. Keep the focused verification needed to deliver each milestone.
+**Next priority** · Evaluate the bounded policy and its baselines. The [Codex versus Cona comparison](vscode-codex-vs-cona.md) remains a separate benchmark.
 
 [Codebase refactoring](completed/codebase-refactoring.md) is complete. Context allocation and adaptive execution follow the initial advisory scope.
 
@@ -14,9 +14,9 @@ Maintain the unified Guide/Work experience as the secondary objective and first 
 
 - [x] M1 - **Establish the Effort Check baseline and define the model and effort recommendation contract**
 - [x] M2 - **Recommend and apply a supported model and effort pair in Effort Check**
-- [ ] M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
-- [ ] M4 - **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
-- [ ] M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
+- [x] M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
+- [x] M4 - **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
+- [x] M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
 - [ ] M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
 
 ## Decisions and dependencies
@@ -27,7 +27,7 @@ Keep context preparation, adaptive execution, outcome feedback and budget polici
 
 ## Next action
 
-M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
+M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
 
 ## Activity
 
@@ -51,3 +51,21 @@ Recorded the agreed strategic direction: adaptive intelligence allocation is the
 - Verified · M2 - **Recommend and apply a supported model and effort pair in Effort Check**
 - Evidence · All 406 tests and the extension bundle passed. Work, Guide and reviewed Work tests covered applying a pair, rejecting a withdrawn candidate and sending with the chosen pair. The development host showed the live Work catalogue, keyboard disclosure, Escape and Low effort applied to a draft. The Apple checker built and returned a supported pair for the precise edit. ChatGPT assessment stayed on Connecting in the development host, so cross-model Send was verified with fixtures.
 - Documentation · [Effort Check UX](../effort-check.md#composer) and [draft assessment architecture](../architecture.md#draft-assessment).
+
+### 2026-12-21 · Local evaluation
+
+- Verified · M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
+- Evidence · The six conditions produced 72 observations. Model-and-effort advice with original context matched the rubric in 12 of 12 trials and passed nine independent acceptance checks. Fixed Low passed ten. Seven of 12 generated briefs preserved all required facts, and adding preparation lowered accepted results to six while raising total tokens and elapsed time. Keep brief generation and model advice opt-in.
+- Documentation · [M3 local evaluation](../adaptive-intelligence-allocation.md#m3-local-evaluation).
+
+### 2026-12-21 · Bounded allocation verification
+
+- Verified · M4 - **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
+- Evidence · CLI integration dispatched an approved higher-effort checkpoint with the existing model. Policy tests exercised reduction, reported and uncertain evidence, unsupported effort and the approved maximum. Sidebar integration checked explicit opt-in and invalid budgets. Conatus opened its sidebar in the isolated Extension Development Host.
+- Documentation · [Bounded Work allocation](../adaptive-intelligence-allocation.md#m4-and-m5-bounded-work-allocation).
+
+### 2026-12-21 · Budget verification
+
+- Verified · M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
+- Evidence · CLI integration correlated an escalation with observed test and token records and retained Work evidence when the budget stopped Guide. A live fixture exceeded its 250,000-token cap in its first Work turn. The CLI recorded 786,078 tokens and observed verification, then paused before the next request. Unit checks covered tool and elapsed limits and missing observations.
+- Documentation · [Local usage and quality](../architecture.md#local-usage-and-quality).

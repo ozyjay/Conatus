@@ -46,7 +46,7 @@ async function generateBrief(connection, local, { provider, modelId, effort, tem
   if (!model || (effort !== '' && !model.efforts.includes(effort))) throw new Error('Invalid brief settings.');
   if (provider === 'chatgpt') return connection.brief(text, signal, model, effort, instructions, onUsage);
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180000)]);
-  if (provider === 'ollama') return briefWithOllama(modelId, instructions, text, effort, deadline);
+  if (provider === 'ollama') return briefWithOllama(modelId, instructions, text, effort, deadline, onUsage);
   if (provider === 'apple') return apple.brief(instructions, text, deadline);
   throw new Error('Unknown brief provider.');
 }

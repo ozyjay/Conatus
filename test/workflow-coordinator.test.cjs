@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {WorkflowCoordinator} = require('../src/workflow/workflow.cjs');
+const {WorkBudget} = require('../src/workflow/work-allocation.cjs');
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -85,6 +86,24 @@ test('failed verification prevents review and commit despite a positive display 
   assert.equal(workflow.state.stage,'paused');
   assert.equal(workflow.git,undefined);
   assert.deepEqual(calls.slice(calls.indexOf('verify')),['verify','save paused']);
+});
+
+test('an exhausted allocation budget saves Work evidence and grants no further request', async () => {
+  const {workflow,record,calls} = fixture();
+  workflow.workBudget = new WorkBudget({tokens:10,minutes:10,tools:10,maxEffort:'high'});
+  workflow.work.metrics = {record:assert.fail,observation:(workflowId,kind,key,value) => {
+    assert.deepEqual([workflowId,kind,key,value],[workflow.state.id,'codex','task',record.id]);
+    return {id:'observed',total:10,toolCalls:1};
+  }};
+  workflow.finished(record);
+  await settle();
+  assert.equal(workflow.state.stage,'paused');
+  assert.match(workflow.state.reason,/token budget/);
+  assert.equal(workflow.authorised,false);
+  assert.equal(workflow.workBudget,undefined);
+  assert.ok(calls.includes('work'));
+  assert.ok(!calls.includes('assess'));
+  assert.ok(!calls.includes('commit'));
 });
 
 test('pause during the committing write prevents the Git operation', async () => {

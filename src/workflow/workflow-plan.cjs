@@ -1,4 +1,5 @@
 const {supported} = require('./workflow-effort.cjs');
+const {validBudget} = require('./work-allocation.cjs');
 const evidenceLimit = 600;
 
 function validateAutomation(config, previous, {share,version,model,hasPlans}) {
@@ -12,6 +13,8 @@ function validateAutomation(config, previous, {share,version,model,hasPlans}) {
     throw Error('Milestone commits require a saved project plan.');
   if (config.adaptiveWork !== undefined && (config.adaptiveWork !== true || config.runUntilComplete !== true))
     throw Error('Adaptive Work effort requires Run until complete.');
+  if (config.workBudget !== undefined && (config.adaptiveWork !== true || !validBudget(config.workBudget)))
+    throw Error('Approve a Work effort limit and a positive token, time and tool-call budget.');
   if (config.runUntilComplete !== undefined && (config.runUntilComplete !== true || !config.plan))
     throw Error('Run until complete requires a milestone plan.');
   if (!share || config.version !== version || typeof config.goal !== 'string' ||

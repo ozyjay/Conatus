@@ -8,6 +8,7 @@ const { lock } = require('proper-lockfile');
 const { asError } = require('../errors.cjs');
 const { ProjectPlans } = require('../workflow/project-plans.cjs');
 const { planBenchmark } = require('../usage/plan-benchmark.cjs');
+const { validBudget } = require('../workflow/work-allocation.cjs');
 const { guideProvider } = require('./guide.cjs');
 const { createPlanServices } = require('./services.cjs');
 const { stateRoot, planStateDirectory, prepareState, openStorage } = require('./storage.cjs');
@@ -18,12 +19,14 @@ const help = `Cona · run a saved Conatus milestone plan
   npm run cona -- run PLAN.md [--workspace DIR] (--chatgpt | --ollama TAG)
       [--guide-model ID] [--guide-effort LEVEL] [--work-model ID] [--work-effort LEVEL]
       [--workspace-reads] [--run-until-complete] [--adapt-work-effort] [--codex-path FILE] [--state-dir DIR]
+      [--allocation-tokens N --allocation-minutes N --allocation-tools N --allocation-max-effort LEVEL]
   npm run --silent cona -- benchmark PLAN.md [--workspace DIR] [--state-dir DIR]
 
 Guide web search and repository skill reads are off. Workspace reads are opt-in.
 Run until complete grants approval for verified milestone continuation in this process.
 Otherwise each dispatch needs an interactive confirmation. With run until complete,
 adapt Work effort uses local rules for later milestones after verified progress.
+Provide all four allocation limits to require observed usage and pause at request boundaries.
 Codex keeps its own sandbox and approval policy. CLI state is separate from the VS Code sidebar.
 `;
 
@@ -43,6 +46,10 @@ const commands = {
     'workspace-reads': { type: 'boolean' },
     'run-until-complete': { type: 'boolean' },
     'adapt-work-effort': { type: 'boolean' },
+    'allocation-tokens': { type: 'string' },
+    'allocation-minutes': { type: 'string' },
+    'allocation-tools': { type: 'string' },
+    'allocation-max-effort': { type: 'string' },
     'codex-path': { type: 'string' },
   },
 };
@@ -51,6 +58,7 @@ const commands = {
  * help?:boolean, workspace?:string, 'state-dir'?:string, chatgpt?:boolean, ollama?:string,
  * 'guide-model'?:string, 'guide-effort'?:string, 'work-model'?:string, 'work-effort'?:string,
  * 'workspace-reads'?:boolean, 'run-until-complete'?:boolean, 'adapt-work-effort'?:boolean, 'codex-path'?:string
+ * 'allocation-tokens'?:string, 'allocation-minutes'?:string, 'allocation-tools'?:string, 'allocation-max-effort'?:string
  * }} CliFlags
  */
 
@@ -72,12 +80,19 @@ function options(args) {
   if (values['adapt-work-effort'] && !values['run-until-complete']) {
     throw Error('--adapt-work-effort requires --run-until-complete.');
   }
+  let workBudget;
+  if (Object.keys(values).some(key => key.startsWith('allocation-'))) {
+    workBudget = {tokens:Number(values['allocation-tokens']),minutes:Number(values['allocation-minutes']),
+      tools:Number(values['allocation-tools']),maxEffort:values['allocation-max-effort']};
+    if (!values['adapt-work-effort'] || !validBudget(workBudget))
+      throw Error('Provide all four valid allocation limits with --adapt-work-effort.');
+  }
   return {
     command, workspace, plan: positionals[0], root: stateRoot(values['state-dir']), ollama: values.ollama,
     guideModel: values['guide-model'], guideEffort: values['guide-effort'], workModel: values['work-model'],
     workEffort: values['work-effort'], workspaceReads: values['workspace-reads'] === true,
     runUntilComplete: values['run-until-complete'] === true, adaptiveWork: values['adapt-work-effort'] === true,
-    codexPath: values['codex-path'],
+    codexPath: values['codex-path'], workBudget,
   };
 }
 
@@ -126,6 +141,10 @@ async function runMilestones(config, services, doc, prompt, signal) {
     (config.adaptiveWork ? ' · adapt later Work effort' : ''));
   write('Guide · ' + chat.connection.chatModel.id + ' · ' + (guideEffort || 'default') +
     (config.workspaceReads ? ' · workspace reads enabled' : ''));
+  if (config.workBudget) {
+    const {tokens,minutes,tools,maxEffort} = config.workBudget;
+    write('Allocation limits · ' + tokens + ' tokens · ' + minutes + ' minutes · ' + tools + ' recorded tool activities · ' + maxEffort + ' effort');
+  }
   const automation = () => {
     workflow.reconcile();
     const state = workflow.state;
@@ -133,7 +152,8 @@ async function runMilestones(config, services, doc, prompt, signal) {
     return { goal: current.goal, plan: { pending: current.plan.pending, notes: current.plan.notes },
       planTask: state?.task, version: workflow.version, effort: guideEffort, adaptive: false,
       ...(config.runUntilComplete && { runUntilComplete: true }),
-      ...(config.adaptiveWork && { adaptiveWork: true }) };
+      ...(config.adaptiveWork && { adaptiveWork: true }),
+      ...(config.workBudget && {workBudget:config.workBudget}) };
   };
 
   if (workflow.state) {
@@ -157,7 +177,8 @@ async function runMilestones(config, services, doc, prompt, signal) {
     if (state?.stage === 'complete') return 0;
     if (state?.stage === 'paused') {
       const review = workflow.lastReview(state);
-      write(review?.decision && review.reply || state.reason);
+      if (state.reason) write(state.reason);
+      if (review?.decision && review.reply !== state.reason) write(review.reply);
       const work = codex.entries.find(entry => entry.taskId === state.task);
       if (work?.error) write('Work · ' + work.error);
       return 2;

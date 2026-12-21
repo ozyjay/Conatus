@@ -4,6 +4,7 @@ const transitions = require('./workflow-transitions.cjs');
 const {validateAutomation,planMarkdown} = require('./workflow-plan.cjs');
 const {preparePlan,saveReview} = require('./project-plans.cjs');
 const {recentActivity} = require('./workflow-review.cjs');
+const {WorkBudget} = require('./work-allocation.cjs');
 
 // Live consent is never restored from workspace state.
 class WorkflowCoordinator {
@@ -13,6 +14,8 @@ class WorkflowCoordinator {
   localReview = false;
   /** @type {string|undefined} */
   workFallback;
+  /** @type {WorkBudget|undefined} */
+  workBudget;
   version = 1;
   constructor({store,plans,warn,handover,history,reviewer,publish,verify}) {
     this.plans = plans;
@@ -169,6 +172,7 @@ class WorkflowCoordinator {
     this.git = undefined;
     this.runUntilComplete = false;
     this.workFallback = undefined;
+    this.workBudget = undefined;
     this.localReview = false;
     this.controller?.abort();
     if (stopReview) this.chat.stop();
@@ -240,6 +244,8 @@ class WorkflowCoordinator {
     this.localReview = config.localReview === true;
     if (!config.adaptiveWork) this.workFallback = undefined;
     else if (old?.stage !== 'continuing') this.workFallback = record.effort;
+    if (!config.workBudget) this.workBudget = undefined;
+    else if (old?.stage !== 'continuing') this.workBudget = new WorkBudget(config.workBudget);
     this.authorised = true;
     this.set('working');
   }
@@ -320,6 +326,13 @@ class WorkflowCoordinator {
     return !signal.aborted && this.state === w && this.authorised;
   }
 
+  observeBudget(kind, key, id) {
+    const budget = this.workBudget;
+    if (!budget) return;
+    const row = this.work.metrics?.observation?.(this.state.id,kind,key,id);
+    return budget.observe(row);
+  }
+
   async advance(w, review, record, signal) {
     const revision = this.h.revision();
     try {
@@ -355,8 +368,12 @@ class WorkflowCoordinator {
     this.revision = revision;
     await Promise.all([this.set(next.stage), this.h.stores.codex.flush(), this.history.save()]);
     if (!this.current(w,signal)) return;
+    const spent = this.observeBudget('codex','task',record.id);
+    if (spent) return this.pause(spent);
     const check = await this.reviewer.assess(w,entry,record.summary,signal);
     if (!this.current(w,signal) || !check) return;
+    const checkSpent = check.checkId === undefined ? this.workBudget?.exhausted() : this.observeBudget('check','checkId',check.checkId);
+    if (checkSpent) return this.pause(checkSpent);
     const checked = transitions.afterCheck(w,this.authorised,check.question);
     if (!checked) return;
     if ('reason' in checked) return this.pause(checked.reason);
@@ -365,6 +382,8 @@ class WorkflowCoordinator {
     if (!this.current(w,signal)) return;
     if (revision !== this.h.revision() || this.chat.active || this.work.active || this.h.pending || this.h.preview)
       return this.pause('Conversation changed. Review before retrying.');
+    const exhausted = this.workBudget?.exhausted();
+    if (exhausted) return this.pause(exhausted);
     const context = {entry,summary:record.summary,activity,recovery,check,localReview:this.localReview};
     if (!this.reviewer.start(w,context,review => this.reviewed(w,review,record,signal)))
       this.pause('Guide is unavailable.');
@@ -398,9 +417,14 @@ class WorkflowCoordinator {
     const outcome = transitions.afterReview(w,review,{runUntilComplete:this.runUntilComplete,commitError});
     if (!outcome) return;
     if (outcome.stage === 'paused') return this.pause(outcome.reason);
-    if (outcome.stage === 'continuing') return void this.advance(w,review,record,signal);
+    if (outcome.stage === 'continuing') {
+      const spent = this.observeBudget('chat','turn',review.id);
+      if (spent) return this.pause(spent);
+      return void this.advance(w,review,record,signal);
+    }
     this.runUntilComplete = false;
     this.workFallback = undefined;
+    this.workBudget = undefined;
     this.localReview = false;
     this.git = undefined;
     if (outcome.stage === 'complete') this.authorised = false;

@@ -28,8 +28,9 @@ function planBenchmark(doc, rows) {
   const remote = checks.filter(r => r.provider === 'chatgpt');
   const localReviews = matched.filter(r=>r.localReview).length;
   const turns = [...matched.filter(r=>!r.localReview),...remote].map(
-    ({kind,start,end,model,effort,total,input,cached,output,reasoning,status,step,recommendation,applied}) =>
-      ({kind,start,end,model,effort,total,input,cached,output,reasoning,status,step,
+    ({kind,start,end,model,effort,total,input,cached,output,reasoning,status,step,recommendation,applied,
+      verification,toolCalls,allocationPolicy,allocationReason}) =>
+      ({kind,start,end,model,effort,total,input,cached,output,reasoning,status,step,verification,toolCalls,allocationPolicy,allocationReason,
         ...(recommendation && {recommendation,applied:applied === true})}));
   const brief = objective(doc).trim().replace(/\r\n/g,'\n');
   return {brief,report:{kind:'conatus',revision:matched[0].revision,

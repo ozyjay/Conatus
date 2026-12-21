@@ -1,4 +1,4 @@
-const {activityCounts} = require('./task-result.cjs');
+const {activityCounts,verificationEvidence} = require('./task-result.cjs');
 const { randomUUID } = require('node:crypto');
 const key = 'usage.local.v1';
 const retention = 30 * 86400000;
@@ -112,8 +112,13 @@ class Metrics {
     row.status = entry.status;
     row.recovered = true;
     const {commands, failures, changes} = activityCounts(entry);
-    Object.assign(row, {commands, failures, changes});
+    Object.assign(row, {commands, failures, changes, verification:verificationEvidence(entry).outcome});
     this.update();
+  }
+
+  observation(workflow, kind, key, value) {
+    return this.rows.findLast(row => row.session === this.session && row.workflow === workflow &&
+      row.kind === kind && row[key] === value);
   }
 
   /**
@@ -121,10 +126,12 @@ class Metrics {
    * @param {{start?:number, checkId?:number|string, model?:string, provider?:string, effort?:string,
    *   recommendation?:string, recommendedModel?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
    *   turn?:string, task?:string, correction?:string, chars?:number, commands?:number,
-   *   depth?:string, localReview?:boolean, revision?:string, step?:number, allowance?:Promise<unknown>, workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number}} data
+   *   depth?:string, localReview?:boolean, revision?:string, step?:number, allowance?:Promise<unknown>, workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number, toolCalls?:number,
+   *   verification?:string, allocationPolicy?:number, allocationReason?:string}} data
    */
   record(kind, {start, checkId, model, provider, effort, recommendation, recommendedModel, status, usage = [], origin, turn, task,
-      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback, step, allowance, revision, depth, localReview}) {
+      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback, step, allowance, revision, depth, localReview,
+      toolCalls, verification, allocationPolicy, allocationReason}) {
     const end = Date.now();
     const row = {id:randomUUID(), session:this.session, kind, start:count(start) ? Math.min(start,end) : end, end,
       model:typeof model === 'string' && /^[\w.:/-]{1,100}$/.test(model) ? model : undefined,
@@ -137,7 +144,12 @@ class Metrics {
     row.workflow = workflow ?? (correction && this.rows.find(r => r.task === correction)?.workflow)
       ?? (origin && this.rows.find(r => r.turn === origin)?.workflow)
       ?? origin ?? turn ?? row.id;
-    for (const [name,value] of Object.entries({chars,commands,failures,changes})) if (count(value)) row[name] = value;
+    for (const [name,value] of Object.entries({chars,commands,failures,changes,toolCalls})) if (count(value)) row[name] = value;
+    if (kind === 'codex' && ['observed','reported','failed','unknown'].includes(verification ?? '')) row.verification = verification;
+    if (kind === 'codex' && allocationPolicy === 1 && ['escalated','de-escalated','retained'].includes(allocationReason ?? '')) {
+      row.allocationPolicy = allocationPolicy;
+      row.allocationReason = allocationReason;
+    }
     for (const field of tokenFields) {
       if (usage.length && usage.every(u => count(u?.[field]))) row[field] = usage.reduce((n,u) => n+(u?.[field] ?? 0),0);
     }

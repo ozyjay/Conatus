@@ -1,4 +1,5 @@
 const {workEffort} = require('./workflow-effort.cjs');
+const {allocateWork, withinEffortLimit} = require('./work-allocation.cjs');
 const {asError} = require('../errors.cjs');
 const {WorkflowCoordinator} = require('./workflow.cjs');
 const {WorkflowStore} = require('./workflow-store.cjs');
@@ -54,6 +55,8 @@ class WorkflowApplication {
       proposal = this.tasks.proposal(message);
     }
     const {automation} = message;
+    if (automation?.workBudget && !withinEffortLimit(request.effort, automation.workBudget.maxEffort))
+      throw Error('Choose an initial Work effort within the approved effort limit.');
     const source = automation && this.workflow.projectFor(this.tasks.chat.entries[preview.index]);
     const validate = () => {
       const {checkpoint,attachment} = preview;
@@ -85,12 +88,22 @@ class WorkflowApplication {
         w.id !== id || w.task !== taskId || w.review !== reviewId || previous?.state !== 'completed')
       throw Error('Milestone approval changed.');
     const proposal = this.tasks.continuation({chat:w.chat,codex:w.codex,draft:w.plan.pending[0],reviewId},previous);
-    if (workflow.workFallback !== undefined) {
+    const budget = workflow.workBudget;
+    if (budget) {
+      const exhausted = budget.exhausted();
+      if (exhausted) return workflow.pause(exhausted);
+      const entry = this.tasks.codex.entries.find(item => item.taskId === previous.id);
+      try {
+        Object.assign(proposal.request,allocateWork(w.plan.pending[0],proposal.preview.model,previous.effort,
+          entry && verificationEvidence(entry),budget.limits.maxEffort));
+      } catch (error) { return workflow.pause(asError(error).message); }
+    } else if (workflow.workFallback !== undefined) {
       Object.assign(proposal.request,workEffort(w.plan.pending[0],proposal.preview.model,workflow.workFallback));
     }
     const automation = {goal:w.goal,plan:w.plan,adaptive:w.adaptive,effort:w.effort,
       ...(workflow.localReview && {localReview:true}),
       ...(workflow.workFallback !== undefined && {adaptiveWork:true}),
+      ...(budget && {workBudget:budget.limits}),
       planTask:w.task,version:workflow.version,runUntilComplete:true,commitMilestones:workflow.git ? true : undefined};
     workflow.validate(automation,true,w.codex);
     this.dispatch(proposal,automation,w,workflow.git);

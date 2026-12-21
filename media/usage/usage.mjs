@@ -297,6 +297,8 @@ export function usagePanel(post) {
         }
         if (row.chars) add('p','Estimated handover · ~' + Math.ceil(row.chars/4) + ' tokens',item);
         if (row.kind === 'codex') {
+          if (row.allocationReason) add('p','Work effort ' + row.allocationReason,item);
+          if (row.verification) add('p','Verification evidence · ' + row.verification,item);
           add('p',number(row.changes) + ' file activity groups · ' + number(row.commands) + ' commands · ' + number(row.failures) + ' failed',item);
           const label = add('label','Acceptance criteria ',item);
           const select = add('select','',label);

@@ -46,6 +46,35 @@ Use the destination capability lookup and existing per-draft effort and submissi
 - Exercise Work from pending check through Send, and from valid advice through Apply and Send. Check late results after a draft, mode, context or catalogue change, and rejection if live support changes between Apply and Send. Verify that updates are atomic, the route stays explicit, preferences survive acceptance and a rejected submission retains the draft. Cover Guide and reviewed Work isolation when those surfaces adopt the contract.
 - In the VS Code Extension Development Host, verify the compact chip and keyboard disclosure in a narrow sidebar, Escape, checking while editing, applying the pair, and sending before and after applying. Use the live catalogue and record the CLI version exercised. Keep comparative runs for the evaluation milestone.
 
+## M3 local evaluation
+
+Run `node scripts/allocation-benchmark.mjs qwen4-review:64k qwen4:35b-a3b-nvfp4 3` to reproduce the synthetic comparison. It uses four held-out drafts covering a copy change, an intermittent worker restart, an ambiguous goal and a contextual follow-up. Each condition runs three times in rotating order. Each request starts without an earlier reply. The verifier reads only the returned JSON and checks the required values or question independently of Effort Check. The brief check requires every listed fact to survive in the brief. It counts omissions and does not assess all possible changes in meaning.
+
+The 21 December 2026 comparison used Node.js 24.15.0 and Ollama 0.40.25 on an Apple M5 Pro with 64 GB. Both tags reported the MLX runner and NVFP4 quantisation. The primary tag uses a 65,536-token context and the alternate uses the server default. The primary and alternate digests began `9e39e8371f2b` and `3586b16b4539`. The processor was entirely GPU for the primary tag. A memory sample during the comparison reported 56% free. The tool-free calls used loopback, with neither workspace access nor a Codex agent, external approval, automatic milestone dispatch or milestone commits. The configured Codex reviewer was `user` with `on-request` and `workspace-write`, and did not take part in this comparison.
+
+| Condition | Rubric agreement | Accepted results | Observed total tokens | Preparation and assessment tokens | Sum of elapsed seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Primary at fixed Low | 6/12 | 10/12 | 5,198 | 0 | 56.2 |
+| Primary at fixed High | 6/12 | 9/12 | 6,904 | 0 | 73.7 |
+| Alternate at fixed Low | 6/12 | 9/12 | 4,729 | 0 | 75.8 |
+| Existing local rules | 6/12 | 8/12 | 3,370 | 0 | 66.1 |
+| Model-and-effort advice with original context | 12/12 | 9/12 | 14,021 | 10,390 | 69.2 |
+| Structured brief followed by model-and-effort advice | 10/12 | 6/12 | 22,862 | 18,393 | 127.0 |
+
+Seven of the 12 briefs retained all required facts. Briefs totalled 5,976 characters compared with 2,346 for the original exchanges. High passed all three restart tasks on the primary tag, while Low passed one. The model checker retained the primary tag for every recommendation. The alternate fixed condition measures the effect of the installed tag and its configuration. These tags share a reported model family and quantisation.
+
+Keep reviewed briefs available on demand. Use original reviewed context for automatic continuation. Keep model-and-effort advice advisory. This sample provides evidence on the first four synthetic task contracts and no comparative result for Sol, Astra, a distinct model family, cloud cost, longer handovers or automatic workspace edits.
+
+## M4 and M5 bounded Work allocation
+
+Choose **Run until complete → Adapt later Work effort → Require observed usage and set allocation limits** when reviewing a plan. The limits bind to that approved sequence and cover Work, automatic Guide reviews and review checks. Review the destination and initial Work effort before dispatch. Pausing, restarting or changing the linked conversations withdraws live continuation. A resumed Guide review requires a fresh Work approval for the next sequence.
+
+The policy uses the next checklist title and the previous Work exchange’s structured verification after Guide accepts a milestone. Routine follow-ups can de-escalate after an observed clean pass. Riskier milestones can escalate within the approved Low to High range. A reported pass or successful rerun retains the current effort if the next title would otherwise lower it. Unclear scope, unresolved evidence or an unsupported effort returns to task review. The next title remains the Work request. Guide’s suggestions remain background, and the same Work provider, model, thread and permission settings apply. No Work task is replayed automatically.
+
+Conatus checks the token, recorded tool-activity and elapsed-time limits between requests. An in-flight provider operation can cross a limit before its measurements arrive. A reached limit or unavailable usage pauses before another request. CLI and VS Code accept the same limits. Ollama Work uses named effort values advertised by the current local tag and rechecks support at dispatch. [Ollama Responses compatibility](https://docs.ollama.com/api/openai-compatibility#responses-api)
+
+Usage links the model, effort decision, task status and verification evidence through the existing task and workflow IDs. The request view distinguishes observed, reported, failed and unknown verification. The workspace record contains numeric usage and classifications. The policy uses provider totals during its live approval and never uses handover size estimates or account-wide allowance changes as a token measurement. Provider tokens, subscription allowance, purchased credits, API billing and local inference are distinct measurements. Public credit rates and weekly percentages cannot establish this plan’s observed charge. [Shared usage limits](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits) · [Credit rates](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business) · [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
+
 ## Design and evaluation criteria
 
 ### Product direction

@@ -1,5 +1,5 @@
 const { asError } = require('../errors.cjs');
-const {activityCounts} = require('../usage/task-result.cjs');
+const {activityCounts, verificationEvidence} = require('../usage/task-result.cjs');
 const { randomUUID } = require('node:crypto');
 const { difference } = require('../usage/metrics.cjs');
 const {workInstructions} = require('../workspace/project-guidance.cjs');
@@ -75,7 +75,7 @@ class CodexSession {
   onConnected;
   /** @type {((result:{loginId?:string, success?:boolean, error?:string}) => void) | undefined} */
   loginComplete;
-  /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'|'readRevision'> | undefined} */
+  /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'|'readRevision'> & Partial<Pick<import('../usage/metrics.cjs').Metrics, 'observation'>> | undefined} */
   metrics;
   /** @type {Pick<AppServer, 'request'> & Partial<Pick<AppServer, 'close' | 'closed'>> | undefined} */
   server;
@@ -195,7 +195,12 @@ class CodexSession {
         throw Error('Codex did not confirm the local Ollama endpoint.');
       }
       this.configureModels(config, []);
-      this.model.name = 'Ollama · ' + this.ollama;
+      const {localChatModel} = require('../providers/ollama-chat.cjs');
+      const local = await localChatModel(this.ollama,AbortSignal.timeout(5000));
+      const model = {...this.model,name:'Ollama · ' + this.ollama,
+        efforts:local.efforts.filter(effort => supportedEfforts.has(effort)), defaultEffort:local.defaultEffort};
+      if (!model.efforts.includes(model.defaultEffort)) model.defaultEffort = model.efforts[0] ?? '';
+      this.automaticModel = this.model = model;
       this.needsLogin = false;
       return;
     }
@@ -587,6 +592,8 @@ class CodexSession {
       status, model:active.model.id, effort:active.entry.effort, chars:active.entry.attachment?.text.length,
       recommendation:active.task?.recommendation ?? active.options?.recommendation,
       applied:active.task?.applied ?? active.options?.applied,
+      allocationPolicy:active.task?.allocationPolicy, allocationReason:active.task?.allocationReason,
+      toolCalls:active.entry.activities.length, verification:verificationEvidence(active.entry).outcome,
       ...activityCounts(active.entry),
       usage:[difference(active.baseline,active.tokens)],
     });

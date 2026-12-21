@@ -68,7 +68,7 @@ function createProviders(context, { post, workflowChanged, log }) {
   function workflowChecker() {
     const selected = localChecker;
     if (selected) return {...selected, verify:selected.provider === 'apple' ? apple.brief :
-      (prompt,text,signal) => briefWithOllama(selected.model,prompt,text,'',signal)};
+      (prompt,text,signal,onUsage) => briefWithOllama(selected.model,prompt,text,'',signal,onUsage)};
     return !local && assessment.assessmentEnabled ?
       {provider:'chatgpt', model:assessment.model?.id, assess:(input,signal) => assessment.assess(input,signal)} : undefined;
   }

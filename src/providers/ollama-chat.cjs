@@ -1,5 +1,5 @@
 const {lookupPublicWeb, searchNotRun} = require('./searxng.cjs');
-const {localInfo, localModelError} = require('./ollama-assessment.cjs');
+const {localInfo, localModelError, ollamaUsage} = require('./ollama-assessment.cjs');
 const {qwenProfiles} = require('./local-routing.cjs');
 const {guideInstructions, guideReviewInstructions} = require('../workspace/project-guidance.cjs');
 const diagramInstructions = require('../workspace/diagram-instructions.cjs');
@@ -94,12 +94,7 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
         if (!searching && !repairing && !assistant.tool_calls.length) onDelta(delta);
       }
       done = part.done === true;
-      if (done && onUsage) {
-        const {prompt_eval_count:input, prompt_eval_cached_count:cached, eval_count:output} = part;
-        const count = value => Number.isSafeInteger(value) && value >= 0;
-        const total = count(input) && count(output) ? input + output : undefined;
-        onUsage(count(total) ? {input, output, total, ...(count(cached) && cached <= input && {cached})} : undefined);
-      }
+      if (done) onUsage?.(ollamaUsage(part));
     }
     for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
       const lines = (buffer + chunk).split('\n');

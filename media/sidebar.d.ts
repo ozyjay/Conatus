@@ -194,6 +194,13 @@ interface SidebarElements {
   'flow-policy': HTMLElementTagNameMap['select'];
   'flow-work-field': HTMLElementTagNameMap['label'];
   'flow-work-adaptive': HTMLElementTagNameMap['input'];
+  'flow-budget-field': HTMLElementTagNameMap['div'];
+  'flow-budget': HTMLElementTagNameMap['input'];
+  'flow-budget-limits': HTMLElementTagNameMap['div'];
+  'flow-budget-effort': HTMLElementTagNameMap['select'];
+  'flow-budget-tokens': HTMLElementTagNameMap['input'];
+  'flow-budget-minutes': HTMLElementTagNameMap['input'];
+  'flow-budget-tools': HTMLElementTagNameMap['input'];
   'flow-policy-info': HTMLElementTagNameMap['p'];
   'flow-commit-field': HTMLElementTagNameMap['label'];
   'flow-commit': HTMLElementTagNameMap['input'];

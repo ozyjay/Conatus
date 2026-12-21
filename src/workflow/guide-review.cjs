@@ -38,7 +38,8 @@ class GuideReview {
     if (signal.aborted) return;
     const choice = reviewEffort(w,model,advice);
     this.chat.metrics?.record('check',{start,checkId,provider:checker?.provider ?? 'rules',model:checker?.model,
-      workflow:w.id, automatic:true, usage, recommendation:choice.recommendation, status:choice.status});
+      workflow:w.id, automatic:true, usage:checker ? usage : [{total:0}], toolCalls:0,
+      recommendation:choice.recommendation, status:choice.status});
     return {checkId,...choice};
   }
 
@@ -50,7 +51,7 @@ class GuideReview {
     const local = checker?.verify && ['apple','ollama'].includes(checker.provider);
     const plan = w.plan && {...w.plan,focus:scope?.file,activity:scope ? activity?.slice(-1000) : activity};
     const options = {depth:scope ? 'focused' : 'full',
-      ...(local && {localReview:(research, signal)=>verifyDocument(checker,scope.file,w,entry,summary,research,signal),
+      ...(local && {localReview:(research, signal, onUsage)=>verifyDocument(checker,scope.file,w,entry,summary,research,signal,onUsage),
         localModel:checker.model,localProvider:checker.provider}),
       step:w.plan && w.plan.completed.length + 1,workflow:w.id,automatic:true,fallback,checkId:check.checkId,recommendation:check.recommendation,
       applied, reviewPrompt:reviewPrompt(w.goal,entry.draft,summary,plan,recovery),

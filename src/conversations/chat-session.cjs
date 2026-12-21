@@ -273,7 +273,7 @@ class ChatSession {
         tools:research ? ['local_time', ...(web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
       let verified;
       if (options.localReview && research) {
-        try { verified = await options.localReview(research,signal); }
+        try { verified = await options.localReview(research,signal,u => usage.push(u)); }
         catch { /* Unavailable or invalid local evidence requires independent Guide review. */ }
         signal.throwIfAborted();
         research.check(signal);
@@ -334,7 +334,7 @@ class ChatSession {
       this.#cancelStreamUpdate();
       this.metrics?.record('chat', {...options, start:started,
         model:localReview ? options.localModel : model.id, effort:localReview ? undefined : entry.effort,
-        provider:localReview ? options.localProvider : undefined, localReview,
+        provider:localReview ? options.localProvider : undefined, localReview, toolCalls,
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
         status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started,

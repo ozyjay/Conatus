@@ -86,7 +86,14 @@ async function describeLocalModel(model, signal) {
   return { id: model, name: model, efforts: efforts.some(Boolean) ? efforts : [] };
 }
 
-async function briefWithOllama(model, instructions, text, effort, signal) {
+function ollamaUsage(response) {
+  const {prompt_eval_count:input, prompt_eval_cached_count:cached, eval_count:output} = response;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const total = count(input) && count(output) ? input + output : undefined;
+  if (count(total)) return {input,output,total,...(count(cached) && cached <= input && {cached})};
+}
+
+async function briefWithOllama(model, instructions, text, effort, signal, onUsage) {
   const current = await describeLocalModel(model, signal);
   if (effort !== '' && !current.efforts.includes(effort)) throw new Error('Unsupported thinking level.');
   const response = await request('chat', signal, {
@@ -94,6 +101,7 @@ async function briefWithOllama(model, instructions, text, effort, signal) {
     ...(effort !== '' && { think: effort }),
     messages: [{ role: 'system', content: instructions }, { role: 'user', content: text }],
   });
+  onUsage?.(ollamaUsage(response));
   const brief = response.message?.content;
   if (!response.done || response.done_reason === 'length' || typeof brief !== 'string' || !brief.trim()) {
     throw new Error('Incomplete Ollama brief.');
@@ -115,6 +123,7 @@ async function assessWithOllama(model, input, signal) {
       { role: 'user', content: JSON.stringify(input) },
     ],
   });
+  input.onUsage?.(ollamaUsage(response));
   if (response.done !== true || response.done_reason === 'length' || typeof response.message?.content !== 'string') {
     throw new Error('Incomplete Ollama response.');
   }
@@ -127,4 +136,4 @@ async function assessWithOllama(model, input, signal) {
   };
 }
 
-module.exports = { localInfo, localModelError, localModelFailure, listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama };
+module.exports = { localInfo, localModelError, localModelFailure, listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama, ollamaUsage };

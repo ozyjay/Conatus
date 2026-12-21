@@ -62,6 +62,9 @@ export function workflowControls(post, assessment, preferences, update, invalida
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
   const localReview = el('flow-local');
   const workAdaptive = el('flow-work-adaptive');
+  const budget = el('flow-budget');
+  const budgetEffort = el('flow-budget-effort');
+  const budgetTokens = el('flow-budget-tokens'), budgetMinutes = el('flow-budget-minutes'), budgetTools = el('flow-budget-tools');
   const policy = el('flow-policy'), commit = el('flow-commit');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
   let state, version, editing, imported, keepPlan;
@@ -110,9 +113,12 @@ export function workflowControls(post, assessment, preferences, update, invalida
     ...(commit.checked && {commitMilestones:true}),
     ...(policy.value === 'complete' && {runUntilComplete:true}),
     ...(policy.value === 'complete' && workAdaptive.checked && {adaptiveWork:true}),
+    ...(budget.checked && {workBudget:{maxEffort:budgetEffort.value,
+      tokens:budgetTokens.valueAsNumber,minutes:budgetMinutes.valueAsNumber,tools:budgetTools.valueAsNumber}}),
     ...(editing?.plan && {planTask:editing.task}),
     ...(remaining().length && {plan:{pending:remaining(),notes:editing?.project ? editing.plan.notes : notes.value.trim()}})});
-  const valid = () => version === state?.version && !!state?.env.model && !!goal.value.trim() && !planError();
+  const valid = () => version === state?.version && !!state?.env.model && !!goal.value.trim() && !planError() &&
+    (!budget.checked || [budgetTokens,budgetMinutes,budgetTools].every(input => input.value && input.checkValidity()));
 
   const current = () => toggle.checked && !planError() ? remaining()[0] : undefined;
   let lastMilestone;
@@ -132,10 +138,14 @@ export function workflowControls(post, assessment, preferences, update, invalida
     if (!canContinue) policy.value = 'review';
     el('flow-work-field').hidden = policy.value !== 'complete';
     if (policy.value !== 'complete') workAdaptive.checked = false;
+    el('flow-budget-field').hidden = !workAdaptive.checked;
+    if (!workAdaptive.checked) budget.checked = false;
+    el('flow-budget-limits').hidden = !budget.checked;
     const steps = policy.value === 'complete' ? remaining().join(' → ') : remaining()[0];
     renderMilestone(el('project-step'), editing?.project ? editing.project.name + ' · ' : '', editing?.project ? steps : '');
     el('flow-policy-info').textContent = policy.value === 'complete'
-      ? workAdaptive.checked ? 'Local rules choose effort after this run. Review corrections.'
+      ? budget.checked ? 'Conatus checks limits between requests and pauses if usage is unavailable.'
+        : workAdaptive.checked ? 'Local rules choose effort after this run. Review corrections.'
         : 'Verified steps continue with the same model and effort. Review corrections.'
       : 'You approve each run.';
     el('project-notice').hidden = !remaining().length;
@@ -220,6 +230,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     refresh();
   };
   workAdaptive.onchange = toggle.onchange = adaptive.onchange = goal.oninput = title.oninput = pending.oninput = notes.oninput = refresh;
+  budget.onchange = budgetTokens.oninput = budgetMinutes.oninput = budgetTools.oninput = refresh;
   function renderPlan(w) {
     const plan = w?.plan;
     if (panel.dataset.workflow !== w?.id) panel.open = false;

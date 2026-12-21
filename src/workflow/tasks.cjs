@@ -190,7 +190,7 @@ class TaskCoordinator {
   }
 
   dispatch({preview:p,request}, {planFile,milestone,recordPatch,workflow,step = undefined}) {
-    const {id,draft,effort,guidance,share,recommendation,applied,checkId,modelId} = request;
+    const {id,draft,effort,guidance,share,recommendation,applied,checkId,modelId,allocationPolicy,allocationReason} = request;
     const model = modelId === undefined ? p.model : this.codex.draftModel?.(modelId);
     if (!model || !(model.efforts.length ? model.efforts.includes(effort) : effort === ''))
       throw Error('The selected model and effort are unavailable. Review the selection and try again.');
@@ -204,6 +204,7 @@ class TaskCoordinator {
     this.tasks.push(record);
     const task = {
       id, guidance, commitMilestones:!!recordPatch, planFile, milestone, origin:record.origin, recommendation, applied, checkId,
+      allocationPolicy, allocationReason,
       step, recordPatch, workflow, correction:workflow && origin.decision === 'correct' ? origin.reviewTask : undefined,
       persist:() => this.save(),
       beforeTurn: async threadId => {
