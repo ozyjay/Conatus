@@ -84,7 +84,7 @@ If discovery fails on Apple silicon macOS, the extension offers a cancellable do
 
 The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. The client supports command and file approvals, permission requests, tool questions and turn-correlated MCP forms and HTTPS URLs. Unknown server methods receive a method unavailable error.
 
-Conatus asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. Sign-out stops active ChatGPT requests and revokes the refresh token under the same lock used for renewal. The account registration and installation ID are retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.
+Conatus asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. The extension and CLI share one issued client ID, host ID and account subject for the local user. An existing registration can seed this record. VS Code retains tokens in SecretStorage and the CLI retains its session tokens in memory. Sign-out stops active ChatGPT requests and revokes the surface's refresh token under the same lock used for renewal. The registration is retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.
 
 ## Mode routing
 

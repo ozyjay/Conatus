@@ -79,6 +79,11 @@ test('paired plan comparison preserves Work decisions and rejects unmatched Guid
   assert.equal(result.adaptiveMinusFixed.total,-5);
   assert.equal(result.adaptive.guide.total,result.fixed.guide.total);
   assert.throws(()=>comparePlans(fixed,fixed),/record adaptive Work recommendations/);
+  const switching = structuredClone(adaptive);
+  Object.assign(switching.turns[2],{model:'alternate',effort:'high',recommendation:'high'});
+  assert.throws(()=>comparePlans(fixed,switching),/same Work model/);
+  assert.deepEqual(comparePlans(fixed,switching,true).adaptive.decisions.map(({model,effort})=>[model,effort]),
+    [['model','medium'],['alternate','high']]);
   adaptive.turns[3].effort = 'low';
   assert.throws(()=>comparePlans(fixed,adaptive),/same Guide model and fixed effort/);
 });

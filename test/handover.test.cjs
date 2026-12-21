@@ -340,6 +340,45 @@ const { TaskCoordinator } = require('../src/workflow/tasks.cjs');
 
 const {WorkflowApplication,createWorkflow} = require('../src/workflow/application.cjs');
 
+test('bounded Work rechecks an approved model and preserves cancellation during catalogue refresh', async () => {
+  const base = {id:'base',efforts:['medium','low']};
+  const high = {id:'alternate',efforts:['high']};
+  const previous = {id:'task',state:'completed',effort:'medium',model:base.id};
+  const state = {id:'workflow',stage:'continuing',task:'task',review:'review',
+    plan:{pending:['Fix the intermittent import failure']}};
+  const dispatches = [];
+  /** @type {(available:boolean)=>void} */
+  let resolveRefresh = () => assert.fail('Expected a catalogue refresh.');
+  const app = Object.assign(Object.create(WorkflowApplication.prototype),{
+    highWorkModel:high.id,
+    workflow:{state,authorised:true,runUntilComplete:true,
+      workBudget:{limits:{maxEffort:'high'},exhausted:()=>undefined},validate:()=>{},pause:assert.fail},
+    tasks:{
+      history:{find:()=>previous},handover:{revision:()=>1},
+      codex:{model:base,draftModel:()=>high,
+        entries:[{taskId:'task',activities:[{kind:'command',lines:['npm test'],status:'completed',exitCode:0}]}],
+        refreshDraftModel(id,effort,baseId) {
+          assert.deepEqual([id,effort,baseId],['alternate','high','base']);
+          return new Promise(resolve=>{resolveRefresh=resolve;});
+        }},
+      continuation:()=>({preview:{model:base},request:{}}),
+    },
+    dispatch:({request})=>dispatches.push(request),
+  });
+  const request = {id:'workflow',taskId:'task',reviewId:'review'};
+  const cancelled = app.continuePlan(request);
+  assert.equal(typeof resolveRefresh,'function');
+  app.workflow.authorised = false;
+  resolveRefresh(true);
+  await cancelled;
+  assert.deepEqual(dispatches,[]);
+  app.workflow.authorised = true;
+  const confirmed = app.continuePlan(request);
+  resolveRefresh(true);
+  await confirmed;
+  assert.deepEqual(dispatches.map(({modelId,effort})=>[modelId,effort]),[['alternate','high']]);
+});
+
 test('task dispatch returns detached acceptance and completion outcomes without a workflow', async () => {
   const f = fixture();
   f.chat.entries[2].proposal = true;

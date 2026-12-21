@@ -10,6 +10,7 @@ const {WorkBudget} = require('./work-allocation.cjs');
 class WorkflowCoordinator {
   /** @type {((request:{id:string, reviewId:string, taskId:string}) => void) | undefined} */
   onContinuation;
+  correctionOptions;
   runUntilComplete = false;
   localReview = false;
   /** @type {string|undefined} */
@@ -341,7 +342,7 @@ class WorkflowCoordinator {
       if (revision !== this.h.revision() || this.chat.entries.at(-1) !== review)
         return this.pause('Conversation changed before the next task.');
       if (!this.onContinuation) throw Error('Work unavailable.');
-      this.onContinuation({id:w.id,reviewId:review.id,taskId:record.id});
+      await this.onContinuation({id:w.id,reviewId:review.id,taskId:record.id});
     } catch {
       if (!signal.aborted && this.state === w) this.pause('Could not start the next milestone. Check the plan and linked Work session.');
     }
@@ -384,7 +385,11 @@ class WorkflowCoordinator {
       return this.pause('Conversation changed. Review before retrying.');
     const exhausted = this.workBudget?.exhausted();
     if (exhausted) return this.pause(exhausted);
-    const context = {entry,summary:record.summary,activity,recovery,check,localReview:this.localReview};
+    const previousPair = {model:record.model,effort:record.effort};
+    const correctionOptions = this.correctionOptions?.().filter(({model,effort}) =>
+      model !== previousPair.model || effort !== previousPair.effort);
+    const context = {entry,summary:record.summary,activity,recovery,check,localReview:this.localReview,
+      correctionOptions,previousPair};
     if (!this.reviewer.start(w,context,review => this.reviewed(w,review,record,signal)))
       this.pause('Guide is unavailable.');
   }

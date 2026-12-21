@@ -16,6 +16,8 @@ Run `queue.md` in each copy with the same installed local Ollama model, initial 
 
 For a paired fixed and adaptive CLI comparison, reconcile both completed plan JSON files with their Work rollouts, then use `node scripts/goal-benchmark.cjs compare-plans fixed.json adaptive.json`. The report includes the Work decisions, Work and Guide totals, approval usage and the difference from the fixed run.
 
+For a model-switching run, keep the initial Work model and Guide settings matched to the fixed baseline. Add `--high-work-model ID` to the bounded adaptive arm and keep an effort-only adaptive arm to measure the effect of adding a different model. Use `node scripts/goal-benchmark.cjs compare-model-switching fixed.json switching.json` on the reconciled exports. The switching report includes each Work milestone’s model and effort.
+
 ## Compare a plan with a standalone Codex goal
 
 The queue comparison can run entirely in terminals. Use the standalone Codex CLI for the goal and [Cona CLI](cli.md) for `queue.md`. Match the Work model, reasoning effort and permissions. Record Cona’s Guide, Effort Check, context and commit options alongside the run. Use the same independent verifier for the two checkouts.

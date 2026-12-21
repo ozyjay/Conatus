@@ -8,7 +8,8 @@ const { asError } = require('../errors.cjs');
 const { ProjectPlans } = require('../workflow/project-plans.cjs');
 const { planBenchmark } = require('../usage/plan-benchmark.cjs');
 const { validBudget } = require('../workflow/work-allocation.cjs');
-const { guideProvider } = require('./guide.cjs');
+const { guideProvider, legacyChatGptRegistration } = require('./guide.cjs');
+const { adoptRegistration } = require('../providers/chatgpt-registration.cjs');
 const { createPlanServices } = require('./services.cjs');
 const { createTerminal, isInteractive, write } = require('./terminal.cjs');
 const { checkWork } = require('./work-check.cjs');
@@ -17,13 +18,16 @@ const { stateRoot, planStateDirectory, prepareState, openStorage } = require('./
 const help = `Cona · run a saved Conatus milestone plan
 
   npm run cona -- plans [--workspace DIR]
+  npm run cona -- use-chatgpt-registration --state-dir OLD_DIR
   npm run cona -- run PLAN.md [--workspace DIR] (--chatgpt | --ollama TAG)
+      [--register-chatgpt]
       [--guide-model ID] [--guide-effort LEVEL] [--work-model ID] [--work-effort LEVEL]
       [--workspace-reads] [--repository-skills] [--web-search] [--response-length LENGTH]
       [--checker rules|chatgpt|apple|ollama] [--checker-model ID] [--check-work] [--adapt-guide-effort] [--local-review]
       [--work-draft FILE] [--work-brief FILE] [--new-work-thread] [--share-follow-ups] [--allow-guidance-edits]
       [--run-until-complete] [--adapt-work-effort] [--commit-milestones] [--codex-path FILE] [--state-dir DIR]
       [--allocation-tokens N --allocation-minutes N --allocation-tools N --allocation-max-effort LEVEL]
+      [--high-work-model ID]
   npm run --silent cona -- benchmark PLAN.md [--workspace DIR] [--state-dir DIR]
 
 Guide research, model-backed Effort Check and local commits are opt-in. Use --ollama auto for Qwen profile routing.
@@ -31,6 +35,7 @@ Run until complete grants approval for verified milestone continuation in this p
 Otherwise each dispatch needs an interactive confirmation. With run until complete,
 adapt Work effort uses local rules for later milestones after verified progress.
 Provide all four allocation limits to require observed usage and pause at request boundaries.
+With a High allocation limit, --high-work-model approves a different Codex model for later High turns.
 Codex keeps its own sandbox and approval policy. CLI state is separate from the VS Code sidebar.
 `;
 
@@ -46,14 +51,17 @@ const terminalSettings = {
 const commands = {
   plans: common,
   benchmark: stateOptions,
+  'use-chatgpt-registration': { 'state-dir': { type: 'string' } },
   run: {
     ...stateOptions,
     ...terminalSettings,
     chatgpt: { type: 'boolean' },
+    'register-chatgpt': { type: 'boolean' },
     ollama: { type: 'string' },
     'guide-model': { type: 'string' },
     'guide-effort': { type: 'string' },
     'work-model': { type: 'string' },
+    'high-work-model': { type: 'string' },
     'work-effort': { type: 'string' },
     'workspace-reads': { type: 'boolean' },
     'run-until-complete': { type: 'boolean' },
@@ -67,10 +75,11 @@ const commands = {
 };
 
 /** @typedef {{
- * help?:boolean, workspace?:string, 'state-dir'?:string, chatgpt?:boolean, ollama?:string,
+ * help?:boolean, workspace?:string, 'state-dir'?:string, chatgpt?:boolean, 'register-chatgpt'?:boolean, ollama?:string,
  * 'guide-model'?:string, 'guide-effort'?:string, 'work-model'?:string, 'work-effort'?:string,
  * 'workspace-reads'?:boolean, 'run-until-complete'?:boolean, 'adapt-work-effort'?:boolean, 'codex-path'?:string
  * 'allocation-tokens'?:string, 'allocation-minutes'?:string, 'allocation-tools'?:string, 'allocation-max-effort'?:string
+ * 'high-work-model'?:string,
  * 'repository-skills'?:boolean, 'web-search'?:boolean, 'response-length'?:string, checker?:string, 'checker-model'?:string,
  * 'check-work'?:boolean, 'adapt-guide-effort'?:boolean, 'local-review'?:boolean, 'commit-milestones'?:boolean,
  * 'new-work-thread'?:boolean, 'share-follow-ups'?:boolean, 'work-draft'?:string, 'work-brief'?:string
@@ -88,10 +97,15 @@ function options(args) {
   const values = /** @type {CliFlags} */ (parsed.values);
   const { positionals } = parsed;
   if (values.help) return;
+  if (command === 'use-chatgpt-registration') {
+    if (positionals.length || !values['state-dir']) throw Error('Provide the previously used --state-dir.');
+    return {command, root:stateRoot(values['state-dir'])};
+  }
   if (positionals.length !== (command === 'plans' ? 0 : 1)) throw Error('Provide one plan filename under docs/plans.');
   const workspace = realpathSync(values.workspace ?? process.cwd());
   if (!statSync(workspace).isDirectory()) throw Error('Choose a local workspace folder.');
   if (command === 'run' && (!!values.chatgpt === !!values.ollama)) throw Error('Choose exactly one of --chatgpt and --ollama TAG.');
+  if (values['register-chatgpt'] && !values.chatgpt) throw Error('--register-chatgpt requires --chatgpt.');
   if (values.ollama && values['guide-model']) throw Error('The Ollama tag selects the local Guide model.');
   const checker = values.checker ?? 'rules';
   const checkerModel = values['checker-model'];
@@ -117,13 +131,16 @@ function options(args) {
     if (!values['adapt-work-effort'] || !validBudget(workBudget))
       throw Error('Provide all four valid allocation limits with --adapt-work-effort.');
   }
+  const highWorkModel = values['high-work-model'];
+  if (highWorkModel !== undefined && (!highWorkModel.trim() || !values.chatgpt || workBudget?.maxEffort !== 'high'))
+    throw Error('--high-work-model requires ChatGPT and bounded Work allocation with a High effort limit.');
   return {
     command, workspace, plan: positionals[0], root: stateRoot(values['state-dir']), ollama: values.ollama,
     guideModel: values['guide-model'], guideEffort: values['guide-effort'], workModel: values['work-model'],
     workEffort: values['work-effort'], workspaceReads: values['workspace-reads'] === true,
     runUntilComplete: values['run-until-complete'] === true, adaptiveWork: values['adapt-work-effort'] === true,
-    codexPath: values['codex-path'], workBudget,
-    checker, checkerModel, responseLength,
+    codexPath: values['codex-path'], workBudget, highWorkModel,
+    checker, checkerModel, responseLength, registerChatgpt:values['register-chatgpt'] === true,
     webSearch:values['web-search'] === true, repositorySkills:values['repository-skills'] === true,
     adaptiveGuide:values['adapt-guide-effort'] === true, localReview:values['local-review'] === true,
     checkWork:values['check-work'] === true, commitMilestones:values['commit-milestones'] === true,
@@ -170,6 +187,8 @@ async function runMilestones(config, services, doc, terminal, checker, signal) {
     const {tokens,minutes,tools,maxEffort} = config.workBudget;
     write('Allocation limits · ' + tokens + ' tokens · ' + minutes + ' minutes · ' + tools + ' recorded tool activities · ' + maxEffort + ' effort');
   }
+  if (config.highWorkModel) write('Approved Work models · ' + codex.model.id + ' initially and below High · ' +
+    config.highWorkModel + ' for later High turns');
   const automation = () => {
     workflow.reconcile();
     const state = workflow.state;
@@ -235,6 +254,14 @@ async function runMilestones(config, services, doc, terminal, checker, signal) {
     if (terminal.interactive) write('Context · ' + tasks.preview.attachment.text);
     const choice = {effort:effort(tasks.preview.model,config.workEffort,'Work')};
     if (config.checkWork) Object.assign(choice,await checkWork(services,checker,terminal,draft,milestone,signal));
+    const suggested = entry.decision === 'correct' && entry.correctionPair;
+    if (suggested && workflow.correctionOptions?.().some(({model,effort}) =>
+        model === suggested.model && effort === suggested.effort)) {
+      write('Guide suggests ' + suggested.model + ' · ' + suggested.effort + '\n' + suggested.reason);
+      if (await terminal.confirm('Use the suggested Work settings for this correction? [y/N] ',signal))
+        Object.assign(choice,{modelId:suggested.model,effort:suggested.effort,
+          recommendation:suggested.effort,applied:true,checkId:undefined});
+    }
     // Verified automatic continuations go through WorkflowApplication. An
     // approval stage here is a fresh proposal or a correction, even when the
     // original dispatch had run-until-complete consent.
@@ -290,6 +317,9 @@ async function run(config, storage, directory, doc) {
     controller.signal.throwIfAborted();
     if (!codex.model || codex.needsLogin) throw Error(codex.error || 'Sign in to the Codex CLI before running Work.');
     if (config.workModel && config.workModel !== codex.model.id) throw Error('Codex could not select the requested Work model.');
+    if (config.highWorkModel && (config.highWorkModel === codex.model.id ||
+        !codex.draftModels().some(model => model.id === config.highWorkModel && model.efforts.includes('high'))))
+      throw Error('Choose a different available Codex model that supports High effort.');
     await storage.update('cli.guideProvider', provider);
     // Initial checkpoint recovery can finish in parallel with runtime discovery.
     await services.tasks.localRecovery;
@@ -316,6 +346,13 @@ async function run(config, storage, directory, doc) {
 async function main(args) {
   const config = options(args);
   if (!config) { stdout.write(help); return 0; }
+  if (config.command === 'use-chatgpt-registration') {
+    const registration = legacyChatGptRegistration(join(config.root, 'guide-registration'));
+    if (!registration) throw Error('No Conatus ChatGPT registration was found in that state directory.');
+    if (!await adoptRegistration(registration)) throw Error('This machine already has a different Conatus ChatGPT registration.');
+    write('Using an existing Conatus ChatGPT registration for CLI and VS Code.');
+    return 0;
+  }
   const plans = new ProjectPlans(() => config.workspace);
   if (config.command === 'plans') {
     for (const name of plans.list(false)) stdout.write(name + '\n');

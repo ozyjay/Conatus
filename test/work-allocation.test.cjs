@@ -20,6 +20,15 @@ test('reported passes and successful reruns keep prior effort on a routine miles
   }
 });
 
+test('an approved High model is selected for risk and the base model returns at lower effort', () => {
+  const base = {id:'base',efforts:['low','medium']};
+  const high = {id:'high-model',efforts:['high']};
+  const next = allocateWork('Diagnose the intermittent import failure',base,'medium',observed,'high',high);
+  assert.deepEqual([next.modelId,next.baseModelId,next.effort],['high-model','base','high']);
+  const routine = allocateWork('Document the import in README',base,'high',observed,'high',high);
+  assert.deepEqual([routine.modelId,routine.baseModelId,routine.effort],['base','base','low']);
+});
+
 test('unknown or failed evidence, ambiguity and unsupported or unauthorised effort stop continuation', () => {
   for (const evidence of [undefined,{...observed,outcome:'unknown'},{...observed,outcome:'failed'},
     {...observed,otherFailure:true},{...observed,unconfirmed:1},{...observed,checks:[{outcome:'unknown'}]}]) {

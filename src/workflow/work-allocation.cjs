@@ -12,9 +12,9 @@ function withinEffortLimit(effort, maxEffort) {
   return levels.includes(effort) && levels.indexOf(effort) <= levels.indexOf(maxEffort);
 }
 
-// One reviewed checkpoint can change the effort of the next Work turn. There
-// is no second attempt, model switch or provider selection in this policy.
-function allocateWork(title, model, previous, evidence, maxEffort) {
+// One reviewed checkpoint can select the model and effort of the next turn.
+/** @param {{id:string,efforts:string[]}} [highModel] */
+function allocateWork(title, model, previous, evidence, maxEffort, highModel = undefined) {
   if (!evidence || evidence.outcome === 'failed' || evidence.outcome === 'unknown' ||
       evidence.otherFailure || evidence.unconfirmed || evidence.checks.some(check => check.outcome !== 'observed'))
     throw Error('Work verification is inconclusive. Review the next milestone before dispatch.');
@@ -25,10 +25,12 @@ function allocateWork(title, model, previous, evidence, maxEffort) {
   // A reported pass or a successful rerun is insufficient to reduce effort.
   if (required < earlier && (evidence.outcome !== 'observed' || evidence.counts.failures)) required = earlier;
   const effort = levels[required];
-  if (required > levels.indexOf(maxEffort) || !model.efforts.includes(effort))
+  const target = effort === 'high' && highModel ? highModel : model;
+  if (required > levels.indexOf(maxEffort) || !target.efforts.includes(effort))
     throw Error('The next milestone needs effort outside the approved or supported range. Review it before dispatch.');
   const allocationReason = required > earlier ? 'escalated' : required < earlier ? 'de-escalated' : 'retained';
-  return {effort, recommendation, applied:effort === recommendation, allocationPolicy:1, allocationReason};
+  return {effort, recommendation, applied:effort === recommendation, allocationPolicy:1, allocationReason,
+    ...(highModel && {modelId:target.id,baseModelId:model.id})};
 }
 
 // Limits apply at request boundaries. The provider reports usage when an

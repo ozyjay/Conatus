@@ -53,7 +53,7 @@ function createPlanServices(config, { storage, connection, checker, approve, not
     { chat, codex }, warn, { metrics, post: () => {} });
   const tasks = new TaskCoordinator(storage, handover, warn);
   const application = new WorkflowApplication(tasks, {
-    storage, plans, checker, publish: notify, warn,
+    storage, plans, checker, publish: notify, warn, highWorkModel: config.highWorkModel,
   });
   const { workflow } = application;
   chat.restoreConversation(chatStore.current());

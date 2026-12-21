@@ -1,7 +1,7 @@
 const vscode = require('vscode');
 const { promptRequest } = require('../codex/requests.cjs');
 const { CodexSession } = require('../codex/codex-session.cjs');
-const { ChatGptAuth } = require('../providers/chatgpt-auth.cjs');
+const { sharedChatGptAuth } = require('../providers/chatgpt-registration.cjs');
 const { ChatGptConnection } = require('../providers/chatgpt-assessment.cjs');
 const { workflowChecker } = require('../providers/workflow-checker.cjs');
 const apple = require('../providers/apple-assessment.cjs');
@@ -44,9 +44,8 @@ function createProviders(context, { post, workflowChanged, log }) {
     });
   }
 
-  const auth = new ChatGptAuth({
+  const auth = sharedChatGptAuth({
     secrets: context.secrets,
-    storagePath: context.globalStorageUri.fsPath,
     openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
   });
   const assessment = new ChatGptConnection(auth, () => { workflowChanged(); publishAssessment(); }, {

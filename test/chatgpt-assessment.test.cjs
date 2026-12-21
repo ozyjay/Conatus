@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
-const { mkdtemp, rm } = require('node:fs/promises');
+const { mkdtemp, readFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
-const { ChatGptAuth } = require('../src/providers/chatgpt-auth.cjs');
+const { ChatGptAuth, hostKey, sessionKey } = require('../src/providers/chatgpt-auth.cjs');
+const { adoptRegistration, sharedChatGptAuth } = require('../src/providers/chatgpt-registration.cjs');
 const { ChatGptConnection, requestAdvice } = require('../src/providers/chatgpt-assessment.cjs');
 const { parseAdvice } = require('../src/providers/model-assessment.cjs');
 
@@ -192,6 +193,51 @@ test('sign-out revokes the renewable session and clears tokens even if revocatio
   }
   assert.equal(requests.length, 3);
   assert.deepEqual(requests[0], { token: 'refresh', token_type_hint: 'refresh_token', client_id: 'client' });
+});
+
+test('the extension adopts its existing registration and a fresh CLI reuses it without stored tokens', async t => {
+  const storagePath = await mkdtemp(join(tmpdir(), 'conatus-shared-auth-'));
+  t.after(() => rm(storagePath, {recursive:true,force:true}));
+  const hostId = 'urn:uuid:existing-host';
+  const profile = {clientId:'oaiapp_existing',subject:'existing-account',
+    scopes:'chatgpt.tokens.use.direct',refreshToken:'fixture-refresh',accessToken:'fixture-access',
+    idToken:'fixture-id',expiresAt:Date.now()+3600000};
+  const saved = new Map([[hostKey,hostId],[sessionKey,JSON.stringify(profile)]]);
+  const extension = sharedChatGptAuth({storagePath,secrets:{
+    async get(key) { return saved.get(key); },
+    async store(key,value) { saved.set(key,value); },
+    async delete(key) { saved.delete(key); },
+    onDidChange() { return {dispose() {}}; },
+  }});
+  const signal = new AbortController().signal;
+  assert.deepEqual(await extension.current(signal),profile);
+  const registration = await readFile(join(storagePath,'registration.json'),'utf8');
+  assert.deepEqual(JSON.parse(registration),{hostId,clientId:profile.clientId,subject:profile.subject});
+  assert.doesNotMatch(registration,/fixture-(?:refresh|access|id)/);
+  let visits = 0;
+  const cli = sharedChatGptAuth({storagePath,allowRegistration:false,async openExternal(value) {
+    visits++;
+    const query = new URL(value).searchParams;
+    assert.equal(query.get('client_id'),profile.clientId);
+    assert.equal(query.get('ext_agent_host_id'),hostId);
+    assert.equal(query.has('agent_name_hint'),false);
+    assert.equal(query.has('id_token_hint'),false);
+    throw Error('Stop before browser navigation.');
+  }});
+  assert.equal(await cli.current(signal),undefined);
+  await assert.rejects(cli.signIn(signal),/Stop before browser navigation/);
+  assert.equal(visits,1);
+  assert.equal(await adoptRegistration({hostId,clientId:'oaiapp_other'},storagePath),false);
+  assert.equal(await readFile(join(storagePath,'registration.json'),'utf8'),registration);
+});
+
+test('a normal CLI sign-in without a saved registration stops before opening the browser', async t => {
+  const storagePath = await mkdtemp(join(tmpdir(), 'conatus-no-registration-'));
+  t.after(() => rm(storagePath, {recursive:true,force:true}));
+  const cli = sharedChatGptAuth({storagePath,allowRegistration:false,
+    async openExternal() { assert.fail('Unexpected first-time registration.'); }});
+  await assert.rejects(cli.signIn(new AbortController().signal),/No saved Conatus ChatGPT registration/);
+  await assert.rejects(readFile(join(storagePath,'registration.json')), {code:'ENOENT'});
 });
 
 test('an assessment ignores unsupported effort and requires a completed response', async () => {

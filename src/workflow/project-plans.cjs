@@ -216,6 +216,8 @@ class ProjectPlans {
       '### Guide · ' + review.decision + ' · ' + new Date().toISOString(),
       reviewLines(items),
       review.instructions && 'Proposed task · ' + line(review.instructions).slice(0,1200),
+      review.correctionPair && 'Suggested Work settings · ' + review.correctionPair.model + ' · ' +
+        review.correctionPair.effort + ' · ' + line(review.correctionPair.reason),
       review.decision === 'blocked' && 'Question · ' + line(review.reply).slice(0,1200),
     ].filter(Boolean).join('\n\n'));
   }

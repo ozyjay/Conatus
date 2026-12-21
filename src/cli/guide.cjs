@@ -1,11 +1,12 @@
-const { ChatGptAuth, sessionKey, hostKey } = require('../providers/chatgpt-auth.cjs');
+const { sessionKey, hostKey } = require('../providers/chatgpt-auth.cjs');
+const { sharedChatGptAuth, registrationFrom } = require('../providers/chatgpt-registration.cjs');
 const { ChatGptConnection } = require('../providers/chatgpt-assessment.cjs');
 const { localChatModel, replyLocal } = require('../providers/ollama-chat.cjs');
 const { localInfo, assessWithOllama } = require('../providers/ollama-assessment.cjs');
 const { qwenProfiles } = require('../providers/local-routing.cjs');
 const { workflowChecker } = require('../providers/workflow-checker.cjs');
 const apple = require('../providers/apple-assessment.cjs');
-const { openStorage, prepareState } = require('./storage.cjs');
+const { openStorage } = require('./storage.cjs');
 const { openExternal } = require('./terminal.cjs');
 
 async function selectLocalChecker(config, signal) {
@@ -45,22 +46,8 @@ function guideProvider(config, stateDirectory) {
     };
   }
 
-  // Persist only registration identifiers. Credentials stay in this process.
-  prepareState(stateDirectory);
-  const registration = openStorage(stateDirectory);
-  let current;
-  const secrets = {
-    async get(key) { return key === sessionKey ? current ?? registration.get(key) : registration.get(key); },
-    async store(key, value) {
-      if (key === hostKey) return registration.update(key, value);
-      if (key !== sessionKey) throw Error('Unsupported ChatGPT credential field.');
-      const { clientId, subject } = JSON.parse(value);
-      await registration.update(key, JSON.stringify({ clientId, subject }));
-      current = value;
-    },
-    onDidChange() { return { dispose() {} }; },
-  };
-  const auth = new ChatGptAuth({ secrets, storagePath: stateDirectory, async openExternal(value) {
+  const auth = sharedChatGptAuth({ allowRegistration:config.registerChatgpt === true,
+    legacyRegistration:() => legacyChatGptRegistration(stateDirectory), async openExternal(value) {
     const url = new URL(value);
     if (url.origin !== 'https://auth.openai.com') return false;
     return openExternal(url.href);
@@ -89,8 +76,13 @@ function guideProvider(config, stateDirectory) {
         signal.removeEventListener('abort', abort);
       }
     },
-    close() { connection.disconnect(); current = undefined; },
+    close() { connection.disconnect(); },
   };
 }
 
-module.exports = { guideProvider };
+function legacyChatGptRegistration(directory) {
+  const storage = openStorage(directory);
+  return registrationFrom(storage.get(hostKey), storage.get(sessionKey));
+}
+
+module.exports = { guideProvider, legacyChatGptRegistration };

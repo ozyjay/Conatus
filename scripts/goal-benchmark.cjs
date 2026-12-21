@@ -200,7 +200,7 @@ function compare(plan,goal) {
     scope:'Reported tokens and timing only. Check both outputs against the same acceptance tests before interpreting differences.'};
 }
 
-function comparePlans(fixed, adaptive) {
+function comparePlans(fixed, adaptive, modelSwitching = false) {
   requireMatchedInputs(adaptive,fixed,'conatus');
   if (fixed.milestones !== adaptive.milestones) throw Error('Use the same completed milestones in both runs.');
   function summarisePlan(plan) {
@@ -209,14 +209,17 @@ function comparePlans(fixed, adaptive) {
     if (guide.some(r => !r.effort) || work.some(r => !r.effort)) throw Error('Work and Guide effort measurements are required.');
     return {
       total: summarise(plan.turns), work: summarise(work), guide: summarise(guide),
-      decisions: work.map(({step,effort,recommendation,applied}) => ({step,effort,recommendation,applied})),
+      decisions: work.map(({step,model,effort,recommendation,applied}) =>
+        ({step,effort,recommendation,applied,...(modelSwitching && {model})})),
       corrections: plan.corrections, approvals: sumUsage(plan.turns.filter(r=>r.kind==='guardian')),
     };
   }
   const first = summarisePlan(fixed), second = summarisePlan(adaptive);
-  if (first.work.models.length !== 1 || !first.work.models[0] || second.work.models.length !== 1 ||
-      first.work.models[0] !== second.work.models[0])
-    throw Error('Use the same Work model for both runs.');
+  const baseModel = first.work.models[0];
+  if (first.work.models.length !== 1 || !baseModel || baseModel !== second.work.models[0] ||
+      second.work.models.length !== (modelSwitching ? 2 : 1))
+    throw Error(modelSwitching ? 'Use the same starting Work model and one alternate in the switching run.' :
+      'Use the same Work model for both runs.');
   if (first.guide.models.length !== 1 || !first.guide.models[0] || second.guide.models.length !== 1 ||
       first.guide.models[0] !== second.guide.models[0] || first.guide.efforts.length !== 1 ||
       second.guide.efforts.length !== 1 || first.guide.efforts[0] !== second.guide.efforts[0])
@@ -253,11 +256,12 @@ async function main(args) {
   if (action === 'work' && a && b) return reconcile(read(a),await workRollouts(args.slice(2)));
   if (action === 'goal' && a) return rollout(a);
   if (action === 'compare-plans' && a && b && !c) return comparePlans(read(a),read(b));
+  if (action === 'compare-model-switching' && a && b && !c) return comparePlans(read(a),read(b),true);
   if (action === 'compare' && a && b) {
     const plan = read(a);
     return compare(c ? reconcile(plan,await workRollouts(args.slice(3))) : plan, read(b));
   }
-  throw Error('Use audit <metrics.json>, work <plan.json> <work.jsonl> [...], goal <rollout.jsonl>, compare <plan.json> <goal.json> [work-rollout.jsonl ...], or compare-plans <fixed.json> <adaptive.json>.');
+  throw Error('Use audit <metrics.json>, work <plan.json> <work.jsonl> [...], goal <rollout.jsonl>, compare <plan.json> <goal.json> [work-rollout.jsonl ...], compare-plans <fixed.json> <adaptive.json>, or compare-model-switching <fixed.json> <switching.json>.');
 }
 
 if (require.main === module) main(process.argv.slice(2)).then(result=>console.log(JSON.stringify(result,null,2))).catch(error=>{

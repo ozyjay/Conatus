@@ -43,7 +43,7 @@ class GuideReview {
     return {checkId,...choice};
   }
 
-  start(w, {entry,summary,activity,recovery,check,localReview = false}, onReviewed) {
+  start(w, {entry,summary,activity,recovery,check,localReview = false,correctionOptions = [],previousPair = undefined}, onReviewed) {
     const {fallback,applied,effort} = check;
     const review = {through:recovery?.through,status:'',decision:'',id:w.review,reviewTask:w.task,draft:'Review progress towards ' + w.goal,reply:'',fallback};
     const scope = w.plan && reviewScope(w,entry,this.verify(entry),recovery);
@@ -54,9 +54,9 @@ class GuideReview {
       ...(local && {localReview:(research, signal, onUsage)=>verifyDocument(checker,scope.file,w,entry,summary,research,signal,onUsage),
         localModel:checker.model,localProvider:checker.provider}),
       step:w.plan && w.plan.completed.length + 1,workflow:w.id,automatic:true,fallback,checkId:check.checkId,recommendation:check.recommendation,
-      applied, reviewPrompt:reviewPrompt(w.goal,entry.draft,summary,plan,recovery),
-      ...(plan && this.chat.connection.local && {reviewReply:reviewReply(w.plan,!!recovery)}),
-      parseReview:entry => { entry.error = parseReview(entry,w.plan,!!recovery) ?? ''; },
+      applied, reviewPrompt:reviewPrompt(w.goal,entry.draft,summary,plan,recovery,correctionOptions,previousPair),
+      ...(plan && this.chat.connection.local && {reviewReply:reviewReply(w.plan,!!recovery,correctionOptions)}),
+      parseReview:entry => { entry.error = parseReview(entry,w.plan,!!recovery,correctionOptions) ?? ''; },
       onReviewed:() => onReviewed(review)};
     return this.chat.start(review,effort,false,options);
   }

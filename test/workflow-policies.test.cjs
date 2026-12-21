@@ -26,6 +26,21 @@ test('blocked and complete replies cannot supply another task', () => {
   }
 });
 
+test('Guide can suggest only an approved pair for a correction', () => {
+  const option = {model:'alternate',effort:'high'};
+  const correctionPair = {...option,reason:'The failure spans several state transitions.'};
+  const correction = {...proposal,decision:'correct',...evidence,milestoneMet:false,correctionPair};
+  const result = interpretReview(JSON.stringify(correction),plan,false,[option]);
+  assert.deepEqual(result?.correctionPair,correctionPair);
+  assert.match(result?.reply ?? '',/Suggested Work settings.*alternate.*high/);
+  for (const reply of [{...correction,correctionPair:{...correctionPair,effort:'max'}},
+    {...correction,decision:'propose'}]) {
+    const ignored = interpretReview(JSON.stringify(reply),plan,false,[option]);
+    assert.ok(ignored?.proposal);
+    assert.equal(ignored.correctionPair,undefined);
+  }
+});
+
 test('invalid replies leave the original visible entry untouched', () => {
   for (const reply of [null,'null','oops','[]','{}',...[
     {decision:'approve'},{review:' '},{review:1},{instructions:' '},{instructions:42},

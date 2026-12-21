@@ -49,6 +49,7 @@ function browserSignIn({ profile, hostId, openExternal, signal }) {
       resolve(url.searchParams);
     });
     server.listen(0, '127.0.0.1', () => {
+      if (signal.aborted) return;
       redirectUri = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}${callbackPath}`;
       const url = new URL(issuer + '/api/accounts/authorize');
       url.search = new URLSearchParams({
@@ -169,11 +170,13 @@ async function revoke(profile) {
 }
 
 class ChatGptAuth {
-  /** @param {{secrets:Pick<import('vscode').SecretStorage,'get'|'store'|'onDidChange'>, storagePath:string, openExternal?:(url:string)=>PromiseLike<boolean>}} options */
-  constructor({ secrets, storagePath, openExternal }) {
+  /** @param {{secrets:Pick<import('vscode').SecretStorage,'get'|'store'|'onDidChange'>, storagePath:string, openExternal?:(url:string)=>PromiseLike<boolean>, prepare?:()=>Promise<void>, allowRegistration?:boolean}} options */
+  constructor({ secrets, storagePath, openExternal, prepare, allowRegistration = true }) {
     this.secrets = secrets;
     this.storagePath = storagePath;
     this.openExternal = openExternal;
+    this.prepare = prepare;
+    this.allowRegistration = allowRegistration;
   }
 
   async load() {
@@ -182,6 +185,7 @@ class ChatGptAuth {
   }
 
   async signOut() {
+    await this.prepare?.();
     return this.withCredentials(async () => {
       const profile = await this.load();
       if (!profile) return true;
@@ -200,35 +204,30 @@ class ChatGptAuth {
   }
 
   async withCredentials(operation) {
-    await mkdir(this.storagePath, { recursive: true });
-    const release = await lock(this.storagePath, {
-      stale: 20000,
-      retries: { retries: 12, factor: 1.4, minTimeout: 100, maxTimeout: 800 },
-    });
-    try {
-      return await operation();
-    } finally {
-      await release();
-    }
+    return withChatGptCredentials(this.storagePath, operation);
   }
 
   async signIn(signal) {
-    const { profile, hostId } = await this.withCredentials(async () => {
+    await this.prepare?.();
+    const { profile, hostId, firstSignIn } = await this.withCredentials(async () => {
+      signal.throwIfAborted();
+      const profile = await this.load();
+      if (!profile && !this.allowRegistration)
+        throw Error('No saved Conatus ChatGPT registration. Connect in VS Code or import an existing CLI registration.');
       let hostId = await this.secrets.get(hostKey);
       if (!hostId) {
         hostId = 'urn:uuid:' + randomUUID();
         await this.secrets.store(hostKey, hostId);
       }
-      return { profile: await this.load(), hostId };
+      if (profile) return { profile, hostId };
+      // Keep the host lock until the issued client ID is saved so another
+      // window cannot start first-time registration in parallel.
+      const firstSignIn = await browserSignIn({ profile, hostId, openExternal: this.openExternal, signal });
+      await this.secrets.store(sessionKey, JSON.stringify({ clientId: firstSignIn.clientId }));
+      signal.throwIfAborted();
+      return { profile, hostId, firstSignIn };
     });
-    const attempt = await browserSignIn({ profile, hostId, openExternal: this.openExternal, signal });
-    if (!profile) {
-      await this.withCredentials(async () => {
-        signal.throwIfAborted();
-        if (await this.load()) throw new Error('ChatGPT was connected in another window. Try again.');
-        await this.secrets.store(sessionKey, JSON.stringify({ clientId: attempt.clientId }));
-      });
-    }
+    const attempt = firstSignIn ?? await browserSignIn({ profile, hostId, openExternal: this.openExternal, signal });
     const tokens = await exchange({
       grant_type: 'authorization_code',
       client_id: attempt.clientId,
@@ -250,13 +249,15 @@ class ChatGptAuth {
     await this.withCredentials(async () => {
       signal.throwIfAborted();
       const saved = await this.load();
-      if (saved?.clientId !== attempt.clientId) throw new Error('ChatGPT was connected in another window. Try again.');
+      if (saved?.clientId !== attempt.clientId || (saved.subject && saved.subject !== credentials.subject))
+        throw new Error('ChatGPT was connected in another window. Try again.');
       await this.secrets.store(sessionKey, JSON.stringify(credentials));
     });
     return credentials;
   }
 
   async current(signal) {
+    await this.prepare?.();
     const profile = await this.load();
     if (!profile || !hasPlan(profile.scopes) || !profile.refreshToken) return undefined;
     if (profile.expiresAt > Date.now() + 60000) return profile;
@@ -294,4 +295,14 @@ class ChatGptAuth {
   }
 }
 
-module.exports = { ChatGptAuth, resource, sessionKey, hostKey };
+async function withChatGptCredentials(storagePath, operation) {
+  await mkdir(storagePath, { recursive: true, mode: 0o700 });
+  const release = await lock(storagePath, {
+    stale: 20000,
+    retries: { retries: 12, factor: 1.4, minTimeout: 100, maxTimeout: 800 },
+  });
+  try { return await operation(); }
+  finally { await release(); }
+}
+
+module.exports = { ChatGptAuth, withChatGptCredentials, resource, sessionKey, hostKey };
