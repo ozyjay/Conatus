@@ -69,3 +69,9 @@ Recorded the agreed strategic direction: adaptive intelligence allocation is the
 - Verified · M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
 - Evidence · CLI integration correlated an escalation with observed test and token records and retained Work evidence when the budget stopped Guide. A live fixture exceeded its 250,000-token cap in its first Work turn. The CLI recorded 786,078 tokens and observed verification, then paused before the next request. Unit checks covered tool and elapsed limits and missing observations.
 - Documentation · [Local usage and quality](../architecture.md#local-usage-and-quality).
+
+### 2026-12-21 · End-to-end local evidence
+
+- Evaluated · M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
+- Evidence · The matched local CLI arms paused safely and preserved the existing regression checks. The fixed arm passed independent label and restart checks; existing adaptive effort and bounded allocation passed the label check. Recovery did not replay unresolved Work. A regression test verifies fresh approval for corrections. The named Sol and Astra comparison awaits approval for synthetic requests to the connected Codex account.
+- Documentation · [M6 end-to-end evaluation](../adaptive-intelligence-allocation.md#m6-end-to-end-evaluation).

@@ -75,6 +75,37 @@ Conatus checks the token, recorded tool-activity and elapsed-time limits between
 
 Usage links the model, effort decision, task status and verification evidence through the existing task and workflow IDs. The request view distinguishes observed, reported, failed and unknown verification. The workspace record contains numeric usage and classifications. The policy uses provider totals during its live approval and never uses handover size estimates or account-wide allowance changes as a token measurement. Provider tokens, subscription allowance, purchased credits, API billing and local inference are distinct measurements. Public credit rates and weekly percentages cannot establish this plan’s observed charge. [Shared usage limits](https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits) · [Credit rates](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business) · [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
 
+## M6 end-to-end evaluation
+
+The [local fixture procedure](benchmarks.md#compare-bounded-work-allocation-locally) freezes the baseline and acceptance checks separately from Guide. The checks require the new label, an idempotent restart after a failed save, README coverage and preservation of the existing tests and scope. The queue implementation and checklist were identical across each matched set. Codex CLI 0.178.0 used `workspace-write`, `on-request` and the `user` reviewer. Work and Guide used `qwen4-review:64k` through Ollama 0.40.25 with initial Low effort. Web search, unrelated plug-ins and MCP servers were disabled for the matched runs. CLI dispatch used `--run-until-complete` with no milestone commits. Guide workspace reads were initially off and then enabled for all arms in the next matched set.
+
+With Guide reads off, the fixed arm paused at an evidence gap after 791,594 reported tokens. The bounded arm retained the independently accepted label change and paused before Guide after the first Work turn reported 786,078 tokens against a 250,000-token limit. The legacy arm exposed a CLI approval bug. After an unverified proposal, the CLI dispatched a second turn without fresh approval. The run was stopped. The CLI now requires fresh interactive approval at that stage, with a regression test covering headless refusal.
+
+With Guide reads on, all three arms produced the correct label without regressions. Guide read the edited source but returned a correction with `milestoneMet: true` in each arm, which the validator rejected. The conjunction is now explained explicitly in the local repair request. Decisions still pass the existing semantic validator. Bounded execution in the deterministic App Server and Guide fixture goes from Low to High to Low across three reviewed milestones and archives the plan. Those scripted provider outcomes exercise dispatch and verification wiring independently of model quality.
+
+An interrupted live attempt left Work unresolved. Reopening the dedicated CLI state refused to replay it. The dedicated rollout and its 19 recorded lines were unchanged. The development build activated in an isolated VS Code Extension Development Host. Sidebar tests checked explicit consent, budget input and withdrawal of sharing. Provider and handover tests cover stale context, rejected access and local execution boundaries.
+
+### Matched runs after the review repair
+
+The 21 December 2026 runs used baseline `e1d9ce139e4f8ef6e115915af1b4925cbcc95251`. The bounded arm had a 5,000,000-token limit, 18 minutes, 100 recorded tool activities and maximum High. The elapsed column spans the first Work request to the last Guide result. Cached tokens and output are subsets of the combined Work and Guide totals.
+
+| Policy | Work / Guide requests | Guide verified | Independent accepted changes | Work / Guide reported tokens | Cached input | Output | Elapsed |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Fixed Low | 2 / 2 | 1/3 | Label and restart | 1,580,020 / 26,817 | 1,587,657 | 6,140 | 104.4 s |
+| Existing adaptive effort | 1 / 1 | 0/3 | Label | 785,204 / 11,520 | 788,886 | 2,681 | 51.1 s |
+| Bounded allocation | 1 / 1 | 0/3 | Label | 783,562 / 6,154 | 785,639 | 1,441 | 24.6 s |
+
+All three arms preserved scope and passed the original tests. All paused with exit code 2. In the fixed arm the restart fix passed independent verification, but Guide’s completion decision conflicted with the remaining documentation milestone. In the existing adaptive arm Guide omitted required instructions. In the bounded arm Work ran `npm test` in a shell sequence that could return success even if the tests failed. The observed verifier withheld credit and Guide asked for the standalone result. This comparison has no completed plan from which to calculate savings per accepted objective.
+
+### Capability decisions
+
+- Retain the deliberate Apply and Send flow for model-and-effort advice. The local checker matched the classification rubric more often, while actual task results and overhead favour keeping fixed effort available by default.
+- Retain editable briefs on demand with source selection and fidelity review. Use the original reviewed context for automatic continuation. The measured short briefs increased context and lost required facts.
+- Keep bounded execution opt-in for verified checklist continuation on the same model and provider. The live limits and stop conditions worked. The live study did not reach an automatic effort change within a completed plan, so the deterministic tests establish mechanics and the local comparison establishes failure behaviour.
+- Retain observed usage and verification evidence alongside allocation decisions. Distinguish partial, failed and unknown outcomes. Keep automatic corrections behind fresh approval, and base limits on recorded provider measurements at request boundaries.
+
+The Codex catalogue lists Sol and Astra. The named Medium and High comparison awaits approval for synthetic requests using the connected Codex allowance. The local comparison uses installed Qwen tags and cannot establish a Sol or Astra result.
+
 ## Design and evaluation criteria
 
 ### Product direction
