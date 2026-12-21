@@ -26,13 +26,13 @@ Plan complete
 
 ## Activity
 
-This replaces the [original capacity-proof benchmark](../local-qwen4-lean-inventory.md). The interrupted original run and its trace stay in the original worktree and output directory. The replacement results use a separate baseline.
+This replaces the [original capacity-proof benchmark](../retired/local-qwen4-lean-inventory.md). The interrupted original run and its trace stay in the original worktree and output directory. The replacement results use a separate baseline.
 
 ### Verification · M1
 
 - Verified · M1 - Prepare and build four clean worktrees with the simpler inventory proof contract.
 - Evidence · All four clean worktrees passed `lake build` at the same replacement revision. The behaviour assertions match the original acceptance file byte for byte. The new `replay_empty` interface compiled in a scratch Lean check.
-- Documentation · The replacement theorem appears in TestLean's inventory contract and the [independent acceptance file](../../benchmarks/lean-inventory-simple-acceptance.lean).
+- Documentation · The replacement theorem appears in TestLean's inventory contract and the [independent acceptance file](../../benchmarks.md#historical-lean-results).
 
 ### Verification · M2
 
@@ -107,6 +107,6 @@ npm run --silent cona -- run inventory-transactions.md --workspace "$inventory_w
 
 ## Verify and compare
 
-Run `node out/inventory-simple/verify.cjs "$inventory_arm"` for each arm after it ends. The script runs Lake checks, the [independent acceptance file](../../benchmarks/lean-inventory-simple-acceptance.lean), the axiom check and Git scope checks from that worktree. Retain its acceptance log. Record all reported milestones, corrections, approvals and manual recovery alongside the portable usage data.
+Run `node out/inventory-simple/verify.cjs "$inventory_arm"` for each arm after it ends. The script runs Lake checks, the [independent acceptance file](../../benchmarks.md#historical-lean-results), the axiom check and Git scope checks from that worktree. Retain its acceptance log. Record all reported milestones, corrections, approvals and manual recovery alongside the portable usage data.
 
 Use `export-goal.cjs` and `export-cona.cjs` from the same output directory to extract usage. Run `compare-batch.cjs` to check the shared objective, revision and model and summarise both run orders with incomplete outcomes and measured partial usage.

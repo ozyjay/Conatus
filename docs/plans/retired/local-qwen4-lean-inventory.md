@@ -1,5 +1,7 @@
 # Local Qwen4 Lean inventory benchmark
 
+This plan is retained as a historical record. Use the [queue fixture](../../benchmarks.md#prepare-the-queue-fixture) for new comparisons.
+
 ## Goal
 
 Test whether Cona CLI reaches independently verified completion with less time, token use or rework than a standard Codex CLI Goal on a longer Lean plan. Run Work through the same local Qwen4 model in both arms and include Cona Guide in the workflow totals.
@@ -22,7 +24,7 @@ Keep Workspace Write, on-request approvals and the user reviewer in both runners
 
 ## Next action
 
-Superseded by the [simpler-proof benchmark](completed/local-qwen4-lean-inventory-simple.md).
+Superseded by the [simpler-proof benchmark](../completed/local-qwen4-lean-inventory-simple.md).
 
 ## Activity
 
@@ -34,7 +36,7 @@ The first standalone Codex Goal was paused and its terminal closed at the mainta
 
 - Verified · M1 - Prepare the shared Lean inventory contract, six-milestone plan and four clean matched worktrees.
 - Evidence · All four worktrees passed `lake build` with the same scaffold and local dependencies. The plans match byte for byte. The independent acceptance file compiled against a disposable reference with theorem signatures and rejected deliberate retry and replay-index errors. The runner worktrees start with only the inventory types and contract.
-- Documentation · The [independent checker](../benchmarks/lean-inventory-acceptance.lean) contains 30 behavioural assertions and four theorem interface and axiom checks.
+- Documentation · The [historical independent checker](../../benchmarks.md#historical-lean-results) contains 30 behavioural assertions and four theorem interface and axiom checks.
 
 ### Verification · M2
 
@@ -91,6 +93,6 @@ git diff --check
 git status --short --untracked-files=all
 ```
 
-Use the [portable benchmark procedure](../benchmarks.md#compare-a-plan-with-a-standalone-codex-goal). Export each completed Cona plan with `npm run --silent cona -- benchmark` and its run's workspace and state directory, then reconcile its dedicated Work rollout with `work`. Export each standalone Goal with `goal`. If the terminal event is missing, verify the persisted Goal status before reconciling the Work rollout. Check model, revision, objective digest and reported efforts before comparing. A failed or paused arm still contributes an outcome, elapsed time and any available observed usage. Record missing counters separately.
+Use the [portable benchmark procedure](../../benchmarks.md#compare-a-plan-with-a-standalone-codex-goal). Export each completed Cona plan with `npm run --silent cona -- benchmark` and its run's workspace and state directory, then reconcile its dedicated Work rollout with `work`. Export each standalone Goal with `goal`. If the terminal event is missing, verify the persisted Goal status before reconciling the Work rollout. Check model, revision, objective digest and reported efforts before comparing. A failed or paused arm still contributes an outcome, elapsed time and any available observed usage. Record missing counters separately.
 
 Compare each pair's independent acceptance, time from first dispatch to final completion, reported Work and Guide input and output tokens, cache counts when supplied, and time and changes spent on recovery. Report each arm's result and agreement across run orders. The primary test is the workflow comparison on this local model.

@@ -12,9 +12,10 @@
 
 - [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md). Comparing Codex and Cona now is unlikely to inform the adaptive implementation.
 
-## Superseded
+## Retired benchmark setups
 
-- [Local Qwen4 Lean inventory benchmark with capacity proofs](local-qwen4-lean-inventory.md)
+- [Local Qwen4 Lean inventory benchmark with capacity proofs](retired/local-qwen4-lean-inventory.md)
+- [Original Lean setup for the VS Code comparison](retired/vscode-codex-vs-cona-lean.md). The deferred comparison now uses the queue fixture.
 
 ## Completed
 

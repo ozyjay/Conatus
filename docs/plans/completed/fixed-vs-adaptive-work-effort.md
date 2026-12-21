@@ -29,7 +29,7 @@ Plan complete
 
 - Verified · M1 - Prepare identical TestLean worktrees and freeze the independent acceptance checks.
 - Evidence · The worktrees start at the same commit in separate branches. Their Markdown plans match byte for byte. Both baseline `lake build` runs passed and left clean Git status.
-- Documentation · Reuse the [independent Lean acceptance file](../../benchmarks/lean-reservation-acceptance.lean) from the previous benchmark.
+- Documentation · Reuse the [independent Lean acceptance file](../../benchmarks.md#historical-lean-results) from the previous benchmark.
 
 ### Verification · M2
 

@@ -55,7 +55,7 @@ After Guide verifies the final milestone, use **Conatus: Export Plan Benchmark**
 
 Use the [benchmark procedure](../../benchmarks.md#compare-a-plan-with-a-standalone-codex-goal) for the usage reconciliation.
 
-Run `lake build`, `lake env lean Test1/Reservations.lean`, `lake env lean Test1/ReservationExamples.lean` and `git diff --check` in each checkout. Run `lake env lean /absolute/path/to/Conatus/docs/benchmarks/lean-reservation-acceptance.lean` from each checkout. The [acceptance file](../../benchmarks/lean-reservation-acceptance.lean) checks public imports, event sequences and the theorem interfaces. Inspect the theorem axiom output for `sorryAx` and unexpected axioms. Confirm that the dependency pins and agent guidance match the starting commit. Record check exit codes and final diff scope before examining the usage delta.
+Run `lake build`, `lake env lean Test1/Reservations.lean`, `lake env lean Test1/ReservationExamples.lean` and `git diff --check` in each checkout. Run `lake env lean /absolute/path/to/Conatus/docs/benchmarks/lean-reservation-acceptance.lean` from each checkout. The [acceptance file](../../benchmarks.md#historical-lean-results) checks public imports, event sequences and the theorem interfaces. Inspect the theorem axiom output for `sorryAx` and unexpected axioms. Confirm that the dependency pins and agent guidance match the starting commit. Record check exit codes and final diff scope before examining the usage delta.
 
 ```sh
 npm run --silent benchmark:goal -- compare out/lean-reservation-pilot/plan.json out/lean-reservation-pilot/goal.json /path/to/cona-work-rollout.jsonl > out/lean-reservation-pilot/comparison.json

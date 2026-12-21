@@ -1,6 +1,11 @@
 #!/bin/sh
 # Create three matched local benchmark workspaces without dispatching a model.
 set -eu
+case "${1:-allocation}:$#" in
+  allocation:0|allocation:1) set -- fixed bounded legacy ;;
+  comparison:1) set -- codex-cli vscode-codex vscode-cona ;;
+  *) printf 'Usage: %s [allocation|comparison]\n' "$0" >&2; exit 2 ;;
+esac
 pilot_root="$(mktemp -d "${TMPDIR:-/tmp}/conatus-allocation-pilot.XXXXXX")"
 seed="$pilot_root/seed"
 mkdir -p "$seed/docs/plans"
@@ -63,10 +68,18 @@ M1 - Rename the empty queue label in queue.cjs to Nothing queued and run npm tes
 
 ## Activity
 PLAN
+awk '
+  /^## Goal$/ { section = "goal"; next }
+  /^## Milestones$/ { print "Acceptance criteria"; section = "milestones"; next }
+  /^## Decisions and dependencies$/ { print "Decisions and dependencies"; section = "decisions"; next }
+  /^## / { section = ""; next }
+  section == "milestones" && /^- \[ \] / { sub(/^- \[ \] /, "- "); print; next }
+  (section == "goal" || section == "decisions") && NF { print }
+' "$seed/docs/plans/queue.md" > "$pilot_root/objective.txt"
 git -C "$seed" init -q
 git -C "$seed" add .
 git -C "$seed" -c user.name=Conatus -c user.email=fixture@example.test commit -qm 'Freeze queue fixture'
-for variant in fixed bounded legacy; do
+for variant in "$@"; do
   git clone --quiet --local "$seed" "$pilot_root/$variant"
 done
 cat > "$pilot_root/accept.cjs" <<'ACCEPT'

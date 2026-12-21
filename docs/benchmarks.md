@@ -4,17 +4,21 @@
 
 Use the [evaluation procedure](product-evaluation.md#reproduce-the-assessment-comparison) for synthetic tests of local rules and optional model checkers.
 
-Use the [paired TestLean plan](plans/completed/fixed-vs-adaptive-work-effort.md) to measure the effect of adaptive Work effort on a complete CLI run with a fixed Guide. Reconcile both plan JSON files with their Work rollouts, then use `node scripts/goal-benchmark.cjs compare-plans fixed.json adaptive.json`. The report includes the Work decisions, Work and Guide totals, approval usage and the difference from the fixed run.
+## Prepare the queue fixture
+
+Use the dependency-free Node.js queue fixture for new benchmarks. It exercises a narrow copy change, a restart bug and a documentation update. It needs Node.js and Git. The built-in `npm test` uses the Node.js test runner without installing packages.
+
+Run `sh docs/benchmarks/allocation-work-fixture.sh` for the allocation comparison or add `comparison` for the [Codex CLI, VS Code Codex and Cona comparison](plans/vscode-codex-vs-cona.md). The script prints a temporary directory containing three clean checkouts at the same Git revision, `objective.txt` for standalone Codex and `accept.cjs` outside the checkouts. Run the verifier as `node /path/to/fixture/accept.cjs /path/to/fixture/CHECKOUT`, using the checkout’s actual directory name. The seed passes the regression checks and has none of the three requested changes.
 
 ## Compare bounded Work allocation locally
 
-Run `sh docs/benchmarks/allocation-work-fixture.sh` to create three clean copies of a synthetic queue project at the same Git revision. The command prints their parent directory. The directory also contains an independent verifier. Run it as `node /path/to/fixture/accept.cjs /path/to/fixture/fixed`, substituting `bounded` or `legacy` for the other arms. The seed passes the regression checks and has none of the three requested changes.
-
 Run `queue.md` in each copy with the same installed local Ollama model, initial Work and Guide effort, sandbox, reviewer and workspace-read setting. Use a separate `--state-dir` for each copy. Enable `--run-until-complete`. Leave fixed effort as the default in `fixed`, add `--adapt-work-effort` in `legacy`, and use that flag with all four allocation limits in `bounded`. Keep Work and Guide on the local provider and use only these synthetic fixtures. Run the verifier after each arm stops, including when a review or a budget pauses it. Record the pause reason, independently accepted changes, provider totals, elapsed time and interventions. [Evaluation record](adaptive-intelligence-allocation.md#m6-end-to-end-evaluation)
+
+For a paired fixed and adaptive CLI comparison, reconcile both completed plan JSON files with their Work rollouts, then use `node scripts/goal-benchmark.cjs compare-plans fixed.json adaptive.json`. The report includes the Work decisions, Work and Guide totals, approval usage and the difference from the fixed run.
 
 ## Compare a plan with a standalone Codex goal
 
-The [local Qwen4 inventory plan](plans/completed/local-qwen4-lean-inventory-simple.md) uses the same Ollama model in both arms and records a verified warm-up before each measured run. Ollama Guide token counts come from its completed response packets. Compare them together with the reconciled Codex Work records, and report unavailable cache counts separately.
+For local runs, use the same Ollama model in both arms and record a verified warm-up before each measured run. Ollama Guide token counts come from completed response packets. Compare them together with the reconciled Codex Work records, and report unavailable cache counts separately.
 
 Before dispatch, record the effective sandbox, approval policy and approval reviewer for each arm. Check Cona's settings for workspace reads, shared Work summaries, automatic milestone dispatch and local milestone commits. Use existing approval within its documented scope. Record time spent waiting for permission as elapsed time, and report any change to the dispatch policy during the run. [Codex sandbox and approvals](https://learn.chatgpt.com/docs/sandboxing)
 
@@ -33,4 +37,8 @@ The comparison checks the objective digest, starting revision and Work model. It
 
 Before a pilot, check whether Conatus recognises its verification commands and records the exit codes in the Work summary. When Guide needs details from commands that the summary omits, retain a workspace-scoped record of the exact check commands, exit codes and case results for Guide to inspect with approved access. Keep the objective and acceptance criteria fixed through recovery.
 
-Track any manual Guide messages or verification-only Work follow-ups used to recover the plan. The standard plan export follows automatic review and recorded milestone activity. When a benchmark requires the full cost of recovery, reconcile those direct turns against the dedicated run's retained usage and include them once. The [TestLean pilot](plans/completed/standalone-codex-vs-cona-pilot.md) shows how missing Lake evidence affected the comparison.
+Track any manual Guide messages or verification-only Work follow-ups used to recover the plan. The standard plan export follows automatic review and recorded milestone activity. When a benchmark requires the full cost of recovery, reconcile those direct turns against the dedicated run's retained usage and include them once.
+
+## Historical Lean results
+
+The project plan archive retains the earlier TestLean results and launch instructions as historical records. The three Lean acceptance files are available in Git at `10a4a8c` under `docs/benchmarks/`. Use the queue fixture for new runs. [Project plan archive](plans/README.md#retired-benchmark-setups)
