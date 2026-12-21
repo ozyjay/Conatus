@@ -75,3 +75,9 @@ Recorded the agreed strategic direction: adaptive intelligence allocation is the
 - Evaluated · M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
 - Evidence · The matched local CLI arms paused safely and preserved the existing regression checks. The fixed arm passed independent label and restart checks; existing adaptive effort and bounded allocation passed the label check. Recovery did not replay unresolved Work. A regression test verifies fresh approval for corrections. The named Sol and Astra comparison awaits approval for synthetic requests to the connected Codex account.
 - Documentation · [M6 end-to-end evaluation](../adaptive-intelligence-allocation.md#m6-end-to-end-evaluation).
+
+### 2026-12-21 · Completed bounded repeat
+
+- Evaluated · M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
+- Evidence · A fresh repeat completed all three queue milestones with observed tests, passed all independent acceptance checks and kept the same Ollama model at Low, High and Low. The CLI export recorded zero corrections and 1,940,833 reported tokens. The read-only Codex catalogue check confirmed the exact Sol and Astra effort pairs for the pending cloud comparison.
+- Documentation · [Matched runs and bounded repeat](../adaptive-intelligence-allocation.md#matched-runs-after-the-review-repair).

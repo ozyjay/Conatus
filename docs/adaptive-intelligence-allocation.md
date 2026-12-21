@@ -95,16 +95,18 @@ The 21 December 2026 runs used baseline `e1d9ce139e4f8ef6e115915af1b4925cbcc9525
 | Existing adaptive effort | 1 / 1 | 0/3 | Label | 785,204 / 11,520 | 788,886 | 2,681 | 51.1 s |
 | Bounded allocation | 1 / 1 | 0/3 | Label | 783,562 / 6,154 | 785,639 | 1,441 | 24.6 s |
 
-All three arms preserved scope and passed the original tests. All paused with exit code 2. In the fixed arm the restart fix passed independent verification, but Guide’s completion decision conflicted with the remaining documentation milestone. In the existing adaptive arm Guide omitted required instructions. In the bounded arm Work ran `npm test` in a shell sequence that could return success even if the tests failed. The observed verifier withheld credit and Guide asked for the standalone result. This comparison has no completed plan from which to calculate savings per accepted objective.
+All three arms preserved scope and passed the original tests. All paused with exit code 2. In the fixed arm the restart fix passed independent verification, but Guide’s completion decision conflicted with the remaining documentation milestone. In the existing adaptive arm Guide omitted required instructions. In the bounded arm Work ran `npm test` in a shell sequence that could return success even if the tests failed. The observed verifier withheld credit and Guide asked for the standalone result.
+
+A fresh bounded repeat from the same baseline and settings completed all three milestones in 242.0 seconds. The independent label, restart, README, scope and regression checks passed. The CLI export recorded Low → High → Low on the same Ollama model, observed verification on every Work turn, three Guide reviews and no corrections. Work reported 1,899,676 tokens and Guide reported 41,157, with 1,748,591 cached input and 6,520 output across both. The completed repeat verifies live escalation and de-escalation. The matched comparison still has no completed baseline against which to calculate savings per accepted objective.
 
 ### Capability decisions
 
 - Retain the deliberate Apply and Send flow for model-and-effort advice. The local checker matched the classification rubric more often, while actual task results and overhead favour keeping fixed effort available by default.
 - Retain editable briefs on demand with source selection and fidelity review. Use the original reviewed context for automatic continuation. The measured short briefs increased context and lost required facts.
-- Keep bounded execution opt-in for verified checklist continuation on the same model and provider. The live limits and stop conditions worked. The live study did not reach an automatic effort change within a completed plan, so the deterministic tests establish mechanics and the local comparison establishes failure behaviour.
+- Keep bounded execution opt-in for verified checklist continuation on the same model and provider. The completed repeat exercised both effort transitions, while the earlier runs exposed the effects of incomplete evidence, invalid reviews and budget exhaustion.
 - Retain observed usage and verification evidence alongside allocation decisions. Distinguish partial, failed and unknown outcomes. Keep automatic corrections behind fresh approval, and base limits on recorded provider measurements at request boundaries.
 
-The Codex catalogue lists Sol and Astra. The named Medium and High comparison awaits approval for synthetic requests using the connected Codex allowance. The local comparison uses installed Qwen tags and cannot establish a Sol or Astra result.
+The signed-in Codex App Server catalogue advertises `gpt-6.2-sol` at Medium and High and `gpt-6.2-astra` at Medium. The matched comparison awaits approval for 36 synthetic requests using the connected Codex allowance. These cover the four M3 fixtures, each setting and three repetitions. The catalogue check opened no model turn. The local comparison uses installed Qwen tags and cannot establish a Sol or Astra result.
 
 ## Design and evaluation criteria
 
