@@ -1,7 +1,6 @@
-const { realpathSync, statSync } = require('node:fs');
+const { realpathSync, statSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { stdin, stdout, stderr } = require('node:process');
-const { createInterface } = require('node:readline/promises');
+const { stdout } = require('node:process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { parseArgs } = require('node:util');
 const { lock } = require('proper-lockfile');
@@ -11,6 +10,8 @@ const { planBenchmark } = require('../usage/plan-benchmark.cjs');
 const { validBudget } = require('../workflow/work-allocation.cjs');
 const { guideProvider } = require('./guide.cjs');
 const { createPlanServices } = require('./services.cjs');
+const { createTerminal, isInteractive, write } = require('./terminal.cjs');
+const { checkWork } = require('./work-check.cjs');
 const { stateRoot, planStateDirectory, prepareState, openStorage } = require('./storage.cjs');
 
 const help = `Cona · run a saved Conatus milestone plan
@@ -18,11 +19,14 @@ const help = `Cona · run a saved Conatus milestone plan
   npm run cona -- plans [--workspace DIR]
   npm run cona -- run PLAN.md [--workspace DIR] (--chatgpt | --ollama TAG)
       [--guide-model ID] [--guide-effort LEVEL] [--work-model ID] [--work-effort LEVEL]
-      [--workspace-reads] [--run-until-complete] [--adapt-work-effort] [--codex-path FILE] [--state-dir DIR]
+      [--workspace-reads] [--repository-skills] [--web-search] [--response-length LENGTH]
+      [--checker rules|chatgpt|apple|ollama] [--checker-model ID] [--check-work] [--adapt-guide-effort] [--local-review]
+      [--work-draft FILE] [--work-brief FILE] [--new-work-thread] [--share-follow-ups] [--allow-guidance-edits]
+      [--run-until-complete] [--adapt-work-effort] [--commit-milestones] [--codex-path FILE] [--state-dir DIR]
       [--allocation-tokens N --allocation-minutes N --allocation-tools N --allocation-max-effort LEVEL]
   npm run --silent cona -- benchmark PLAN.md [--workspace DIR] [--state-dir DIR]
 
-Guide web search and repository skill reads are off. Workspace reads are opt-in.
+Guide research, model-backed Effort Check and local commits are opt-in. Use --ollama auto for Qwen profile routing.
 Run until complete grants approval for verified milestone continuation in this process.
 Otherwise each dispatch needs an interactive confirmation. With run until complete,
 adapt Work effort uses local rules for later milestones after verified progress.
@@ -32,11 +36,19 @@ Codex keeps its own sandbox and approval policy. CLI state is separate from the 
 
 const common = { workspace: { type: 'string' } };
 const stateOptions = { ...common, 'state-dir': { type: 'string' } };
+const terminalSettings = {
+  'repository-skills': {type:'boolean'}, 'web-search': {type:'boolean'}, 'response-length': {type:'string'},
+  checker: {type:'string'}, 'checker-model': {type:'string'}, 'check-work': {type:'boolean'},
+  'adapt-guide-effort': {type:'boolean'}, 'local-review': {type:'boolean'}, 'commit-milestones': {type:'boolean'},
+  'new-work-thread': {type:'boolean'}, 'share-follow-ups': {type:'boolean'}, 'work-draft': {type:'string'}, 'work-brief': {type:'string'},
+  'allow-guidance-edits': {type:'boolean'},
+};
 const commands = {
   plans: common,
   benchmark: stateOptions,
   run: {
     ...stateOptions,
+    ...terminalSettings,
     chatgpt: { type: 'boolean' },
     ollama: { type: 'string' },
     'guide-model': { type: 'string' },
@@ -59,6 +71,10 @@ const commands = {
  * 'guide-model'?:string, 'guide-effort'?:string, 'work-model'?:string, 'work-effort'?:string,
  * 'workspace-reads'?:boolean, 'run-until-complete'?:boolean, 'adapt-work-effort'?:boolean, 'codex-path'?:string
  * 'allocation-tokens'?:string, 'allocation-minutes'?:string, 'allocation-tools'?:string, 'allocation-max-effort'?:string
+ * 'repository-skills'?:boolean, 'web-search'?:boolean, 'response-length'?:string, checker?:string, 'checker-model'?:string,
+ * 'check-work'?:boolean, 'adapt-guide-effort'?:boolean, 'local-review'?:boolean, 'commit-milestones'?:boolean,
+ * 'new-work-thread'?:boolean, 'share-follow-ups'?:boolean, 'work-draft'?:string, 'work-brief'?:string
+ * 'allow-guidance-edits'?:boolean
  * }} CliFlags
  */
 
@@ -77,6 +93,20 @@ function options(args) {
   if (!statSync(workspace).isDirectory()) throw Error('Choose a local workspace folder.');
   if (command === 'run' && (!!values.chatgpt === !!values.ollama)) throw Error('Choose exactly one of --chatgpt and --ollama TAG.');
   if (values.ollama && values['guide-model']) throw Error('The Ollama tag selects the local Guide model.');
+  const checker = values.checker ?? 'rules';
+  const checkerModel = values['checker-model'];
+  const responseLength = values['response-length'] ?? 'balanced';
+  if (!['concise','balanced','detailed'].includes(responseLength)) throw Error('Choose concise, balanced or detailed for Guide.');
+  if (!['rules','chatgpt','apple','ollama'].includes(checker) ||
+      (checker === 'ollama' && !checkerModel) || (checkerModel && !['chatgpt','ollama'].includes(checker)))
+    throw Error('Choose a supported checker and supply its model when required.');
+  if (values.ollama && checker === 'chatgpt') throw Error('Choose a local checker with an Ollama Guide.');
+  if (values['web-search'] && values.ollama && values.ollama !== 'auto')
+    throw Error('Ollama web search requires automatic profile routing.');
+  if ((values['repository-skills'] || values['local-review']) && !values['workspace-reads'])
+    throw Error('Repository skills and local verification require --workspace-reads.');
+  if (values['local-review'] && !['apple','ollama'].includes(checker))
+    throw Error('Local verification requires an Apple or Ollama checker.');
   if (values['adapt-work-effort'] && !values['run-until-complete']) {
     throw Error('--adapt-work-effort requires --run-until-complete.');
   }
@@ -93,16 +123,22 @@ function options(args) {
     workEffort: values['work-effort'], workspaceReads: values['workspace-reads'] === true,
     runUntilComplete: values['run-until-complete'] === true, adaptiveWork: values['adapt-work-effort'] === true,
     codexPath: values['codex-path'], workBudget,
+    checker, checkerModel, responseLength,
+    webSearch:values['web-search'] === true, repositorySkills:values['repository-skills'] === true,
+    adaptiveGuide:values['adapt-guide-effort'] === true, localReview:values['local-review'] === true,
+    checkWork:values['check-work'] === true, commitMilestones:values['commit-milestones'] === true,
+    newWorkThread:values['new-work-thread'] === true, shareFollowUps:values['share-follow-ups'] === true,
+    guidance:values['allow-guidance-edits'] === true,
+    workDraft:readOverride(values['work-draft']), workBrief:readOverride(values['work-brief']),
   };
 }
 
-function display(value) {
-  // Model replies, paths and tool requests can contain terminal control sequences.
-  return String(value ?? '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ' ');
-}
-
-function write(text) {
-  stderr.write(display(text) + '\n');
+function readOverride(file) {
+  if (file === undefined) return;
+  if (!statSync(file).isFile()) throw Error('Choose a regular file for the draft or brief.');
+  const text = readFileSync(file,'utf8').trim();
+  if (!text) throw Error('The draft or brief is empty.');
+  return text;
 }
 
 function effort(model, requested, role) {
@@ -113,19 +149,6 @@ function effort(model, requested, role) {
   return value;
 }
 
-async function approveRequest(prompt, method, request, item, signal) {
-  if (!['item/commandExecution/requestApproval','item/fileChange/requestApproval'].includes(method)) {
-    write('Codex requested ' + method + '. This terminal cannot grant it.');
-    return;
-  }
-  const details = [request.reason, request.cwd ?? item?.cwd, request.command ?? item?.command,
-    request.networkApprovalContext && JSON.stringify(request.networkApprovalContext),
-    request.grantRoot, item?.changes?.map(change => change.path).join('\n')].filter(Boolean).join('\n');
-  if (!details) return;
-  write('Codex approval · ' + method + '\n' + details);
-  return { decision: await prompt('Approve this request once? [y/N] ', signal) ? 'accept' : 'decline' };
-}
-
 async function waitForDecision(services, signal) {
   while (services.chat.active || services.codex.active ||
       !['paused', 'approval', 'complete'].includes(services.workflow.state?.stage)) {
@@ -133,14 +156,16 @@ async function waitForDecision(services, signal) {
   }
 }
 
-async function runMilestones(config, services, doc, prompt, signal) {
+async function runMilestones(config, services, doc, terminal, checker, signal) {
   const { workflow, application, chat, codex, tasks, handover } = services;
-  const workEffort = effort(codex.model, config.workEffort, 'Work');
   const guideEffort = effort(chat.connection.chatModel, config.guideEffort, 'Guide');
-  write('Work · ' + codex.model.id + ' · ' + (workEffort || 'default') + ' · Codex ' + services.resolver.selected.version +
+  write('Work · ' + codex.model.id + ' · ' + (effort(codex.model,config.workEffort,'Work') || 'default') +
+    ' · Codex ' + services.resolver.selected.version +
     (config.adaptiveWork ? ' · adapt later Work effort' : ''));
   write('Guide · ' + chat.connection.chatModel.id + ' · ' + (guideEffort || 'default') +
-    (config.workspaceReads ? ' · workspace reads enabled' : ''));
+    (chat.access.files ? ' · workspace reads' : '') + (chat.access.skills ? ' · repository skills' : '') +
+    (chat.access.web ? ' · web search' : ''));
+  if (config.commitMilestones) write('Verified milestone commits · enabled');
   if (config.workBudget) {
     const {tokens,minutes,tools,maxEffort} = config.workBudget;
     write('Allocation limits · ' + tokens + ' tokens · ' + minutes + ' minutes · ' + tools + ' recorded tool activities · ' + maxEffort + ' effort');
@@ -150,7 +175,9 @@ async function runMilestones(config, services, doc, prompt, signal) {
     const state = workflow.state;
     const current = state ? services.plans.check(state.project) : services.plans.check(doc.project);
     return { goal: current.goal, plan: { pending: current.plan.pending, notes: current.plan.notes },
-      planTask: state?.task, version: workflow.version, effort: guideEffort, adaptive: false,
+      planTask: state?.task, version: workflow.version, effort: guideEffort, adaptive: config.adaptiveGuide,
+      ...(config.localReview && {localReview:true}),
+      ...(config.commitMilestones && {commitMilestones:true}),
       ...(config.runUntilComplete && { runUntilComplete: true }),
       ...(config.adaptiveWork && { adaptiveWork: true }),
       ...(config.workBudget && {workBudget:config.workBudget}) };
@@ -164,13 +191,17 @@ async function runMilestones(config, services, doc, prompt, signal) {
     if (tasks.history.find(state.task)?.state !== 'completed') {
       throw Error('The previous Work outcome is unresolved. Inspect its Codex thread before retrying.');
     }
-    if (!config.runUntilComplete && !await prompt('Resume Guide review for this plan? [y/N] ', signal)) return 2;
-    workflow.handle({ action: 'resume', id: state.id, config: automation() });
+    const followUps = config.shareFollowUps ? workflow.snapshot().followUps : [];
+    if (followUps.length) write(followUps.join('\n\n'));
+    if (!config.runUntilComplete && !await terminal.confirm('Resume Guide review for this plan? [y/N] ', signal)) return 2;
+    workflow.handle({ action: 'resume', id: state.id,
+      config: {...automation(), ...(followUps.length && {followUps})} });
     await waitForDecision(services, signal);
   } else {
     workflow.offer(doc.project);
   }
 
+  let first = true;
   for (;;) {
     signal.throwIfAborted();
     const state = workflow.state;
@@ -186,46 +217,52 @@ async function runMilestones(config, services, doc, prompt, signal) {
     const index = chat.entries.length - 1;
     const entry = chat.entries[index];
     if (!entry?.proposal || entry.dismissed) throw Error('No current Guide proposal is available.');
-    const draft = entry.instructions ?? entry.reply;
+    const draft = (first ? config.workDraft : undefined) ?? entry.instructions ?? entry.reply;
+    const brief = first ? config.workBrief : undefined;
     // Prepare the same reviewed handover as the sidebar, then bind approval to it.
     application.review(index);
     const selection = handover.preview;
-    const target = selection.options[0];
-    if (target.replace) throw Error('The Work destination requires a conversation link replacement.');
-    tasks.prepare({ token: selection.token, destination: target.value, indices: [index], format: 'original' });
-    write('Milestone · ' + (state?.plan?.pending[0] ?? doc.plan.pending[0]));
+    const newThread = first && config.newWorkThread;
+    const target = newThread ? selection.options.find(option => option.value === (state ? 'checkpoint' : 'new'))
+      : selection.options[0];
+    if (!target || (target.replace && !newThread)) throw Error('The requested Work destination is unavailable.');
+    tasks.prepare({token:selection.token,destination:target.value,indices:[index],replace:!!newThread,
+      format:brief ? 'brief' : 'original',brief});
+    const milestone = state?.plan?.pending[0] ?? doc.plan.pending[0];
+    write('Milestone · ' + milestone);
     write(draft);
+    write('Destination · ' + tasks.preview.destination);
+    if (terminal.interactive) write('Context · ' + tasks.preview.attachment.text);
+    const choice = {effort:effort(tasks.preview.model,config.workEffort,'Work')};
+    if (config.checkWork) Object.assign(choice,await checkWork(services,checker,terminal,draft,milestone,signal));
     // Verified automatic continuations go through WorkflowApplication. An
     // approval stage here is a fresh proposal or a correction, even when the
     // original dispatch had run-until-complete consent.
     const needsApproval = !config.runUntilComplete || state?.stage === 'approval';
-    if (needsApproval && !await prompt('Dispatch this milestone to Work? [y/N] ', signal)) {
+    if (needsApproval && !await terminal.confirm('Dispatch this milestone to Work? [y/N] ', signal)) {
       handover.clear();
       write('Review the proposal and approve its dispatch in an interactive terminal.');
       return 2;
     }
     signal.throwIfAborted();
-    await application.run({ id: tasks.preview.id, draft, effort: workEffort, guidance: false,
+    await application.run({ id: tasks.preview.id, draft, ...choice, guidance: first && config.guidance,
       share: true, automation: automation() });
+    first = false;
     await waitForDecision(services, signal);
   }
 }
 
 async function run(config, storage, directory, doc) {
   if (!doc.plan.pending.length) { write('Plan complete.'); return 0; }
-  if (!config.runUntilComplete && (!stdin.isTTY || !stderr.isTTY)) {
+  if (!config.runUntilComplete && !isInteractive())
     throw Error('Use an interactive terminal or explicitly select --run-until-complete.');
-  }
-
   prepareState(directory);
   const release = await lock(directory);
-  const terminal = stdin.isTTY && stderr.isTTY ? createInterface({ input: stdin, output: stderr }) : undefined;
+  const terminal = createTerminal();
   const controller = new AbortController();
   const interrupt = () => controller.abort();
-  const prompt = async (message, signal) => !!terminal &&
-    /^(?:y|yes)$/i.test((await terminal.question(message, { signal })).trim());
   process.on('SIGINT', interrupt);
-  terminal?.on('SIGINT', interrupt);
+  terminal.onInterrupt(interrupt);
   process.on('SIGTERM', interrupt);
 
   let guide;
@@ -239,8 +276,8 @@ async function run(config, storage, directory, doc) {
     await guide.connect(controller.signal);
     let phase;
     services = createPlanServices(config, {
-      storage, connection: guide.connection, warn: write,
-      approve: (...args) => approveRequest(prompt, ...args),
+      storage, connection: guide.connection, checker:guide.checker, warn: write,
+      approve: terminal.approve,
       notify({ workflow }) {
         if (workflow?.stage !== phase && workflow) {
           phase = workflow.stage;
@@ -257,7 +294,7 @@ async function run(config, storage, directory, doc) {
     // Initial checkpoint recovery can finish in parallel with runtime discovery.
     await services.tasks.localRecovery;
     const current = services.plans.read(doc.project.name);
-    return await runMilestones(config, services, current, prompt, controller.signal);
+    return await runMilestones(config, services, current, terminal, guide.checker, controller.signal);
   } finally {
     try {
       if (controller.signal.aborted && services) {
@@ -268,7 +305,7 @@ async function run(config, storage, directory, doc) {
       guide?.close();
       await services?.flush();
     } finally {
-      terminal?.close();
+      terminal.close();
       process.removeListener('SIGINT', interrupt);
       process.removeListener('SIGTERM', interrupt);
       await release();

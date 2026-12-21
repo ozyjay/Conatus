@@ -3,7 +3,7 @@ const { promptRequest } = require('../codex/requests.cjs');
 const { CodexSession } = require('../codex/codex-session.cjs');
 const { ChatGptAuth } = require('../providers/chatgpt-auth.cjs');
 const { ChatGptConnection } = require('../providers/chatgpt-assessment.cjs');
-const { briefWithOllama } = require('../providers/ollama-assessment.cjs');
+const { workflowChecker } = require('../providers/workflow-checker.cjs');
 const apple = require('../providers/apple-assessment.cjs');
 const { workProfile } = require('../providers/local-routing.cjs');
 const { replyLocal } = require('../providers/ollama-chat.cjs');
@@ -65,15 +65,8 @@ function createProviders(context, { post, workflowChanged, log }) {
     },
   };
 
-  function workflowChecker() {
-    const selected = localChecker;
-    if (selected) return {...selected, verify:selected.provider === 'apple' ? apple.brief :
-      (prompt,text,signal,onUsage) => briefWithOllama(selected.model,prompt,text,'',signal,onUsage)};
-    return !local && assessment.assessmentEnabled ?
-      {provider:'chatgpt', model:assessment.model?.id, assess:(input,signal) => assessment.assess(input,signal)} : undefined;
-  }
-
-  return { auth, providers, accessKey, assessment, connection, publishAssessment, workflowChecker };
+  return { auth, providers, accessKey, assessment, connection, publishAssessment,
+    workflowChecker: () => workflowChecker(localChecker,local ? undefined : assessment) };
 }
 
 function createProjectPlans() {

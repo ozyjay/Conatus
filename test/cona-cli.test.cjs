@@ -68,12 +68,14 @@ test('benchmark reads the selected plan’s retained usage and emits portable JS
   assert.equal(report.turns[0].applied, true);
 });
 
-for (const policy of ['legacy','bounded','exhausted','unverified']) test('the CLI handles milestone dispatch with ' + policy + ' allocation', {
+for (const policy of ['legacy','bounded','exhausted','unverified','review-settings','milestone-commits']) test('the CLI handles milestone dispatch with ' + policy, {
   timeout: 10000, skip: process.platform === 'win32' && 'Fixture uses a POSIX executable',
 }, async t => {
   const { workspace, state, plans } = fixtures(t);
-  const bounded = ['bounded','exhausted'].includes(policy);
+  const commitMilestones = policy === 'milestone-commits';
+  const bounded = ['bounded','exhausted'].includes(policy) || commitMilestones;
   const unverified = policy === 'unverified';
+  const reviewSettings = policy === 'review-settings';
   const next = bounded ? 'M2 - Diagnose the intermittent fixture failure' : 'M2 - Document the fixture in README.md';
   const final = 'M3 - Document the result in README.md';
   const log = join(workspace, 'work-requests.jsonl');
@@ -117,15 +119,42 @@ if (process.argv.includes('--version')) {
   });
 }
 `, { mode: 0o700 });
+  const git = (...args) => execFileSync('git',['-C',workspace,...args],{encoding:'utf8'}).trim();
+  if (commitMilestones) {
+    writeFileSync(join(workspace,'.gitignore'), '/state/\n/work-requests.jsonl\n');
+    git('init','-q');
+    git('config','user.name','Conatus Test');
+    git('config','user.email','test@example.invalid');
+    git('config','commit.gpgsign','false');
+    git('add','.');
+    git('commit','-qm','Initial fixture');
+  }
   let reviews = 0;
   t.mock.method(globalThis, 'fetch', async (target, request) => {
     if (String(target) === 'http://127.0.0.1:11434/api/show') {
       return Response.json({ capabilities: ['completion','tools'],
-        ...(bounded && {thinking:{values:['low','high'],default:'low'}}) });
+        ...((bounded || reviewSettings) && {thinking:{values:['low','high'],default:'low'}}) });
     }
     assert.equal(target, 'http://127.0.0.1:11434/api/chat');
     const body = JSON.parse(request.body);
+    if (body.model === 'fixture-checker') {
+      assert.ok(reviewSettings);
+      assert.equal(body.stream,false);
+      assert.equal(body.tools,undefined);
+      const input = JSON.parse(body.messages[1].content);
+      if (input.mode === 'codex') {
+        assert.match(input.draft,/Use the fixture directly/);
+        assert.match(input.draft,/Current milestone · M1 - Check the fixture/);
+        assert.equal(input.handover.text,'Only the approved fixture context.');
+      } else {
+        assert.deepEqual(input.access,{web:false,files:true,skills:true});
+      }
+      const content = JSON.stringify({kind:'recommend',effort:'high',purpose:'Check the fixture.',
+        work:'Inspect the test result.',reason:'The fixture exercises recovery.'});
+      return Response.json({message:{content},done:true,prompt_eval_count:10,eval_count:5});
+    }
     assert.match(body.messages[0].content,/reviewing completed Work/);
+    if (reviewSettings) assert.equal(body.think,'high');
     assert.doesNotMatch(body.messages[0].content,/Plan title:|Response length:/);
     reviews++;
     if (unverified) {
@@ -148,14 +177,25 @@ if (process.argv.includes('--version')) {
   });
   const limits = bounded ? ['--allocation-tokens',policy === 'exhausted' ? '20' : '200',
     '--allocation-minutes','5','--allocation-tools','10','--allocation-max-effort','high'] : [];
+  const overrides = [];
+  if (reviewSettings) {
+    const draft = join(workspace,'draft.txt'), brief = join(workspace,'brief.txt');
+    writeFileSync(draft,'Use the fixture directly.');
+    writeFileSync(brief,'Only the approved fixture context.');
+    overrides.push('--checker','ollama','--checker-model','fixture-checker','--check-work','--adapt-guide-effort',
+      '--guide-effort','low','--work-effort','low','--workspace-reads','--repository-skills','--local-review',
+      '--work-draft',draft,'--work-brief',brief);
+  }
   const status = await main(['run', 'pending.md', '--workspace', workspace, '--state-dir', state,
-    '--ollama', 'fixture', '--codex-path', executable, '--run-until-complete', '--adapt-work-effort',...limits]);
+    '--ollama', 'fixture', '--codex-path', executable, '--run-until-complete', '--adapt-work-effort',...limits,...overrides,
+    ...(commitMilestones ? ['--commit-milestones'] : [])]);
   const exhausted = policy === 'exhausted';
   assert.equal(status, exhausted || unverified ? 2 : 0);
   assert.equal(reviews, exhausted ? 0 : unverified ? 1 : bounded ? 5 : 4);
   const work = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.equal(work.length, exhausted || unverified ? 1 : bounded ? 3 : 2);
-  assert.match(work[0], /Current user request\n\nM1 - Check the fixture/);
+  assert.match(work[0], reviewSettings ? /Current user request\n\nUse the fixture directly/ : /Current user request\n\nM1 - Check the fixture/);
+  if (reviewSettings) assert.match(work[0],/Only the approved fixture context/);
   if (exhausted || unverified) {
     assert.match(readFileSync(join(plans,'pending.md'),'utf8'),/^### Work · /m);
     assert.ok(!existsSync(join(plans,'completed','pending.md')));
@@ -165,7 +205,12 @@ if (process.argv.includes('--version')) {
   const usage = openStorage(planStateDirectory(state, workspace, 'pending.md')).get('usage.local.v1');
   const decisions = usage.rows.filter(row => row.kind === 'codex');
   assert.deepEqual(decisions.map(row => [row.recommendation, row.applied]),
-    bounded ? [[undefined,false],['high',true],['low',true]] : [[undefined,false],['low',false]]);
+    bounded ? [[undefined,false],['high',true],['low',true]] : reviewSettings ? [['high',false],['low',true]] : [[undefined,false],['low',false]]);
+  if (reviewSettings) {
+    assert.deepEqual(decisions.map(row=>row.effort),['low','low']);
+    assert.deepEqual(usage.rows.filter(row=>row.kind === 'check').map(row=>[row.model,row.total]),
+      Array.from({length:3},()=>['fixture-checker',15]));
+  }
   if (bounded) {
     assert.ok(work[2].includes('Current user request\n\n' + final));
     assert.deepEqual(decisions.map(row => [row.effort,row.total,row.verification,row.allocationReason]),
@@ -176,4 +221,10 @@ if (process.argv.includes('--version')) {
   const archived = readFileSync(join(plans, 'completed', 'pending.md'), 'utf8');
   assert.equal(Array.from(archived.matchAll(/^- \[x\] M\d - /gm)).length, bounded ? 3 : 2);
   assert.match(archived, /^### Guide · complete · /m);
+  if (commitMilestones) {
+    const commits = git('log','-4','--format=%s').split('\n');
+    for (const [index,title] of [final,next,'M1 - Check the fixture'].entries()) assert.ok(commits[index].includes(title));
+    assert.equal(commits[3],'Initial fixture');
+    assert.equal(git('status','--porcelain'),'');
+  }
 });

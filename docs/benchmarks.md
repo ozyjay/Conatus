@@ -18,6 +18,8 @@ For a paired fixed and adaptive CLI comparison, reconcile both completed plan JS
 
 ## Compare a plan with a standalone Codex goal
 
+The queue comparison can run entirely in terminals. Use the standalone Codex CLI for the goal and [Cona CLI](cli.md) for `queue.md`. Match the Work model, reasoning effort and permissions. Record Cona’s Guide, Effort Check, context and commit options alongside the run. Use the same independent verifier for the two checkouts.
+
 For local runs, use the same Ollama model in both arms and record a verified warm-up before each measured run. Ollama Guide token counts come from completed response packets. Compare them together with the reconciled Codex Work records, and report unavailable cache counts separately.
 
 Before dispatch, record the effective sandbox, approval policy and approval reviewer for each arm. Check Cona's settings for workspace reads, shared Work summaries, automatic milestone dispatch and local milestone commits. Use existing approval within its documented scope. Record time spent waiting for permission as elapsed time, and report any change to the dispatch policy during the run. [Codex sandbox and approvals](https://learn.chatgpt.com/docs/sandboxing)
