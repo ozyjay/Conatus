@@ -68,14 +68,17 @@ test('benchmark reads the selected plan’s retained usage and emits portable JS
   assert.equal(report.turns[0].applied, true);
 });
 
-for (const policy of ['legacy','bounded','exhausted']) test('the CLI dispatches reviewed milestones with ' + policy + ' allocation', {
+for (const policy of ['legacy','bounded','exhausted','unverified']) test('the CLI handles milestone dispatch with ' + policy + ' allocation', {
   timeout: 10000, skip: process.platform === 'win32' && 'Fixture uses a POSIX executable',
 }, async t => {
   const { workspace, state, plans } = fixtures(t);
-  const bounded = policy !== 'legacy';
+  const bounded = ['bounded','exhausted'].includes(policy);
+  const unverified = policy === 'unverified';
   const next = bounded ? 'M2 - Diagnose the intermittent fixture failure' : 'M2 - Document the fixture in README.md';
+  const final = 'M3 - Document the result in README.md';
   const log = join(workspace, 'work-requests.jsonl');
-  writeFileSync(join(plans, 'pending.md'), plan.replace('fixture\n\n## Decisions', 'fixture\n- [ ] ' + next + '\n\n## Decisions'));
+  const later = ['- [ ] ' + next,...(bounded ? ['- [ ] ' + final] : [])].join('\n');
+  writeFileSync(join(plans, 'pending.md'), plan.replace('fixture\n\n## Decisions', 'fixture\n' + later + '\n\n## Decisions'));
   const executable = join(workspace, 'codex');
   writeFileSync(executable, `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -125,29 +128,35 @@ if (process.argv.includes('--version')) {
     assert.match(body.messages[0].content,/reviewing completed Work/);
     assert.doesNotMatch(body.messages[0].content,/Plan title:|Response length:/);
     reviews++;
+    if (unverified) {
+      const content = JSON.stringify({decision:'correct',review:'Need stronger evidence.',instructions:'Report the missing check.',
+        nextTitle:'M1 - Check the fixture',milestoneMet:false,evidence:'The check is inconclusive.',documentation:'No update required.'});
+      return new Response(JSON.stringify({message:{content},done:true,prompt_eval_count:10,eval_count:5}) + '\n');
+    }
     if (reviews === 3) {
       assert.deepEqual(body.tools,[]);
       assert.deepEqual(body.format.required,['decision','review','milestoneMet','evidence','documentation']);
       assert.ok(body.messages.some(message=>message.role === 'tool' && message.tool_name === 'local_time'));
-      assert.match(body.messages.at(-1).content,/documentation exceeds 600 characters/);
+      assert.match(body.messages.at(-1).content,bounded ? /use decision "propose" with milestoneMet true/ : /documentation exceeds 600 characters/);
     } else assert.equal(body.format,undefined);
-    const reply = { decision: reviews < 4 ? 'propose' : 'complete', review: 'Verified.',
-      milestoneMet: true, evidence: 'Checks passed.', documentation: reviews === 2 ? 'x'.repeat(617) : 'No update required.' };
+    const decision = bounded && reviews === 2 ? 'correct' : reviews < (bounded ? 5 : 4) ? 'propose' : 'complete';
+    const reply = { decision, review: 'Verified.', milestoneMet: true, evidence: 'Checks passed.',
+      documentation: !bounded && reviews === 2 ? 'x'.repeat(617) : 'No update required.' };
     const message = reviews === 1 ? {tool_calls:[{function:{name:'local_time',arguments:{}}}]} : {content:JSON.stringify(reply)};
     return new Response(JSON.stringify({ message, done: true, prompt_eval_count:10,
       prompt_eval_cached_count:0, eval_count:5 }) + '\n');
   });
-  const limits = bounded ? ['--allocation-tokens',policy === 'exhausted' ? '20' : '150',
+  const limits = bounded ? ['--allocation-tokens',policy === 'exhausted' ? '20' : '200',
     '--allocation-minutes','5','--allocation-tools','10','--allocation-max-effort','high'] : [];
   const status = await main(['run', 'pending.md', '--workspace', workspace, '--state-dir', state,
     '--ollama', 'fixture', '--codex-path', executable, '--run-until-complete', '--adapt-work-effort',...limits]);
   const exhausted = policy === 'exhausted';
-  assert.equal(status, exhausted ? 2 : 0);
-  assert.equal(reviews, exhausted ? 0 : 4);
+  assert.equal(status, exhausted || unverified ? 2 : 0);
+  assert.equal(reviews, exhausted ? 0 : unverified ? 1 : bounded ? 5 : 4);
   const work = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.equal(work.length, exhausted ? 1 : 2);
+  assert.equal(work.length, exhausted || unverified ? 1 : bounded ? 3 : 2);
   assert.match(work[0], /Current user request\n\nM1 - Check the fixture/);
-  if (exhausted) {
+  if (exhausted || unverified) {
     assert.match(readFileSync(join(plans,'pending.md'),'utf8'),/^### Work · /m);
     assert.ok(!existsSync(join(plans,'completed','pending.md')));
     return;
@@ -155,11 +164,16 @@ if (process.argv.includes('--version')) {
   assert.ok(work[1].includes('Current user request\n\n' + next));
   const usage = openStorage(planStateDirectory(state, workspace, 'pending.md')).get('usage.local.v1');
   const decisions = usage.rows.filter(row => row.kind === 'codex');
-  assert.deepEqual(decisions.map(row => [row.recommendation, row.applied]), [[undefined, false], bounded ? ['high', true] : ['low', false]]);
-  if (bounded) assert.deepEqual(decisions.map(row => [row.effort,row.total,row.verification,row.allocationReason]),
-    [['low',30,'observed',undefined],['high',30,'observed','escalated']]);
-  assert.deepEqual(usage.rows.filter(row => row.kind === 'chat').map(row => [row.step,row.total]),[[1,45],[2,15]]);
+  assert.deepEqual(decisions.map(row => [row.recommendation, row.applied]),
+    bounded ? [[undefined,false],['high',true],['low',true]] : [[undefined,false],['low',false]]);
+  if (bounded) {
+    assert.ok(work[2].includes('Current user request\n\n' + final));
+    assert.deepEqual(decisions.map(row => [row.effort,row.total,row.verification,row.allocationReason]),
+      [['low',30,'observed',undefined],['high',30,'observed','escalated'],['low',30,'observed','de-escalated']]);
+  }
+  assert.deepEqual(usage.rows.filter(row => row.kind === 'chat').map(row => [row.step,row.total]),
+    bounded ? [[1,45],[2,15],[3,15]] : [[1,45],[2,15]]);
   const archived = readFileSync(join(plans, 'completed', 'pending.md'), 'utf8');
-  assert.equal(Array.from(archived.matchAll(/^- \[x\] M\d - /gm)).length, 2);
+  assert.equal(Array.from(archived.matchAll(/^- \[x\] M\d - /gm)).length, bounded ? 3 : 2);
   assert.match(archived, /^### Guide · complete · /m);
 });

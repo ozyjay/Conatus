@@ -195,8 +195,13 @@ async function runMilestones(config, services, doc, prompt, signal) {
     tasks.prepare({ token: selection.token, destination: target.value, indices: [index], format: 'original' });
     write('Milestone · ' + (state?.plan?.pending[0] ?? doc.plan.pending[0]));
     write(draft);
-    if (!config.runUntilComplete && !await prompt('Dispatch this milestone to Work? [y/N] ', signal)) {
+    // Verified automatic continuations go through WorkflowApplication. An
+    // approval stage here is a fresh proposal or a correction, even when the
+    // original dispatch had run-until-complete consent.
+    const needsApproval = !config.runUntilComplete || state?.stage === 'approval';
+    if (needsApproval && !await prompt('Dispatch this milestone to Work? [y/N] ', signal)) {
       handover.clear();
+      write('Review the proposal and approve its dispatch in an interactive terminal.');
       return 2;
     }
     signal.throwIfAborted();

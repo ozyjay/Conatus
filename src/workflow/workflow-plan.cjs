@@ -105,9 +105,13 @@ function reconciliation(plan, result) {
 
 function reviewEvidence(plan, result) {
   const {milestoneMet, decision} = result;
-  if ((milestoneMet && !['complete','propose'].includes(decision)) ||
-      (decision === 'complete' && (!milestoneMet || plan.pending.length !== 1)) ||
-      (decision === 'propose' && milestoneMet && plan.pending.length === 1)) return 'The decision must match the remaining checklist.';
+  if (milestoneMet && !['complete','propose'].includes(decision))
+    return plan.pending.length > 1 ? 'For a verified milestone with more steps, use decision "propose" with milestoneMet true. For a correction or blocker, set milestoneMet false.' :
+      'For a verified final milestone and a met goal, use decision "complete" with milestoneMet true. For a correction or blocker, set milestoneMet false.';
+  if (decision === 'complete' && (!milestoneMet || plan.pending.length !== 1))
+    return 'Use decision "complete" only for a verified final milestone and a met goal.';
+  if (decision === 'propose' && milestoneMet && plan.pending.length === 1)
+    return 'Use decision "complete" for a verified final milestone and a met goal.';
   return evidenceFor(result);
 }
 

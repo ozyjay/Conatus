@@ -1,7 +1,7 @@
 const {workEffort} = require('./workflow-effort.cjs');
 
 const levels = ['low', 'medium', 'high'];
-const limits = {tokens:1000000, minutes:120, tools:1000};
+const limits = {tokens:10000000, minutes:120, tools:1000};
 
 function validBudget(budget) {
   return !!budget && levels.includes(budget.maxEffort) && Object.entries(limits).every(([key, max]) =>

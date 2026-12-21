@@ -29,7 +29,7 @@ npm run cona -- run example.md --workspace /path/to/project --ollama qwen4-code:
 - With adaptive Work effort, supply all four of `--allocation-tokens`, `--allocation-minutes`, `--allocation-tools` and `--allocation-max-effort` to approve bounded allocation for this run. For example, use `--allocation-tokens 100000 --allocation-minutes 30 --allocation-tools 100 --allocation-max-effort high`. The maximum is `low`, `medium` or `high` and covers the initial Work effort. The limits apply between requests and include automatic Guide reviews. A reached limit or unavailable observed usage pauses the run for review.
 - `--codex-path` selects an absolute Codex executable. Run `npm run cona -- --help` for all options.
 
-After Guide verifies a milestone, Cona can take the next task directly from the approved checklist. An invalid Ollama milestone review gets one repair attempt using the evidence already gathered. If it still fails validation, Cona prints the reason and pauses.
+After Guide verifies a milestone, Cona can take the next task directly from the approved checklist. Corrections and unverified proposals require fresh approval in an interactive terminal, including when the plan started with `--run-until-complete`. An invalid Ollama milestone review gets one repair attempt using the evidence already gathered. If it still fails validation, Cona prints the reason and pauses.
 
 The CLI exits successfully when Guide verifies the full plan. Exit code 2 means the plan is paused or dispatch was declined. Read the plan's Activity and rerun the command to resume. If a previous Work outcome is unresolved, inspect the Codex thread before continuing. Ctrl-C withdraws live continuation approval and requests a Work stop.
 
