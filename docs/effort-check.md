@@ -59,7 +59,9 @@ Choose the **Codex task model** in **Settings** while in Work mode. **Automatic*
 
 Open **Settings** in Guide mode to choose **Web search**, **Workspace files**, the **Guide reply model** and **Response length**. Concise, Balanced (default) and Detailed guide Guide replies independently of the selected effort. Choose **Done** or press Escape to close Settings and return focus to its button. Settings changes apply as you make them. When ChatGPT assessment is enabled, choose the **Effort Check model** in Effort Check settings. The two pickers use the same account catalogue and save separate preferences. In the current build, **Automatic** prefers a mini model when one is available. The planned starting point for ChatGPT-backed checks is **GPT-6 Luna at Low**, independent of the effort recommended for the reply or task. [Checker model and rubric](architecture.md#checker-model-and-recommendation-rubric) The Effort Check header displays the model selected for the next check. Changing it invalidates earlier suggestions and applies to draft assessment in both modes. The settings and result details show the model reported by ChatGPT for the completed check, including the requested model when it differs.
 
-Opening the chip shows a short read on the purpose and the work involved, with a reason for the effort recommendation. **Use High** applies that recommendation to the active draft. The user can also select an effort directly or continue typing. The disclosure works from the keyboard and closes with Escape.
+Opening the chip shows the purpose, work and reason for the recommendation. Model-backed checks can suggest a different model from the current destination’s catalogue. **Use GPT‑6.2 Sol · Medium** applies both choices to the draft. **Use High** applies effort advice for the current model. Local rules continue to recommend effort alone. The disclosure works from the keyboard and closes with Escape.
+
+The route shows a draft-specific model after it is applied. Settings offers **Use saved model and effort** to restore the usual choices. A reviewed Work task shows its own selection and offers **Use original model and effort**. Send and **Run in Codex** use the committed selection even while a check is pending. If an applied pair becomes unavailable, the draft stays available for review.
 
 If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
 
@@ -73,7 +75,7 @@ On supported Macs, **Use Apple Foundation Models** checks system availability be
 
 Model checks skip drafts over 32,000 characters. The composer explains the limit and keeps Send available. The Apple model can reach its context limit earlier. Shortening the draft allows another check. Local rules have no such limit.
 
-Once the host accepts a message, the next draft uses the preferred effort. If the user has already started another draft, preserve its text and any new effort choice. Acceptance clears only the correction linked at Send. Linking a correction afterwards, even to the same task, keeps it for the next message. A rejected submission leaves the draft, effort and correction intact.
+Once the host accepts a message, the next draft uses the preferred model and effort. If the user has already started another draft, preserve its text and any new selection. Acceptance clears only the correction linked at Send. Linking a correction afterwards, even to the same task, keeps it for the next message. A rejected submission leaves the draft, selection and correction intact.
 
 For debugging, choose **Conatus** in the VS Code **Output** panel. The log records check timing, mode, request IDs, model IDs, context counts and outcomes. Drafts, conversation text, account details and credentials stay out of the log.
 

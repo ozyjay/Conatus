@@ -46,8 +46,13 @@ class WorkflowApplication {
   }
 
   async run(message) {
-    const proposal = this.tasks.proposal(message);
+    let proposal = this.tasks.proposal(message);
     const {preview,request} = proposal;
+    if (request.modelId !== undefined) {
+      const supported = await this.tasks.codex.refreshDraftModel(request.modelId, request.effort, preview.model.id).catch(() => false);
+      if (!supported) throw Error('The selected model and effort are unavailable. Review the selection and try again.');
+      proposal = this.tasks.proposal(message);
+    }
     const {automation} = message;
     const source = automation && this.workflow.projectFor(this.tasks.chat.entries[preview.index]);
     const validate = () => {
@@ -65,6 +70,7 @@ class WorkflowApplication {
     if (automation?.commitMilestones) {
       git = await MilestoneGit.open(preview.cwd,this.workflow.plans,this.dirtyWorkspace);
       if (!git || !this.tasks.valid(preview)) throw Error('Proposal changed. Review the task again.');
+      proposal = this.tasks.proposal(message);
       previous = validate();
     }
     this.tasks.consume(preview);

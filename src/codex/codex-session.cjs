@@ -119,6 +119,7 @@ class CodexSession {
       automaticModel: this.automaticModel?.name,
       modelPreference: this.ollama ? undefined : this.modelPreference,
       modelOptions: Array.from(this.models.values(), ({ id, name }) => ({ id, name })),
+      candidateModels: this.draftModels(),
       entries: this.entries,
       historyRevision: this.historyRevision,
       conversationRevision: this.conversationRevision,
@@ -244,7 +245,8 @@ class CodexSession {
       this.models.set(model.id, model);
     }
     this.automaticModel = resolveModel(config, models, accountType);
-    this.model = this.models.get(this.modelPreference) ?? this.automaticModel;
+    const selected = this.models.get(this.modelPreference) ?? this.automaticModel;
+    if (JSON.stringify(this.model) !== JSON.stringify(selected)) this.model = selected;
   }
 
   selectModel(id) {
@@ -256,6 +258,26 @@ class CodexSession {
     this.error = '';
     this.onChange();
     return true;
+  }
+
+  draftModels() {
+    return this.ollama || this.needsLogin || !this.catalogue || !usesOpenaiProvider(this.catalogue.config) ? []
+      : Array.from(this.models.values()).filter(model => model.efforts.length);
+  }
+
+  draftModel(id) {
+    return id === this.model?.id ? this.model : this.draftModels().find(model => model.id === id);
+  }
+
+  async refreshDraftModel(id, effort, baseModelId) {
+    if (this.model?.id !== baseModelId || !this.draftModel(id) || !this.catalogue || !this.server || this.active) return false;
+    const {client, server, catalogue, model} = this;
+    const models = await this.listModels(client, !!catalogue.config.model);
+    if (this.server !== server || server.closed || this.catalogue !== catalogue || this.model !== model || this.active) return false;
+    this.updateCatalogue(models);
+    this.onChange();
+    const selected = this.draftModel(id);
+    return this.model?.id === baseModelId && !!selected && supportsEffort(selected, effort);
   }
 
   updateCatalogue(models) {
@@ -272,15 +294,16 @@ class CodexSession {
   }
 
   send(draft, effort, attachment, task, options = {}) {
-    if (this.active || this.loginComplete || this.needsLogin || !this.model || !this.canUseWorkspace?.(this.cwd)) return false;
-    if (!supportsEffort(this.model, effort)) return false;
+    const model = options.modelId === undefined ? this.model : this.draftModel(options.modelId);
+    if (this.active || this.loginComplete || this.needsLogin || !model || !this.canUseWorkspace?.(this.cwd)) return false;
+    if (!supportsEffort(model, effort)) return false;
     if (this.threadId && this.threadCwd && this.threadCwd !== this.cwd) {
       this.error = 'Open the original workspace folder to continue this Codex conversation.';
       this.onChange();
       return false;
     }
     const entry = { id:randomUUID(), ...(this.ollama && {ollama:this.ollama}), draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
-    const active = { entry, task, options, started:Date.now(), model:this.model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
+    const active = { entry, task, options, started:Date.now(), model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
@@ -329,8 +352,8 @@ class CodexSession {
         if (this.active !== active) return;
         if (active.cancelled) return this.finish(active, 'interrupted');
       }
-      const fallback = this.modelPreference ? this.modelPreference !== active.model.id
-        : active.model.unavailableModel || this.rejectedModels.size > 0;
+      const fallback = active.options?.modelId === undefined && (this.modelPreference ? this.modelPreference !== active.model.id
+        : active.model.unavailableModel || this.rejectedModels.size > 0);
       if (fallback && this.catalogue && this.models.has(active.model.id)) {
         this.setTaskStatus(active, 'Checking model availability…');
         const {config} = this.catalogue;

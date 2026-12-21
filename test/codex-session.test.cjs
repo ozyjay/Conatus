@@ -245,6 +245,33 @@ test('Codex restores visible preferences and sends the selected model on the sam
   ]);
 });
 
+test('a draft model is refreshed before sending and leaves the configured model in place', async () => {
+  const alternate = {...catalogue[0], id:'alternate', model:'alternate', isDefault:false,
+    supportedReasoningEfforts:[{reasoningEffort:'medium'}], defaultReasoningEffort:'medium'};
+  const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});
+  session.configureModels({model:'listed'}, [...catalogue, alternate], 'chatgpt');
+  const calls = [];
+  let liveModels = [...catalogue, alternate];
+  session.server = {async request(method, params) {
+    calls.push({method,...params});
+    if (method === 'model/list') return {data:liveModels};
+    if (method === 'thread/start') return {thread:{id:'shared'}};
+    return {turn:{id:'turn',status:'completed'}};
+  }};
+  assert.equal(await session.refreshDraftModel('alternate','medium','listed'),true);
+  assert.equal(session.send('First','medium',undefined,undefined,{modelId:'alternate'}),true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.model.id,'listed');
+  assert.equal(session.send('Second','low'),true);
+  await new Promise(resolve => setImmediate(resolve));
+  liveModels = catalogue;
+  assert.equal(await session.refreshDraftModel('alternate','medium','listed'),false);
+  assert.equal(session.send('Unavailable','medium',undefined,undefined,{modelId:'alternate'}),false);
+  assert.deepEqual(calls.filter(call => call.method === 'turn/start').map(call => [call.threadId,call.model,call.effort]),[
+    ['shared','alternate','medium'],['shared','listed','low'],
+  ]);
+});
+
 test('a missing preference falls back to the CLI model without losing the saved choice', () => {
   const session = new CodexSession({ modelPreference: 'missing', onChange() {} });
   session.configureModels({ model: 'custom', model_provider: 'custom' }, catalogue);

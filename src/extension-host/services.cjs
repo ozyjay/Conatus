@@ -22,7 +22,7 @@ const { locateCodex, localWorkspace } = require('../runtime/runtime-host.cjs');
 const trustedWorkspace = () => vscode.workspace.isTrusted && localWorkspace();
 const warn = message => void vscode.window.showWarningMessage(message);
 
-function createProviders(context, { post, workflowChanged }) {
+function createProviders(context, { post, workflowChanged, log }) {
   let local = context.workspaceState.get(localKey);
   let localChecker;
   const providers = {
@@ -37,7 +37,7 @@ function createProviders(context, { post, workflowChanged }) {
     post({
       ...assessment.snapshot(),
       ...(local && {chatModel:local, ollama:local.tag, modelOptions:[], enabled:false,
-        account:'', error:'', model:'', modelId:'', connecting:false}),
+        account:'', error:'', model:'', modelId:'', connecting:false, connectionStatus:''}),
       appleSupported: apple.supported,
       ...(localChecker && {enabled:true, model:localChecker.model, modelId:localChecker.model,
         localProvider:localChecker.provider}),
@@ -53,10 +53,12 @@ function createProviders(context, { post, workflowChanged }) {
     assessmentModelPreference: context.globalState.get(assessmentModelKey, ''),
     chatModelPreference: context.globalState.get(chatModelKey, ''),
     responseLength: context.globalState.get(preferencePrefix + 'responseLength', 'balanced'),
+    log: (event, details) => log.info(event, details),
   });
   const connection = {
     get local() { return local; },
     get chatModel() { return local ?? assessment.chatModel; },
+    get models() { return local ? [] : assessment.models; },
     reply(model, history, effort, signal, delta, research, onUsage, review) {
       if (!local) return assessment.reply(model, history, effort, signal, delta, research, onUsage, review);
       return replyLocal(model, history, effort, signal, delta, research, assessment.responseLength, onUsage, review);
@@ -113,7 +115,7 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
 function createExtensionServices(context, resolver, log, { post, postUsage }) {
   // Session callbacks run after construction. Reconciliation is queued so it sees the restored pair.
   const workflowChanged = () => queueMicrotask(() => workflow.onChange());
-  const providerServices = createProviders(context, { post, workflowChanged });
+  const providerServices = createProviders(context, { post, workflowChanged, log });
   const { workspaceState } = context;
   const plans = createProjectPlans();
   const metrics = new Metrics(workspaceState, postUsage,

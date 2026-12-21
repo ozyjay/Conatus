@@ -23,3 +23,38 @@ test('composer and reviewed task checks cancel independently and discard late re
   assert.deepEqual(messages.map(m => [m.requestId,!!m.cancelled]),[[1,true],[2,false]]);
   assert.deepEqual(metrics.map(row => row.checkId),['ac32821e-37c9-4b7b-8f24-bb06e7bca6a1']);
 });
+
+test('Work assessment validates exact pairs and cancels advice when a candidate is withdrawn', async () => {
+  const base = {id:'base', name:'Base', efforts:['medium']};
+  const alternate = {id:'alternate', name:'Alternate', efforts:['high']};
+  let candidates = [base, alternate];
+  /** @type {(result: object) => void} */
+  let resolve = () => assert.fail('Check did not start.');
+  /** @type {{targetModel?:string,candidateModels?:object[]}} */
+  let input = {};
+  const messages = [];
+  const host = createAssessments({
+    webview:{postMessage:message => messages.push(message)},
+    log:{info(){},warn:assert.fail}, metrics:{record(){}},
+    chat:{}, session:{model:base, entries:[], draftModels:() => candidates},
+    tasks:{valid:() => false}, handover:{attachment(){}}, codexStore:{}, getChecker:() => undefined,
+    assessment:{assess(value) { input = value; return new Promise(done => { resolve = done; }); }},
+  });
+  const request = {requestId:1, mode:'codex', draft:'Diagnose an intermittent failure'};
+  const advice = {modelId:alternate.id, effort:'high'};
+  const check = host.assess(request);
+  assert.equal(input.targetModel, base.id);
+  assert.deepEqual(input.candidateModels, candidates);
+  resolve({advice, outcome:'recommendation'});
+  await check;
+  assert.deepEqual(messages.at(-1).result.advice, advice);
+  const unsupported = host.assess({...request, requestId:2});
+  resolve({advice:{...advice, effort:'medium'}});
+  await unsupported;
+  assert.deepEqual(messages.at(-1).result,{advice:null,outcome:'unsupported-effort'});
+  const withdrawn = host.assess({...request, requestId:3});
+  candidates = [base];
+  resolve({advice});
+  await withdrawn;
+  assert.equal(messages.at(-1).cancelled,true);
+});

@@ -2,7 +2,7 @@ const { execFile } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const { release } = require('node:os');
 const { join } = require('node:path');
-const { parseAdvice } = require('./model-assessment.cjs');
+const { allocationInstructions, parseAdvice } = require('./model-assessment.cjs');
 
 const executable = join(require('../extension-root.cjs'), 'native', 'apple-assessment');
 const supported = process.platform === 'darwin' && process.arch === 'arm64' &&
@@ -15,8 +15,8 @@ const instructions = [
   'Choose none for incomplete text. Choose clarify when the user has not specified the desired outcome.',
   'For example, improve a component without a goal needs a question about which outcome matters.',
   'Choose recommend for a clear goal. Debugging has a clear goal even when the cause or reproduction steps are unknown.',
-  'Choose only from allowedEfforts. Use low for a precise edit, medium for a bounded change or comparison, high for intermittent failures, uncertain causes or complex interactions.',
-  'Follow the supplied classification hint for kind and effort unless the conversation or attachment resolves an ambiguity. Never invent an unstated goal.',
+  'For effort-only advice use allowedEfforts. Use low for a precise edit, medium for a bounded change or comparison, high for intermittent failures, uncertain causes or complex interactions.',
+  'Use the supplied classification hint to assess the work and the effort for the selected model. Conversation or attached context can resolve an ambiguity. Never invent an unstated goal.',
   'Describe concrete steps to reach the outcome in work. Explain the effort in reason. Leave unused fields empty.',
 ].join(' ');
 
@@ -30,7 +30,8 @@ function runHelper(input, signal, briefInstructions) {
     });
     if (!child.stdin) return reject(Error('Could not open helper input.'));
     child.stdin.on('error', reject);
-    child.stdin.end(input ? (briefInstructions ?? instructions) + '\n' + JSON.stringify(input) + '\n' : '');
+    const prompt = input?.candidateModels?.length ? instructions + ' ' + allocationInstructions.trim() : instructions;
+    child.stdin.end(input ? (briefInstructions ?? prompt) + '\n' + JSON.stringify(input) + '\n' : '');
   });
 }
 
@@ -46,7 +47,7 @@ async function assess(input, signal) {
   const output = await runHelper({ ...input, classification }, signal);
   if (!output.startsWith('{')) throw Object.assign(new Error('Apple assessment failed.'), { code: output });
   return {
-    ...parseAdvice(output, input.allowedEfforts),
+    ...parseAdvice(output, input.allowedEfforts, input.candidateModels),
     requestedModel: { id: model, name: model },
     responseModel: model,
     contextTurns: input.history.length,

@@ -19,7 +19,7 @@ function sidebar(metrics) {
   const checks = new AssessmentController(message => requests.push(message), () => ++id);
   const host = createAssessments({
     metrics, log: { info() {}, warn: assert.fail }, webview: { postMessage: data => results.push(data) },
-    chat: { entries: [] }, session: {}, tasks: {}, codexStore: {}, handover: { attachment() {} },
+    chat: { entries: [], connection: { chatModel: model } }, session: {}, tasks: {}, codexStore: {}, handover: { attachment() {} },
     getChecker: () => undefined,
     assessment: { assess: async () => ({ outcome: 'recommendation', advice: { effort: 'low' } }) },
   });

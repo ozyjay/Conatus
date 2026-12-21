@@ -9,7 +9,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   const panel = el('task'), draft = el('task-draft'), effort = el('task-effort');
   const checks = new AssessmentController(post, nextId);
   const task = (action, fields) => post({type:'task', action, ...fields});
-  let preview, editor, sending;
+  let preview, editor, sending, renderedModel;
   const flow = workflowControls(post,getAssessment,preferences,update,() => {
     el('task-guidance').checked = false;
     if (preview) editor?.scheduleAssessment();
@@ -156,6 +156,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     preview = undefined;
     el('task-run').disabled = el('task-check').disabled = true;
     el('task-apply').hidden = true;
+    el('task-reset-draft-model').hidden = true;
     el('task-context').textContent = el('task-advice').textContent = el('task-reason').textContent = '';
     el('task-explanation').open = false;
     el('task-explanation').hidden = true;
@@ -170,17 +171,29 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   function update() {
     if (!editor || !preview) return;
     const advice = editor.advice;
+    const model = editor.recommendedModel(advice);
+    const suggestion = [model?.id !== editor.model.id && model?.name, effortLabels[advice?.effort]].filter(Boolean).join(' · ');
     el('task-check').hidden = editor.assessmentTrigger !== 'manual' || !!advice;
     el('task-check').disabled = editor.assessmentState === 'checking';
     el('task-advice').textContent = advice?.question || (advice ?
-      'Cona suggests ' + effortLabels[advice.effort] + '.' :
+      'Cona suggests ' + suggestion + '.' :
       editor.assessmentState === 'checking' ? 'Checking…' : editor.assessmentState === 'noAdvice' ? 'No suggestion available.' : '');
     const reason = el('task-reason');
     reason.textContent = advice?.effort ?
       [advice.purpose,advice.work,advice.factors?.join(' • ') || advice.reason].filter(Boolean).join(' ') : '';
     el('task-explanation').hidden = !reason.textContent;
     el('task-apply').hidden = !advice?.effort;
-    if (advice?.effort) el('task-apply').textContent = 'Apply ' + effortLabels[advice.effort];
+    if (advice?.effort) el('task-apply').textContent = (model?.id !== editor.model.id ? 'Use ' : 'Apply ') + suggestion;
+    el('task-apply').disabled = sending;
+    el('task-reset-draft-model').hidden = !editor.draftModel;
+    el('task-reset-draft-model').disabled = sending;
+    effort.disabled = sending;
+    if (renderedModel !== editor.model) {
+      const levels = editor.model.efforts.length ? editor.model.efforts : [''];
+      effort.replaceChildren(...levels.map(e => new Option(effortLabels[e] || 'Default', e)));
+      el('task-target').textContent = [editor.model.name, preview.cwd, preview.threadId].filter(Boolean).join(' · ');
+      renderedModel = editor.model;
+    }
     effort.value = editor.effort;
     el('task-run').disabled = sending || !editor.draft.trim() || !flow.valid();
   }
@@ -191,6 +204,8 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   effort.onchange = () => editor?.select(effort.value);
   el('task-check').onclick = () => editor.checkDraft();
   el('task-apply').onclick = () => editor.apply(editor.advice);
+  el('task-reset-draft-model').onclick = () =>
+    editor.setContext('codex', editor.baseModel, editor.preferredEffort, editor.candidateModels);
   el('task-cancel').onclick = () => panel.close();
   panel.onclose = () => {
     if (panel.open) return;
@@ -203,6 +218,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     if (sending || !preview) return;
     sending = true;
     task('run',{id:preview.id, ...flow.fields(), draft:editor.draft, effort:editor.effort,
+      ...(editor.draftModel && {modelId:editor.model.id}),
       ...(el('task-guidance').checked && {guidance:true}),
       ...(!el('task-share').checked && {share:false}),
       ...(editor.advice?.effort && {recommendation:editor.advice.effort, applied:editor.applied, checkId:checks.checkId})});
@@ -226,9 +242,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     const {model, attachment} = data;
     el('task-error').textContent = '';
     /** @type {HTMLDetailsElement} */ (el('task-context').closest('details')).open = false;
-    const target = el('task-target');
-    target.textContent = [model.name, data.cwd, data.threadId].filter(Boolean).join(' · ');
-    target.title = data.destination;
+    el('task-target').title = data.destination;
     if (!data.token) el('task-share').checked = true;
     el('return-notice').hidden = false;
     const disclosure = 'Includes filenames, command counts and check results.';
@@ -239,7 +253,6 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         'Work only. Automation requires sharing.';
     };
     el('task-context').textContent = attachment.text;
-    effort.replaceChildren(...(model.efforts.length ? model.efforts : ['']).map(e => new Option(effortLabels[e] || 'Default',e)));
     if (!data.token) { draft.value = data.draft; el('task-guidance').checked = false; }
     editor = new Composer({mode:'codex', model, trigger, onChange:update, assess:(context, signal) => {
       const a = getAssessment();
@@ -248,10 +261,16 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         ? {...context,draft:context.draft + '\n\nCurrent milestone · ' + step} : context;
       return checks.assess(scope, signal, trigger, a.enabled, attachment, a.localProvider, a.modelId);
     }});
+    renderedModel = undefined;
+    editor.candidateModels = data.candidateModels ?? [];
     editor.select(previousEffort ?? preferences['codex.' + model.id]);
     editor.edit(draft.value);
     if (!panel.open) panel.showModal();
     return true;
   }
-  return {render, result, receive, invalidate() { if (panel.open && !sending) panel.close(); }};
+  return {render, result, receive, invalidate(reason, models) {
+    if (!panel.open || !editor) return;
+    if (reason === 'catalogue') editor.updateModels(models ?? []);
+    else if (!sending) panel.close();
+  }};
 }

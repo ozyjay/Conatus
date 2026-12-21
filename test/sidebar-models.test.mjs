@@ -54,6 +54,88 @@ async function openSidebar(t, preferences = {}, saved = {}) {
   return { messages, receive, element, change, edit, astra, sol, mini, state };
 }
 
+test('Work applies a model and effort together for one draft and ignores withdrawn advice', async t => {
+  const {messages, receive, element, edit, astra, mini} = await openSidebar(t, {selection:'manual'});
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
+  const work = {type:'codexState', model:astra, candidateModels:[astra, mini], modelOptions:[astra, mini], entries:[]};
+  receive(work);
+  const check = () => {
+    element('effort-check').click();
+    return messages.at(-1);
+  };
+  const answer = request => receive({type:'assessmentResult', requestId:request.requestId, result:{advice:{
+    effort:'low', modelId:mini.id, purpose:'Change copy.', work:'Edit a label.', reason:'A short edit fits.'
+  }}});
+  edit('Rename the Retry button to Try again in the failed-job dialog.');
+  const pending = check();
+  element('send').click();
+  const beforeApply = messages.at(-1);
+  assert.equal(beforeApply.type,'codexSend');
+  assert.equal(beforeApply.modelId,astra.id);
+  assert.equal(beforeApply.effort,'medium');
+  receive({type:'submission', requestId:beforeApply.requestId, accepted:false});
+  receive({...work,candidateModels:[astra]});
+  answer(pending);
+  assert.equal(element('effort-check').textContent,'Check draft');
+  receive(work);
+  answer(check());
+  await new Promise(resolve => setImmediate(resolve));
+  element('effort-check').click();
+  assert.equal(element('apply-effort').textContent,'Use ' + mini.name + ' · Low');
+  element('apply-effort').click();
+  assert.equal(element('effort').value,'low');
+  assert.match(element('route-label').textContent,/GPT-5.4 mini/);
+  const preferences = messages.filter(message => message.type === 'composerPreference');
+  assert.equal(preferences.length,0);
+  edit('Rename the button and verify the copy.');
+  element('send').click();
+  const afterApply = messages.at(-1);
+  assert.equal(afterApply.modelId,mini.id);
+  assert.equal(afterApply.baseModelId,astra.id);
+  assert.equal(afterApply.effort,'low');
+  receive({type:'submission', requestId:afterApply.requestId, accepted:false, modelChanged:true});
+  assert.match(element('draft').value,/verify the copy/);
+  assert.equal(element('effort').value,'low');
+  element('send').click();
+  receive({type:'submission', requestId:messages.at(-1).requestId, accepted:true});
+  assert.equal(element('draft').value,'');
+  assert.equal(element('effort').value,'medium');
+});
+
+test('Guide and reviewed Work apply pairs within their own draft and destination', async t => {
+  const {messages,receive,element,edit,astra,sol,mini} = await openSidebar(t);
+  const check = async (button, target) => {
+    element(button).click();
+    const request = messages.at(-1);
+    assert.equal(request.type,'assessmentRequest');
+    receive({type:'assessmentResult', requestId:request.requestId, result:{
+      requestedModel:astra, responseModel:astra.id, advice:{modelId:target.id,effort:'low'}
+    }});
+    await new Promise(resolve => setImmediate(resolve));
+    return request;
+  };
+  edit('Explain why the same job could run twice.');
+  await check('effort-check',mini);
+  element('effort-check').click();
+  element('apply-effort').click();
+  receive({type:'taskPreview',id:'work',attachment:{id:'brief',text:'Approved context'},model:sol,
+    candidateModels:[sol,astra],draft:'Check the queue worker.',cwd:'/repo',destination:'Existing',threadId:'work-thread'});
+  const taskCheck = await check('task-check',astra);
+  assert.equal(taskCheck.mode,'codex');
+  assert.equal(taskCheck.attachmentId,'brief');
+  element('task-apply').click();
+  assert.match(element('task-target').textContent,/GPT-6.3 Astra/);
+  element('task-run').click();
+  assert.equal(messages.at(-1).modelId,astra.id);
+  assert.equal(messages.at(-1).effort,'low');
+  assert.equal(element('draft').value,'Explain why the same job could run twice.');
+  receive({type:'taskAccepted'});
+  element('send').click();
+  assert.equal(messages.at(-1).type,'chatSend');
+  assert.equal(messages.at(-1).modelId,mini.id);
+  assert.equal(messages.at(-1).baseModelId,astra.id);
+});
+
 test('profile settings override older sidebar state and keep Codex model preferences separate', async t => {
   const { element, messages, change, receive, sol, astra, mini, state } = await openSidebar(t, {
     selection: 'manual', chat: 'high', 'codex.gpt-6.2-sol': 'low', localTrigger: 'manual',

@@ -1,4 +1,4 @@
-const { instructions, parseAdvice } = require('./model-assessment.cjs');
+const { instructions, allocationInstructions, parseAdvice } = require('./model-assessment.cjs');
 
 async function request(path, signal, body) {
   const response = await fetch('http://127.0.0.1:11434/api/' + path, {
@@ -35,6 +35,7 @@ const format = {
     purpose: { type: 'string' },
     work: { type: 'string' },
     effort: { type: 'string' },
+    modelId: { type: 'string' },
     reason: { type: 'string' },
     question: { type: 'string' },
   },
@@ -109,7 +110,8 @@ async function assessWithOllama(model, input, signal) {
     format,
     options: { temperature: 0, num_predict: 384 },
     messages: [
-      { role: 'system', content: instructions + '\nInclude all schema fields. Use empty strings or arrays for irrelevant fields.' },
+      { role: 'system', content: instructions + (input.candidateModels?.length ? allocationInstructions : '') +
+        '\nInclude required schema fields. Use empty strings or arrays for irrelevant fields.' },
       { role: 'user', content: JSON.stringify(input) },
     ],
   });
@@ -117,7 +119,7 @@ async function assessWithOllama(model, input, signal) {
     throw new Error('Incomplete Ollama response.');
   }
   return {
-    ...parseAdvice(response.message.content, input.allowedEfforts),
+    ...parseAdvice(response.message.content, input.allowedEfforts, input.candidateModels),
     requestedModel: { id: model, name: model },
     responseModel: response.model || model,
     contextTurns: input.history.length,

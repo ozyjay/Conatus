@@ -6,6 +6,20 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { ChatGptAuth } = require('../src/providers/chatgpt-auth.cjs');
 const { ChatGptConnection, requestAdvice } = require('../src/providers/chatgpt-assessment.cjs');
+const { parseAdvice } = require('../src/providers/model-assessment.cjs');
+
+test('a checker can name an alternate only with effort supported by that exact model', () => {
+  const candidate = {id:'alternate',efforts:['high']};
+  const advice = {kind:'recommend',effort:'high',modelId:'alternate',purpose:'Find a cause.',
+    work:'Trace the queue restart.',reason:'State and timing affect the result.'};
+  const parse = fields => parseAdvice(JSON.stringify({...advice,...fields}), ['medium'], [candidate]);
+  assert.equal(parse().advice.modelId,candidate.id);
+  assert.equal(parse().advice.effort,'high');
+  assert.equal(parse({effort:'medium'}).outcome,'unsupported-effort');
+  assert.equal(parse({modelId:'unknown'}).outcome,'unsupported-effort');
+  assert.equal(parse({modelId:'',effort:'medium'}).advice.effort,'medium');
+  assert.equal(parseAdvice(JSON.stringify({kind:'clarify',question:'Which outcome matters?'}),[]).outcome,'clarification');
+});
 const { resolveModel } = require('../src/codex/codex-session.cjs');
 
 test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {
@@ -314,6 +328,41 @@ test('checking model choices follow the account catalogue and discard results fr
   await restored.enable();
   assert.equal(restored.snapshot().modelId, 'test-reviewer');
   assert.equal(restored.snapshot().chatModel.id, 'test-mini');
+});
+
+test('a stalled session restore times out and a retry ignores its late result', async t => {
+  const deadline = new AbortController();
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => new AbortController().signal);
+  timeout.mock.mockImplementationOnce(() => deadline.signal);
+  const stalled = { finish: (profile) => {} };
+  const pending = new Promise(resolve => { stalled.finish = resolve; });
+  let restores = 0;
+  const auth = {
+    current: async () => ++restores === 1 ? pending : undefined,
+    signIn: async () => ({accessToken:'new-session'}),
+  };
+  const statuses = [];
+  const service = new ChatGptConnection(auth, () => statuses.push(service.snapshot().connectionStatus));
+  const models = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({models:[{slug:'fixture', visibility:'list'}]}));
+
+  const attempt = service.connect(false);
+  assert.equal(service.snapshot().connecting, true);
+  assert.equal(service.snapshot().connectionStatus, 'Restoring ChatGPT session…');
+  await new Promise(setImmediate);
+  deadline.abort(new DOMException('Timed out', 'TimeoutError'));
+  await attempt;
+  assert.equal(service.snapshot().connecting, false);
+  assert.match(service.snapshot().error, /Restoring the ChatGPT session timed out/);
+
+  await service.connect();
+  assert.equal(service.snapshot().chatModel.id, 'fixture');
+  assert.equal(service.snapshot().error, '');
+  assert.deepEqual(statuses.slice(-4), ['Restoring ChatGPT session…',
+    'Complete ChatGPT sign-in in your browser…', 'Loading ChatGPT models…', '']);
+  stalled.finish({accessToken:'old-session'});
+  await new Promise(setImmediate);
+  assert.equal(models.mock.callCount(), 1);
 });
 
 test('Chat stays active beyond two minutes and times out after two silent minutes', async t => {

@@ -1,6 +1,7 @@
 /** @typedef {{id: string} | null | undefined} SubmissionModel */
 
-/** @typedef {{send(draft:string, effort:string, attachment:unknown, task:undefined, options:object):boolean}} Session */
+/** @typedef {{draftModel?:(id:string)=>SubmissionModel,
+ * send(draft:string, effort:string, attachment:unknown, task:undefined, options:object):boolean}} Session */
 /** @typedef {{attachment:unknown, origin?:string, restore():void}} ReviewedContext */
 
 /**
@@ -20,7 +21,10 @@ function submit(message, chatModel, codexModel, sessions, handover) {
 
   const mode = message.type === 'chatSend' ? 'chat' : 'codex';
   const model = mode === 'chat' ? chatModel : codexModel;
-  if (!model || message.modelId !== model.id) return false;
+  if (!model) return false;
+  const override = message.modelId !== model.id;
+  if (override && (message.baseModelId !== model.id || typeof message.modelId !== 'string' ||
+      !sessions[mode].draftModel?.(message.modelId))) return false;
 
   const context = message.attachmentId ? handover?.takeAttachment(mode, message.attachmentId) : undefined;
   if (message.attachmentId && !context) return false;
@@ -28,7 +32,8 @@ function submit(message, chatModel, codexModel, sessions, handover) {
   const { recommendation, applied, checkId, correction } = message;
   const linked = mode === 'chat' && correction &&
     sessions.chat.tasks?.().some(task => task.id === correction && task.summary);
-  const options = { recommendation, applied, checkId, origin: context?.origin, ...(linked ? { correction } : {}) };
+  const options = { recommendation, applied, checkId, origin: context?.origin, ...(linked ? { correction } : {}),
+    ...(override && {modelId:message.modelId}) };
   const accepted = sessions[mode].send(message.draft, message.effort, context?.attachment, undefined, options);
   if (!accepted) context?.restore();
   return accepted;

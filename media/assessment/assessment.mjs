@@ -10,8 +10,8 @@ export const effortLabels = {
 
 /**
  * @typedef {{effort:string, purpose:string, work:string, reason:string, question?:never,
- *   factors?:string[], interaction?:string}} Recommendation
- * @typedef {Recommendation | {question:string, effort?:never, purpose?:never, work?:never, reason?:never}} Advice
+ *   factors?:string[], interaction?:string, modelId?:string}} Recommendation
+ * @typedef {Recommendation | {question:string, effort?:never, purpose?:never, work?:never, reason?:never, modelId?:never}} Advice
  */
 
 /** @param {string} effort @param {string} purpose @param {string} work @param {string} reason */

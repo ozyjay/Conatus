@@ -157,6 +157,15 @@ class ChatSession {
     return this.start({ id: randomUUID(), draft, proposal:true, ...(attachment && { attachment }), reply: '' }, effort, false, options);
   }
 
+  draftModels() {
+    return (this.connection.models ?? []).filter(model => model.efforts.length);
+  }
+
+  draftModel(id) {
+    const selected = this.connection.chatModel;
+    return id === selected?.id ? selected : this.draftModels().find(model => model.id === id);
+  }
+
   continueReply({ continuationId, modelId, effort }) {
     if (!Number.isSafeInteger(continuationId) || continuationId !== this.continuationId ||
         modelId !== this.connection.chatModel?.id) return false;
@@ -165,7 +174,7 @@ class ChatSession {
 
   /** @param {any} entry @param {string} effort @param {boolean} continuing @param {any} options */
   start(entry, effort, continuing = false, options = {}) {
-    const selected = this.connection.chatModel;
+    const selected = options.modelId === undefined ? this.connection.chatModel : this.draftModel(options.modelId);
     if (!selected || this.active) return false;
     if (selected.efforts.length ? !selected.efforts.includes(effort) : effort !== '') return false;
     const local = this.connection.local;

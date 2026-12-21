@@ -6,7 +6,7 @@ Conatus is an independent VS Code extension that lets you talk through a problem
 
 Fixing a typo in a queue worker might take one edit. Finding out why the worker sometimes runs the same job twice after a restart could mean tracing retries, checking logs and writing a test that reproduces the failure.
 
-The model’s **thinking effort** setting controls how much reasoning it can use for a task. If you’re unsure which level to choose, **Effort Check** can read your draft, explain the work involved and suggest a level your model supports. It uses local rules by default.
+The model’s **thinking effort** setting controls how much reasoning it can use for a task. **Effort Check** can read your draft, explain the work involved and suggest a supported effort. Model-backed checks can also suggest a model from the active destination’s catalogue. Local rules are the default.
 
 You decide whether to apply the suggestion. You can always send with your current setting, even while a check is running.
 

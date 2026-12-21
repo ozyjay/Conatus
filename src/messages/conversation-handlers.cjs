@@ -83,8 +83,25 @@ function createConversationHandlers({
   }
 
   function send(message) {
+    if (message.type === 'codexSend' && typeof message.baseModelId === 'string' &&
+        typeof message.modelId === 'string' && typeof message.effort === 'string' &&
+        Number.isSafeInteger(message.requestId) && typeof message.draft === 'string' && message.draft.trim())
+      return sendSelectedWorkModel(message);
+    sendMessage(message);
+  }
+
+  async function sendSelectedWorkModel(message) {
+    const {conversationRevision, cwd} = session;
+    const supported = await session.refreshDraftModel(message.modelId, message.effort, message.baseModelId).catch(() => false);
+    if (!isCurrent()) return;
+    if (supported && session.conversationRevision === conversationRevision && session.cwd === cwd) return sendMessage(message);
+    post({type:'submission', accepted:false, requestId:message.requestId, modelChanged:true});
+  }
+
+  function sendMessage(message) {
     const accepted = submit(message, connection.chatModel, session.model, sessions, handover);
-    if (accepted !== undefined) post({ type: 'submission', accepted, requestId: message.requestId });
+    if (accepted !== undefined) post({ type: 'submission', accepted, requestId: message.requestId,
+      ...(!accepted && message.baseModelId !== undefined && {modelChanged:true}) });
   }
 
   return {

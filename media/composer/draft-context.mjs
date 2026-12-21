@@ -26,11 +26,12 @@ export function draftContext(draft, pending, attachment) {
  * @param {{entries:{status:string, reply:string}[]}} codex
  * @param {boolean} correction
  */
-export function assessmentInputs(context, { mode, model }, chat, codex, correction) {
+export function assessmentInputs(context, target, chat, codex, correction) {
+  const { mode } = target;
   const session = mode === 'chat' ? chat : codex;
   const previous = !context.attachment && session.entries?.findLast(entry => entry.status === 'completed');
   return {
-    mode, model, draft: context.assessmentDraft, correction,
+    ...target, draft: context.assessmentDraft, correction,
     history: previous ? [{ assistant: previous.reply }] : [],
     access: mode === 'chat' ? chat.access : undefined,
   };

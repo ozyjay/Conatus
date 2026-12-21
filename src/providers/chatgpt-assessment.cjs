@@ -7,7 +7,7 @@ const { modelEfforts } = require('./model-efforts.cjs');
 
 const {guideInstructions, guideReviewInstructions} = require('../workspace/project-guidance.cjs');
 const diagramInstructions = require('../workspace/diagram-instructions.cjs');
-const { instructions, parseAdvice } = require('./model-assessment.cjs');
+const { instructions, allocationInstructions, parseAdvice } = require('./model-assessment.cjs');
 
 const replyStyles = new Map([
   ['concise', 'Give the shortest useful answer. Prefer a few sentences or a short list.'],
@@ -46,16 +46,34 @@ async function requestText(client, params, signal, onDelta, onEvent, onUsage) {
  * @param {{responses:object}} client
  * @param {string} model
  * @param {{draft:string, mode:string, allowedEfforts:string[], history?:object[],
- *   handover?:object, access?:object, onUsage?:(usage:object)=>void}} input
+ *   handover?:object, access?:object, onUsage?:(usage:object)=>void,
+ *   targetModel?:string, candidateModels?:{id:string, name:string, efforts:string[]}[]}} input
  */
-async function requestAdvice(client, model, { draft, mode, allowedEfforts, history = [], handover, access, onUsage }, signal) {
+async function requestAdvice(client, model, { draft, mode, allowedEfforts, history = [], handover, access, onUsage, targetModel, candidateModels }, signal) {
   const { text, modelId } = await requestText(client, {
     model,
     ...(model === 'gpt-6-luna' && {reasoning:{effort:'low'}}),
-    instructions,
-    input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts, history, handover, access }) }],
+    instructions: candidateModels?.length ? instructions + allocationInstructions : instructions,
+    input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts, history, handover, access, targetModel, candidateModels }) }],
   }, signal, undefined, undefined, onUsage);
-  return { ...parseAdvice(text, allowedEfforts), modelId };
+  return { ...parseAdvice(text, allowedEfforts, candidateModels), modelId };
+}
+
+async function connectionStep(connection, timeout, run) {
+  const signal = AbortSignal.any([connection.signal, AbortSignal.timeout(timeout)]);
+  let onAbort = () => {};
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, {once:true});
+  });
+  try {
+    return await Promise.race([aborted, Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return run(signal);
+    })]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
 }
 
 function describeModel(model) {
@@ -65,7 +83,7 @@ function describeModel(model) {
 }
 
 class ChatGptConnection {
-  constructor(auth, onChange, { assessmentModelPreference = '', chatModelPreference = '', responseLength = 'balanced' } = {}) {
+  constructor(auth, onChange, { assessmentModelPreference = '', chatModelPreference = '', responseLength = 'balanced', log = (event, details) => {} } = {}) {
     this.auth = auth;
     this.onChange = onChange;
     this.model = null;
@@ -74,6 +92,7 @@ class ChatGptConnection {
     this.assessmentModelPreference = assessmentModelPreference;
     this.chatModelPreference = chatModelPreference;
     this.responseLength = responseLength;
+    this.log = log;
     this.chatModel = null;
     this.assessmentEnabled = false;
     this.assessmentIntent = false;
@@ -93,6 +112,7 @@ class ChatGptConnection {
       modelPreference: this.model?.id === this.assessmentModelPreference ? this.assessmentModelPreference : '',
       account: this.account,
       connecting: !!this.connection,
+      connectionStatus: this.connectionStatus ?? '',
       error: this.error,
     };
   }
@@ -120,28 +140,41 @@ class ChatGptConnection {
   }
 
   async loadModels(connection, interactive) {
-    const signal = AbortSignal.any([connection.signal, AbortSignal.timeout(300000)]);
     this.error = '';
-    this.onChange();
+    let stage = 'restore';
+    let timeoutMessage = '';
+    const step = (name, status, limit, timedOut, run) => {
+      connection.signal.throwIfAborted();
+      stage = name;
+      timeoutMessage = timedOut;
+      this.connectionStatus = status;
+      this.log('ChatGPT connection started', { stage, interactive });
+      this.onChange();
+      return connectionStep(connection, limit, run);
+    };
     try {
-      let profile = await this.auth.current(signal);
-      if (!profile && interactive) profile = await this.auth.signIn(signal);
+      let profile = await step('restore', 'Restoring ChatGPT session…', 30000,
+        'Restoring the ChatGPT session timed out. Try connecting again.', signal => this.auth.current(signal));
+      if (!profile && interactive) profile = await step('signIn', 'Complete ChatGPT sign-in in your browser…', 300000,
+        'ChatGPT sign-in timed out. Try connecting again.', signal => this.auth.signIn(signal));
       if (!profile) return;
-      signal.throwIfAborted();
-      const response = await fetch(resource + '/models', {
-        headers: { Authorization: 'Bearer ' + profile.accessToken },
-        redirect: 'error',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      const available = await step('models', 'Loading ChatGPT models…', 15000,
+        'Loading ChatGPT models timed out. Try connecting again.', async signal => {
+        const response = await fetch(resource + '/models', {
+          headers: { Authorization: 'Bearer ' + profile.accessToken }, redirect: 'error', signal,
+        });
+        this.log('ChatGPT model catalogue response', { status: response.status });
+        if (response.status === 401) {
+          signal.throwIfAborted();
+          await this.auth.invalidate(profile);
+          throw new Error('Connect to ChatGPT again to continue.');
+        }
+        if (!response.ok) throw new Error('Could not load models for this ChatGPT account.');
+        const { models } = await response.json();
+        return (models ?? []).filter(model => model.visibility === 'list' && model.slug).map(describeModel);
       });
-      if (response.status === 401) {
-        await this.auth.invalidate(profile);
-        throw new Error('Connect to ChatGPT again to continue.');
-      }
-      if (!response.ok) throw new Error('Could not load models for this ChatGPT account.');
-      const { models } = await response.json();
-      const available = (models ?? []).filter(model => model.visibility === 'list' && model.slug).map(describeModel);
       if (!available.length) throw new Error('This ChatGPT connection did not return any available models.');
-      signal.throwIfAborted();
+      connection.signal.throwIfAborted();
       this.models = available;
       this.automaticModel = available.find(model => model.id === 'gpt-6-luna') ?? available.find(model => /(?:^|[-.])mini(?:$|-)/i.test(model.id)) ?? available[0];
       this.model = available.find(model => model.id === this.assessmentModelPreference) ?? this.automaticModel;
@@ -149,12 +182,15 @@ class ChatGptConnection {
       this.account = profile.email;
     } catch (error) {
       if (!connection.signal.aborted) {
-        this.error = signal.aborted ? 'ChatGPT sign-in timed out.' : asError(error).message;
+        const failure = asError(error);
+        this.error = failure.name === 'TimeoutError' ? timeoutMessage : failure.message;
+        this.log('ChatGPT connection failed', { stage, timedOut: failure.name === 'TimeoutError' });
       }
     } finally {
       if (this.connection === connection) {
         this.connection = undefined;
         this.connecting = undefined;
+        this.connectionStatus = '';
         this.onChange();
       }
     }
@@ -279,6 +315,7 @@ class ChatGptConnection {
     this.connection?.abort();
     this.connection = undefined;
     this.connecting = undefined;
+    this.connectionStatus = '';
     this.assessmentIntent = false;
     this.onChange();
   }

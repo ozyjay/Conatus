@@ -8,9 +8,9 @@ const {summary} = require('../usage/task-result.cjs');
 
 // Keep the raw completion checkpoint, link snapshot and session hooks inside Work.
 /** @param {{id:string,chat:string,codex:string,state:string,share?:boolean,summary?:string,
- * threadId?:string,cwd?:string,model:string,effort:string}} record */
-function taskFacts({id,chat,codex,state,share,summary,threadId,cwd,model,effort}) {
-  return {id,chat,codex,state,share,summary,threadId,cwd,model,effort};
+ * threadId?:string,cwd?:string,model:string,effort:string,baseModelId?:string}} record */
+function taskFacts({id,chat,codex,state,share,summary,threadId,cwd,model,effort,baseModelId}) {
+  return {id,chat,codex,state,share,summary,threadId,cwd,model,effort,...(baseModelId && {baseModelId})};
 }
 
 class TaskCoordinator {
@@ -131,7 +131,7 @@ class TaskCoordinator {
       throw Error('This proposal is no longer available.');
     if (!model || !this.codex.canUseWorkspace(cwd)) throw Error('Codex is unavailable.');
     this.preview = {id:randomUUID(), checkpoint, token:message.token, index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
-    h.post({type:'taskPreview', id:this.preview.id, attachment, model, cwd, destination:option.label, threadId:this.preview.threadId,
+    h.post({type:'taskPreview', id:this.preview.id, attachment, model, candidateModels:this.codex.draftModels?.(), cwd, destination:option.label, threadId:this.preview.threadId,
       token:message.token, selectionId:message.selectionId, draft:this.chat.entries[index].instructions ?? this.chat.entries[index].reply});
   }
 
@@ -141,13 +141,16 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  /** @param {{id:string, draft:string, effort:string, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
-  proposal({id, draft, effort, guidance = false, share = true, recommendation, applied, checkId}) {
+  /** @param {{id:string, draft:string, effort:string, modelId?:string, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
+  proposal({id, draft, effort, modelId, guidance = false, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
-    if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
-        !(p.model.efforts.length ? p.model.efforts.includes(effort) : effort === ''))
+    if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim())
       throw Error('Proposal changed. Review the task again.');
-    return {preview:p,request:{id,draft,effort,guidance,share,recommendation,applied,checkId}};
+    const model = modelId === undefined ? p.model : this.codex.draftModel?.(modelId);
+    if (!model || !(model.efforts.length ? model.efforts.includes(effort) : effort === ''))
+      throw Error('The selected model and effort are unavailable. Review the selection and try again.');
+    return {preview:p,request:{id,draft,effort,guidance,share,recommendation,applied,checkId,
+      ...(model.id !== p.model.id && {modelId:model.id})}};
   }
 
   consume(p) {
@@ -161,19 +164,22 @@ class TaskCoordinator {
     h.idle();
     const index = this.chat.entries.length - 1;
     const review = this.chat.entries[index];
-    const {model, cwd, threadId} = this.codex;
+    const {model:base, cwd, threadId} = this.codex;
+    const model = previous.baseModelId ? this.codex.draftModel?.(previous.model) : base;
     if (!review || review.id !== reviewId || review.dismissed ||
         review.reviewTask !== previous.id || this.tasks.some(t => t.origin === review.id) ||
         h.pending || h.preview || h.link('chat')?.codex !== codex ||
         !threadId || threadId !== previous.threadId || cwd !== previous.cwd ||
-        !model || model.id !== previous.model || this.codex.needsLogin || !this.codex.canUseWorkspace(cwd))
+        !model || model.id !== previous.model || (previous.baseModelId && previous.baseModelId !== base?.id) ||
+        this.codex.needsLogin || !this.codex.canUseWorkspace(cwd))
       throw Error('Check the linked Work session.');
     // Only the approved checklist supplies the request. Guide's suggestion is background.
     const attachment = {id:randomUUID(),source:'chat',sourceId:chat,destinationId:codex,
       format:'original',text:review.instructions === draft ? review.milestone?.evidence : review.instructions,
       indices:[index],position:index+1};
     return {preview:{index,attachment,model,cwd,threadId,destination:'Linked Work thread'},
-      request:{id:randomUUID(),draft,effort:previous.effort,guidance:false,share:true}};
+      request:{id:randomUUID(),draft,effort:previous.effort,guidance:false,share:true,
+        ...(previous.baseModelId && {modelId:model.id,baseModelId:previous.baseModelId})}};
   }
 
   destination(p) {
@@ -184,11 +190,15 @@ class TaskCoordinator {
   }
 
   dispatch({preview:p,request}, {planFile,milestone,recordPatch,workflow,step = undefined}) {
-    const {id,draft,effort,guidance,share,recommendation,applied,checkId} = request;
+    const {id,draft,effort,guidance,share,recommendation,applied,checkId,modelId} = request;
+    const model = modelId === undefined ? p.model : this.codex.draftModel?.(modelId);
+    if (!model || !(model.efforts.length ? model.efforts.includes(effort) : effort === ''))
+      throw Error('The selected model and effort are unavailable. Review the selection and try again.');
     const {sourceId:chat, destinationId:codex} = p.attachment;
     const origin = this.chat.entries[p.index];
     const record = {id, chat, codex, index:p.index, origin:origin.id, state:'dispatching', cwd:p.cwd,
-      links:this.handover.linkSnapshot(chat,codex), share, guidance, model:p.model.id, effort, destination:p.destination};
+      links:this.handover.linkSnapshot(chat,codex), share, guidance, model:model.id, effort, destination:p.destination,
+      ...(modelId && {baseModelId:request.baseModelId ?? p.model.id})};
     const store = this.handover.stores.codex;
     const target = this.destination(p);
     this.tasks.push(record);
@@ -227,7 +237,7 @@ class TaskCoordinator {
         this.codex.newConversation();
       }
     }
-    if (!this.codex.send(draft, effort, p.attachment, task)) {
+    if (!this.codex.send(draft, effort, p.attachment, task, modelId === undefined ? undefined : {modelId})) {
       this.tasks.pop();
       throw Error('Codex is busy. Review the task again.');
     }

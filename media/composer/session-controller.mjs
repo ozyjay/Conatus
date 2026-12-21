@@ -10,19 +10,23 @@ export function createSessionController({ composer, settings, post, invalidateRe
   const { preferences, savePreference, assessmentTriggers, checkSource } = settings;
   let chat = { entries: /** @type {Entry[]} */ ([]), historyRevision: 0, busy: false, stopping: false };
   let codex = { model: /** @type {Model | null} */ (null), entries: /** @type {Entry[]} */ ([]), historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
-  let assessment = { enabled: false, connecting: false, modelId: '', chatModel: /** @type {Model | null} */ (null), account: '', error: '' };
+  let assessment = { enabled: false, connecting: false, connectionStatus: '', modelId: '', chatModel: /** @type {Model | null} */ (null), account: '', error: '' };
   let changingChatModel = false;
   let changingCodexModel = false;
 
+  const guideModels = state => state.ollama ? [] : (state.modelOptions ?? []).filter(model => model.efforts?.length);
+  const workModels = state => state.candidateModels ?? [];
+
   function useMode(mode) {
     const model = (mode === 'chat' ? assessment.chatModel : codex.model) ?? disconnectedModel;
-    composer.setContext(mode, model, preferences[effortKey(mode, model)] ?? model.defaultEffort);
+    composer.setContext(mode, model, preferences[effortKey(mode, model)] ?? model.defaultEffort,
+      mode === 'chat' ? guideModels(assessment) : workModels(codex));
   }
 
   function selectEffort(effort) {
     if (composer.mode === 'codex' && !codex.model) return;
     composer.select(effort);
-    savePreference(effortKey(composer.mode, composer.model), composer.preferredEffort);
+    if (!composer.draftModel) savePreference(effortKey(composer.mode, composer.baseModel), composer.preferredEffort);
   }
 
   function selectTrigger(trigger) {
@@ -35,7 +39,7 @@ export function createSessionController({ composer, settings, post, invalidateRe
   function selectModel(mode, id) {
     if (mode === 'chat') changingChatModel = true;
     else changingCodexModel = true;
-    composer.scheduleAssessment();
+    if (composer.mode === mode) useMode(mode);
     post({ type: mode === 'chat' ? 'chatModel' : 'codexModel', id });
   }
 
@@ -48,26 +52,35 @@ export function createSessionController({ composer, settings, post, invalidateRe
 
   function updateAssessment(data) {
     const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId ||
-      data.localProvider !== assessment.localProvider;
+      data.localProvider !== assessment.localProvider || data.ollama !== assessment.ollama;
     const modelChanged = JSON.stringify(data.chatModel) !== JSON.stringify(assessment.chatModel);
+    const catalogueChanged = JSON.stringify(guideModels(data)) !== JSON.stringify(guideModels(assessment));
     // Keep picker identity stable across unrelated host updates.
     assessment = modelChanged ? data : { ...data, chatModel: assessment.chatModel };
     if (modelChanged || sourceChanged) invalidateResearch();
-    if (modelChanged && composer.mode === 'chat') useMode('chat');
+    if (modelChanged && composer.mode === 'chat' && (changingChatModel || !composer.draftModel || data.ollama)) useMode('chat');
+    else if (composer.mode === 'chat' && (modelChanged || catalogueChanged))
+      composer.updateModels(guideModels(assessment), assessment.chatModel ?? disconnectedModel);
     if (sourceChanged) {
       composer.configureAssessment(assessmentTriggers[checkSource(assessment)], data.enabled ? 1000 : 450);
     } else render();
   }
 
   function updateCodex(data) {
+    const selectionChanged = changingCodexModel || codex.modelPreference !== data.modelPreference;
     changingCodexModel = false;
-    const modelChanged = codex.modelPreference !== data.modelPreference ||
-      JSON.stringify(codex.model) !== JSON.stringify(data.model);
+    const modelChanged = selectionChanged || JSON.stringify(codex.model) !== JSON.stringify(data.model);
+    const catalogueChanged = JSON.stringify(workModels(data)) !== JSON.stringify(workModels(codex));
     const historyChanged = codex.historyRevision !== data.historyRevision;
+    const destinationChanged = !!codex.cwd && codex.cwd !== data.cwd ||
+      codex.threadId !== data.threadId && !!codex.threadId && !composer.pendingSubmission ||
+      codex.conversationRevision !== data.conversationRevision && !composer.pendingSubmission;
     codex = modelChanged ? data : { ...data, model: codex.model };
-    if (modelChanged || historyChanged) invalidateResearch();
+    if (modelChanged || historyChanged || destinationChanged) invalidateResearch();
+    else if (catalogueChanged) invalidateResearch('catalogue', data.candidateModels);
     if (composer.mode !== 'codex') return render();
-    if (modelChanged) useMode('codex');
+    if (selectionChanged || destinationChanged || (modelChanged && !composer.draftModel)) useMode('codex');
+    else if (modelChanged || catalogueChanged) composer.updateModels(workModels(codex), codex.model ?? disconnectedModel);
     else if (historyChanged) composer.scheduleAssessment();
     else render();
   }
@@ -79,9 +92,11 @@ export function createSessionController({ composer, settings, post, invalidateRe
     const unlinked = correction && (chat.conversationRevision !== data.conversationRevision ||
       !data.tasks?.some(task => task.id === correction.id));
     chat = data;
-    if (changed) invalidateResearch();
+    const destinationChanged = chat.conversationRevision !== data.conversationRevision;
+    if (changed || destinationChanged) invalidateResearch();
     if (composer.mode !== 'chat') return render();
-    if (unlinked) composer.setCorrection(undefined);
+    if (destinationChanged && !composer.pendingSubmission) useMode('chat');
+    else if (unlinked) composer.setCorrection(undefined);
     else if (changed) composer.scheduleAssessment();
     else render();
   }

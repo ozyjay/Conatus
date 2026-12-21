@@ -65,8 +65,17 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     const source = isChat ? chat : session;
     const historyRevision = source.historyRevision;
     const history = recentAssessmentHistory(proposal ? codexStore.records.get(attachment.destinationId)?.entries ?? [] : source.entries);
-    const model = isChat ? chat.connection?.chatModel ?? assessment.chatModel : session.model;
+    const selectedModel = () => proposal?.model ?? (isChat ? chat.connection?.chatModel ?? assessment.chatModel : session.model);
+    const target = () => message.targetModelId === undefined ? selectedModel() : source.draftModel?.(message.targetModelId);
+    const model = target();
     const allowedEfforts = model?.efforts ?? [];
+    const candidates = () => source.draftModels?.() ?? [];
+    const candidateModels = candidates().map(({id, name, efforts}) => ({id, name, efforts}));
+    const snapshot = () => JSON.stringify([selectedModel(), target(), candidates()]);
+    const capabilitySnapshot = snapshot();
+    const access = isChat ? chat.access : undefined;
+    const current = () => source.historyRevision === historyRevision && snapshot() === capabilitySnapshot &&
+      (!isChat || chat.access === access) && (!proposal || tasks.valid(proposal));
     log.info('Effort Check started', {
       requestId,
       mode,
@@ -80,21 +89,31 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     try {
       const usage = [];
       const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
+        ...(model && candidateModels.some(candidate => candidate.id !== model.id) &&
+          {targetModel:model.id, candidateModels}),
         ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
       };
-      const result = await (checker ?? assessment).assess(input, signal);
+      let result = await (checker ?? assessment).assess(input, signal);
       timeout.throwIfAborted();
       if (controller.signal.aborted) return;
-      if (source.historyRevision !== historyRevision) return cancel(scope, 'history changed');
+      if (!current()) return cancel(scope, 'assessment context changed');
+      if (result?.advice?.effort) {
+        const recommended = result.advice.modelId === undefined || result.advice.modelId === model?.id
+          ? model : input.candidateModels?.find(candidate => candidate.id === result.advice.modelId);
+        result = recommended?.efforts.includes(result.advice.effort)
+          ? {...result, advice:{...result.advice, modelId:recommended.id}}
+          : {...result, advice:null, outcome:'unsupported-effort'};
+      }
       metrics.record('check',{start:started, checkId, provider:checker?.provider ?? 'chatgpt',
-        model:result?.requestedModel?.id, status:result?.outcome, recommendation:result?.advice?.effort, usage});
+        model:result?.requestedModel?.id, status:result?.outcome, recommendation:result?.advice?.effort,
+        recommendedModel:result?.advice?.modelId, usage});
       log.info('Effort Check finished', {
         requestId, outcome: result?.outcome ?? 'unavailable', elapsedMs: Date.now() - started,
       });
       await webview.postMessage({ type: 'assessmentResult', requestId, checkId, result });
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (source.historyRevision !== historyRevision) return cancel(scope, 'history changed');
+      if (!current()) return cancel(scope, 'assessment context changed');
       const code = timeout.aborted || error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
         : checker?.provider === 'apple' && errorCode(error) === 'context' ? 'apple-context'
         : checker ? checker.provider

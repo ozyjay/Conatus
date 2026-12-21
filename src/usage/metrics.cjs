@@ -119,11 +119,11 @@ class Metrics {
   /**
    * @param {string} kind
    * @param {{start?:number, checkId?:number|string, model?:string, provider?:string, effort?:string,
-   *   recommendation?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
+   *   recommendation?:string, recommendedModel?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
    *   turn?:string, task?:string, correction?:string, chars?:number, commands?:number,
    *   depth?:string, localReview?:boolean, revision?:string, step?:number, allowance?:Promise<unknown>, workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number}} data
    */
-  record(kind, {start, checkId, model, provider, effort, recommendation, status, usage = [], origin, turn, task,
+  record(kind, {start, checkId, model, provider, effort, recommendation, recommendedModel, status, usage = [], origin, turn, task,
       correction, chars, commands, failures, applied, changes, workflow, automatic, fallback, step, allowance, revision, depth, localReview}) {
     const end = Date.now();
     const row = {id:randomUUID(), session:this.session, kind, start:count(start) ? Math.min(start,end) : end, end,
@@ -131,6 +131,7 @@ class Metrics {
       checkId:count(checkId) || (typeof checkId === 'string' && checkUuid.test(checkId)) ? checkId : undefined,
       provider, status, effort:effort && efforts.has(effort) ? effort : undefined,
       recommendation:recommendation && efforts.has(recommendation) ? recommendation : undefined,
+      recommendedModel:typeof recommendedModel === 'string' && /^[\w.:/-]{1,100}$/.test(recommendedModel) ? recommendedModel : undefined,
       applied:applied === true && effort === recommendation, turn, task, correction:!!correction};
     if (automatic) Object.assign(row,{automatic:true, fallback:!!fallback});
     row.workflow = workflow ?? (correction && this.rows.find(r => r.task === correction)?.workflow)
@@ -148,6 +149,10 @@ class Metrics {
       if (check) {
         check.workflow = row.workflow;
         row.assessment = {provider:check.provider, elapsed:check.end-check.start};
+        if (check.recommendedModel) {
+          row.recommendedModel = check.recommendedModel;
+          row.applied &&= row.model === row.recommendedModel;
+        }
       }
     }
     if (workflow && count(step) && step > 0 && step <= 30) row.step = step;

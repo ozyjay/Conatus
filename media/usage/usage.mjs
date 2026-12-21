@@ -165,7 +165,8 @@ function overview(rows, period, content) {
       duration(checks.reduce((n,r) => n+r.end-r.start,0)) + ' combined',info);
     add('p',checks.filter(r => r.recommendation).length + ' suggestions · ' +
       requests.filter(r => r.applied).length + ' applied at send · ' +
-      requests.filter(r => r.recommendation && r.recommendation !== r.effort).length + ' different selections',info);
+      requests.filter(r => r.recommendation && (r.recommendation !== r.effort ||
+        (r.recommendedModel && r.recommendedModel !== r.model))).length + ' different selections',info);
   }
   if (tasks.length) {
     const work = add('section','',content);
@@ -280,7 +281,8 @@ export function usagePanel(post) {
         item.id = 'request-' + row.id;
         item.open = opened.has(item.id);
         add('summary',[row.automatic ? (row.kind === 'check' ? 'Review check' : 'Automatic review') : names[row.kind],row.fallback && 'Fallback effort',row.status,new Date(row.start).toLocaleString('en-AU')].filter(Boolean).join(' · '),item);
-        add('p',[row.provider,row.model,row.effort,row.recommendation && 'Suggested ' + row.recommendation].filter(Boolean).join(' · '),item);
+        const suggestion = [row.recommendedModel, row.recommendation].filter(Boolean).join(' · ');
+        add('p',[row.provider,row.model,row.effort,suggestion && 'Suggested ' + suggestion].filter(Boolean).join(' · '),item);
         add('p',summary([row]) + (row.recovered ? ' · Time to disconnect only' : ''),item);
         if (row.depth) add('p',(row.localReview ? 'Local' : 'Guide') + ' · ' + row.depth + ' review',item);
         if (row.assessment) add('p','Effort Check · ' + row.assessment.provider + ' · ' + duration(row.assessment.elapsed),item);

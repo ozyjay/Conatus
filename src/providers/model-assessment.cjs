@@ -11,7 +11,9 @@ const instructions = [
   'Classify interaction independently as discuss (conversation), inspect (research) or execute (workspace changes). Give one to three observable factors. For advice, return {"kind":"recommend","interaction":"discuss|inspect|execute","factors":["observable factor"],"effort":"one allowed value","purpose":"outcome","work":"work involved","reason":"why the effort fits"}. Return only a JSON object.',
 ].join('\n');
 
-function parseAdvice(output, efforts) {
+const allocationInstructions = '\nUse targetModel and candidateModels when supplied. Keep the target model when it fits. Only name another model when its known capabilities, expected latency or usage materially suit the work better. Pick the lowest suitable effort from that exact candidate even if allowedEfforts for the selected model is empty. Include its exact ID in modelId. Omit modelId (or use an empty string) for effort-only advice within allowedEfforts. Do not infer task fit from the effort label alone.';
+
+function parseAdvice(output, efforts, candidateModels = []) {
   const invalid = () => Object.assign(new Error('The model returned an invalid assessment.'), { code: 'invalid-assessment' });
   let advice;
   try {
@@ -25,11 +27,15 @@ function parseAdvice(output, efforts) {
     return { advice: { question: advice.question.trim() }, outcome: 'clarification' };
   }
   if (advice?.kind !== 'recommend' || ![advice.purpose, advice.work, advice.reason].every(concise)) throw invalid();
-  if (!efforts.includes(advice.effort)) return { advice: null, outcome: 'unsupported-effort' };
+  const modelId = advice.modelId;
+  const candidateEfforts = modelId == null || modelId === '' ? efforts
+    : candidateModels.find(model => model.id === modelId)?.efforts ?? [];
+  if (!candidateEfforts.includes(advice.effort)) return { advice: null, outcome: 'unsupported-effort' };
   return {
     outcome: 'recommendation',
     advice: {
       effort: advice.effort,
+      ...(modelId && {modelId}),
       ...(['discuss','inspect','execute'].includes(advice.interaction) && {interaction:advice.interaction}),
       ...(Array.isArray(advice.factors) && {factors:advice.factors.filter(concise).slice(0,3)}),
       purpose: advice.purpose.trim(),
@@ -39,4 +45,4 @@ function parseAdvice(output, efforts) {
   };
 }
 
-module.exports = { instructions, parseAdvice };
+module.exports = { instructions, allocationInstructions, parseAdvice };

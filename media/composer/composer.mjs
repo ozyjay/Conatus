@@ -1,6 +1,6 @@
 /** @typedef {import('../assessment/assessment.mjs').Advice} Advice */
-/** @typedef {{id?:string, defaultEffort:string, efforts:string[]}} Model */
-/** @typedef {{mode:string, model:Model, draft:string}} Draft */
+/** @typedef {{id?:string, name?:string, defaultEffort:string, efforts:string[]}} Model */
+/** @typedef {{mode:string, model:Model, draft:string, modelOverride?:boolean, candidateModels?:Model[]}} Draft */
 
 export class Composer {
   draft = '';
@@ -13,7 +13,7 @@ export class Composer {
   effortRevision = 0;
   /** @type {{id:string} | undefined} */
   correction;
-  /** @type {{requestId:number, turn:{mode:string, draft:string, effort:string},
+  /** @type {{requestId:number, turn:{mode:string, draft:string, effort:string, modelId?:string, baseModelId?:string},
    *   attachmentId?:string, correction?:{id:string}, revision:number, effortRevision:number} | undefined} */
   pendingSubmission;
 
@@ -23,7 +23,11 @@ export class Composer {
    */
   constructor({ mode, model, assess, onChange, delay = 450, trigger = 'automatic' }) {
     this.mode = mode;
-    this.model = model;
+    this.baseModel = model;
+    /** @type {Model | undefined} */
+    this.draftModel = undefined;
+    /** @type {Model[]} */
+    this.candidateModels = [];
     this.effort = model.defaultEffort;
     this.preferredEffort = this.effort;
     this.assess = assess;
@@ -32,16 +36,43 @@ export class Composer {
     this.assessmentTrigger = trigger;
   }
 
-  /** @param {string} mode @param {Model} model */
-  setContext(mode, model, effort = this.preferredEffort) {
+  get model() { return this.draftModel ?? this.baseModel; }
+
+  /** @param {string} mode @param {Model} model @param {Model[]} [candidateModels] */
+  setContext(mode, model, effort = this.preferredEffort, candidateModels = []) {
     if (mode !== this.mode) this.correction = undefined;
     this.mode = mode;
-    this.model = model;
+    this.baseModel = model;
+    this.draftModel = undefined;
+    this.candidateModels = candidateModels;
     this.effort = model.efforts.includes(effort) ? effort : model.defaultEffort;
     this.preferredEffort = this.effort;
     this.revision++;
     this.scheduleAssessment();
   }
+
+  /** Update capabilities while retaining a draft selection for review if it becomes unavailable.
+   * @param {Model[]} models
+   * @param {Model} [baseModel]
+   */
+  updateModels(models, baseModel = this.baseModel) {
+    this.baseModel = baseModel;
+    this.candidateModels = models;
+    if (this.draftModel) this.draftModel = this.findModel(this.draftModel.id) ?? this.draftModel;
+    this.scheduleAssessment();
+  }
+
+  /** @param {string | undefined} id */
+  findModel(id) {
+    return id === this.baseModel.id ? this.baseModel : this.candidateModels.find(model => model.id === id);
+  }
+
+  /** @param {Advice | null} advice */
+  recommendedModel(advice) {
+    return this.findModel(advice?.modelId ?? this.assessmentModel.id);
+  }
+
+  get assessmentModel() { return this.findModel(this.model.id) ?? this.baseModel; }
 
   /** @param {string} draft */
   edit(draft) {
@@ -63,15 +94,21 @@ export class Composer {
     this.applied = false;
     this.effortRevision++;
     this.effort = effort;
-    this.preferredEffort = effort;
+    if (!this.draftModel) this.preferredEffort = effort;
     this.onChange();
   }
 
   /** @param {Advice | null} advice */
   apply(advice) {
     if (advice !== this.advice || !advice?.effort) return false;
+    const model = this.recommendedModel(advice);
+    if (!model?.efforts.includes(advice.effort)) {
+      this.scheduleAssessment();
+      return false;
+    }
     this.applied = true;
     this.effortRevision++;
+    this.draftModel = model.id !== this.baseModel.id ? model : undefined;
     this.effort = advice.effort;
     this.onChange();
     return true;
@@ -87,7 +124,8 @@ export class Composer {
   /** @param {number} requestId @param {{draft:string, attachmentId?:string}} [submission] */
   prepareSubmission(requestId, { draft, attachmentId } = { draft: this.draft }) {
     if (this.pendingSubmission || !this.draft.trim()) return null;
-    const turn = { mode: this.mode, draft, effort: this.effort };
+    const turn = { mode: this.mode, draft, effort: this.effort, ...(this.model.id !== undefined && {modelId:this.model.id}),
+      ...(this.draftModel && {baseModelId:this.baseModel.id}) };
     this.pendingSubmission = {
       requestId, turn, attachmentId, correction: this.correction,
       revision: this.revision, effortRevision: this.effortRevision,
@@ -104,9 +142,13 @@ export class Composer {
     const { revision, effortRevision, correction } = submission;
     const correctionConsumed = !!correction && correction === this.correction;
     if (correctionConsumed) this.correction = undefined;
-    if (effortRevision === this.effortRevision) this.effort = this.preferredEffort;
+    const restoreModel = !!this.draftModel && effortRevision === this.effortRevision;
+    if (effortRevision === this.effortRevision) {
+      this.draftModel = undefined;
+      this.effort = this.baseModel.efforts.includes(this.preferredEffort) ? this.preferredEffort : this.baseModel.defaultEffort;
+    }
     if (revision === this.revision) this.edit('');
-    else if (correctionConsumed || attachmentConsumed) this.scheduleAssessment();
+    else if (restoreModel || correctionConsumed || attachmentConsumed) this.scheduleAssessment();
     else this.onChange();
   }
 
@@ -132,7 +174,9 @@ export class Composer {
     this.assessmentController = controller;
     this.assessmentState = 'checking';
     this.onChange();
-    const context = { draft: this.draft, mode: this.mode, model: this.model };
+    const model = this.assessmentModel;
+    const context = { draft: this.draft, mode: this.mode, model, modelOverride: model.id !== this.baseModel.id,
+      candidateModels: this.candidateModels };
     let advice;
     try {
       advice = await this.assess(context, controller.signal);
@@ -141,7 +185,10 @@ export class Composer {
     }
     if (controller.signal.aborted) return;
     this.assessmentController = null;
-    if (advice && (advice.question || (advice.effort !== undefined && this.model.efforts.includes(advice.effort)))) this.advice = advice;
+    if (advice?.question) this.advice = advice;
+    else if (advice?.effort && this.recommendedModel(advice)?.efforts.includes(advice.effort)) {
+      this.advice = advice.modelId || !model.id ? advice : {...advice, modelId:model.id};
+    }
     this.assessmentState = this.advice ? 'ready' : 'noAdvice';
     this.onChange();
   }

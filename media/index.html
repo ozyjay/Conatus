@@ -324,6 +324,7 @@
           Guide reply model
           <select id="chat-model"></select>
         </label>
+        <button id="guide-reset-draft-model" type="button" hidden>Use saved model and effort</button>
         <label class="model-field">
           Response length
           <select id="response-length">
@@ -341,6 +342,7 @@
           Codex task model
           <select id="codex-model"></select>
         </label>
+        <button id="work-reset-draft-model" type="button" hidden>Use saved model and effort</button>
       </details>
       <details>
         <summary id="assessment-source">Effort Check · Local</summary>
@@ -397,6 +399,7 @@
     <p id="return-notice" role="status"></p>
     <label><input type="checkbox" id="task-guidance"> Allow specified AGENTS.md or skill edits for this run</label>
     <label class="model-field">Codex effort<select id="task-effort"></select></label>
+    <button id="task-reset-draft-model" type="button" hidden>Use original model and effort</button>
     <p id="task-advice" role="status"></p>
     <details id="task-explanation" hidden><summary>Why this effort?</summary><p id="task-reason"></p></details>
     <button id="task-check">Check draft</button>

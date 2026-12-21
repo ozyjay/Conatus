@@ -44,7 +44,9 @@ export class AssessmentController {
         clearTimeout(timeout);
         signal.removeEventListener('abort', abort);
         this.pending = undefined;
-        resolve(explain(advice, context));
+        const model = advice?.modelId && advice.modelId !== context.model.id
+          ? context.candidateModels?.find(model => model.id === advice.modelId) : context.model;
+        resolve(model ? explain(advice, {...context, model}) : null);
       };
       const abort = () => {
         finish(null);
@@ -58,6 +60,7 @@ export class AssessmentController {
       signal.addEventListener('abort', abort, { once: true });
       this.pending = { requestId, finish };
       this.postMessage({ type: 'assessmentRequest', requestId, checkId, draft, mode, trigger,
+        ...(context.modelOverride && {targetModelId:context.model.id}),
         ...(localProvider && { localProvider, localModel }),
         ...(attachment && { attachmentId: attachment.id }) });
     });

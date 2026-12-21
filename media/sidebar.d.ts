@@ -130,12 +130,14 @@ interface SidebarElements {
   'access-hint': HTMLElementTagNameMap['p'];
   'chat-model-field': HTMLElementTagNameMap['label'];
   'chat-model': HTMLElementTagNameMap['select'];
+  'guide-reset-draft-model': HTMLElementTagNameMap['button'];
   'response-length': HTMLElementTagNameMap['select'];
   'chat-plan': HTMLElementTagNameMap['p'];
   'chat-usage': HTMLElementTagNameMap['button'];
   'codex-settings': HTMLElementTagNameMap['details'];
   'codex-model-field': HTMLElementTagNameMap['label'];
   'codex-model': HTMLElementTagNameMap['select'];
+  'work-reset-draft-model': HTMLElementTagNameMap['button'];
   'assessment-source': HTMLElementTagNameMap['summary'];
   'effort-selection': HTMLElementTagNameMap['select'];
   'assessment-model-field': HTMLElementTagNameMap['label'];
@@ -162,6 +164,7 @@ interface SidebarElements {
   'return-notice': HTMLElementTagNameMap['p'];
   'task-guidance': HTMLElementTagNameMap['input'];
   'task-effort': HTMLElementTagNameMap['select'];
+  'task-reset-draft-model': HTMLElementTagNameMap['button'];
   'task-advice': HTMLElementTagNameMap['p'];
   'task-explanation': HTMLElementTagNameMap['details'];
   'task-reason': HTMLElementTagNameMap['p'];

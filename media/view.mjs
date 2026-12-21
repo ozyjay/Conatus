@@ -136,7 +136,7 @@ continueReply.addEventListener('click', () => {
   continueReply.disabled = true;
   vscode.postMessage({
     type: 'chatContinue', continuationId: chat.continuationId,
-    modelId: assessment.chatModel.id, effort: composer.effort,
+    modelId: assessment.chatModel.id, effort: composer.draftModel ? composer.preferredEffort : composer.effort,
   });
 });
 const modeInputs = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="mode"]'));
@@ -168,7 +168,7 @@ const composer = new Composer({
   trigger: assessmentTriggers.local,
 });
 const sessions = createSessionController({
-  composer, settings: profile, post, invalidateResearch: () => research.invalidate(), render,
+  composer, settings: profile, post, invalidateResearch: (mode, state) => research.invalidate(mode, state), render,
 });
 const drafts = createDraftController({
   composer, sessions, checks, handover, post, nextRequestId: () => ++nextRequestId,
@@ -233,7 +233,7 @@ function render() {
   const local = assessment.ollama;
   const destination = isCodex ? 'Codex' : local ? 'Ollama' : 'ChatGPT';
   const sendLabel = 'Send to ' + destination;
-  send.title = sendLabel + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort';
+  send.title = [sendLabel, composer.draftModel?.name, (effortLabels[composer.effort] ?? 'Default') + ' effort'].filter(Boolean).join(' · ');
   send.setAttribute('aria-label', sendLabel);
   stop.hidden = !send.hidden;
   stop.disabled = session.stopping;
@@ -245,7 +245,7 @@ function render() {
   continueReply.hidden = isCodex || session.busy || !Number.isSafeInteger(chat.continuationId);
   continueReply.disabled = !model || !!pendingSubmission || changingChatModel;
   continueReply.title = model
-    ? 'Continue this reply with ' + model.name + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort'
+    ? 'Continue this reply with ' + model.name + ' · ' + (effortLabels[composer.draftModel ? composer.preferredEffort : composer.effort] ?? 'Default') + ' effort'
     : 'Connect to ChatGPT to continue';
   timeline.updateControls();
   codexStatus.hidden = !isCodex;
@@ -264,6 +264,15 @@ function render() {
   byId('chat-model-field').hidden = !!local;
   byId('chat-plan').hidden = !!local;
   codexModelSelect.disabled = codex.busy || changingCodexModel || !!pendingSubmission;
+  codexModelSelect.value = isCodex && composer.draftModel && codex.modelOptions?.some(option => option.id === composer.model.id)
+    ? composer.model.id ?? '' : codex.modelPreference ?? '';
+  chatModelSelect.value = !isCodex && composer.draftModel && assessment.modelOptions?.some(option => option.id === composer.model.id)
+    ? composer.model.id ?? '' : assessment.chatModel?.id ?? '';
+  for (const [id, mode] of /** @type {const} */ ([['guide-reset-draft-model','chat'],['work-reset-draft-model','codex']])) {
+    byId(id).hidden = composer.mode !== mode || !composer.draftModel;
+    byId(id).disabled = !!pendingSubmission;
+    byId(id).onclick = () => sessions.useMode(mode);
+  }
   const taskStatus = codex.busy ? codex.taskStatus || 'Waiting for Codex…' : '';
   if (codexTaskStatus.textContent !== taskStatus) codexTaskStatus.textContent = taskStatus;
   codexTaskStatus.hidden = !taskStatus;
@@ -280,7 +289,7 @@ function render() {
   research.render(chat, codex, !isCodex && !!assessment.chatModel, composer.mode);
   chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
   const chatLabel = local ? 'Ollama · ' + local : assessment.error || (assessment.chatModel ? 'Using ChatGPT plan'
-    : assessment.connecting ? 'Connecting to ChatGPT…' : 'Connect your ChatGPT account to send messages.');
+    : assessment.connectionStatus || 'Connect your ChatGPT account to send messages.');
   if (chatNotice.textContent !== chatLabel) chatNotice.textContent = chatLabel;
   chatConnect.hidden = !!assessment.chatModel;
   byId('chat-usage').hidden = !!local || !assessment.chatModel;
@@ -288,20 +297,20 @@ function render() {
   replySettings.hidden = isCodex || !assessment.chatModel;
   responseLength.disabled = chat.busy || !!pendingSubmission;
   chatModelSelect.disabled = chat.busy || changingChatModel || !!pendingSubmission;
-  chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
+  chatConnect.textContent = assessment.connecting ? 'Cancel connection' : 'Continue with ChatGPT';
   renderAssessmentSource();
   renderAdvice();
 }
 
 function renderAssessmentSource() {
   const { assessment } = sessions;
-  const { enabled, connecting, model, account, error } = assessment;
+  const { enabled, connecting, connectionStatus, model, account, error } = assessment;
   const { localProvider } = assessment;
   const source = localProvider === 'ollama' ? 'Ollama · ' + model
     : enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
   const label = 'Effort Check · ' + source;
   if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
-  const button = enabled ? 'Reset' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
+  const button = enabled ? 'Reset' : connecting ? 'Cancel connection' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
   assessmentToggle.hidden = !!assessment.ollama && !enabled;
   chooseOllama.hidden = !!connecting || (enabled && localProvider !== 'ollama');
@@ -310,7 +319,7 @@ function renderAssessmentSource() {
   assessmentModelField.hidden = !enabled || !!localProvider;
   byId('assessment-disclosure').hidden = !!localProvider || !!assessment.ollama;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
-  const notice = (!localProvider && error) || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
+  const notice = (!localProvider && (error || connectionStatus)) || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
     (localProvider && 'Checks use the draft, attached context and up to four recent turns on this device.') ||
     (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
   if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
@@ -323,9 +332,9 @@ function renderAssessmentSource() {
 function checkedModelLabel() {
   if (!checks.result) return '';
   const { responseModel, requestedModel, contextTurns, contextSource } = checks.result;
-  const model = responseModel === requestedModel.id ? requestedModel.name : responseModel;
+  const model = responseModel === requestedModel?.id ? requestedModel?.name : responseModel;
   const attribution = model ? 'Checked by ' + model : 'Model used unavailable';
-  const request = responseModel !== requestedModel.id ? ' · Requested ' + requestedModel.name : '';
+  const request = requestedModel && responseModel !== requestedModel.id ? ' · Requested ' + requestedModel.name : '';
   const context = contextTurns === undefined || (!contextTurns && contextSource) ? '' : contextTurns === 0 ? ' · Draft only'
     : ' · ' + contextTurns + (contextTurns === 1 ? ' recent turn' : ' recent turns');
   return attribution + request + context +
@@ -350,13 +359,14 @@ function renderAdvice() {
   const unratedLocal = checked && manual && !sessions.assessment.enabled && !checks.error;
   const chipHadFocus = document.activeElement === chip;
   chip.hidden = unratedLocal || (checked && checks.error === 'too-long') || (!advice && !manual && !failure && !checking);
-  chip.disabled = composer.mode === 'chat' && sessions.changingChatModel;
+  chip.disabled = composer.mode === 'chat' ? sessions.changingChatModel : sessions.changingCodexModel;
   if (openAdvice && openAdvice !== advice) closeAdvice(false);
   let text = 'Check draft';
   let announcement = '';
   if (advice) {
     const label = effortLabels[advice.effort];
-    text = advice.question ? 'Clarify goal' : advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
+    const modelChange = composer.recommendedModel(advice)?.id !== composer.model.id;
+    text = advice.question ? 'Clarify goal' : !modelChange && advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
     announcement = text + '.';
   } else if (checking) {
     text = 'Checking…';
@@ -378,7 +388,11 @@ function renderAdvice() {
     chip.removeAttribute('aria-controls');
     chip.removeAttribute('aria-expanded');
   }
-  if (openAdvice) apply.hidden = !openAdvice.effort || openAdvice.effort === composer.effort;
+  if (openAdvice) {
+    apply.hidden = !openAdvice.effort ||
+      (openAdvice.effort === composer.effort && composer.recommendedModel(openAdvice)?.id === composer.model.id);
+    apply.disabled = chip.disabled;
+  }
   if (chip.hidden && chipHadFocus) draftField.focus();
   checkStatus.classList.toggle('visually-hidden', !failure && !unratedLocal);
   const statusText = manual || failure || checking ? announcement : '';
@@ -388,8 +402,10 @@ function renderAdvice() {
 function openDetails() {
   openAdvice = composer.advice;
   if (!openAdvice) return;
+  const model = composer.recommendedModel(openAdvice);
+  const recommendation = [model?.id !== composer.model.id && model?.name, effortLabels[openAdvice.effort]].filter(Boolean).join(' · ');
   byId('effort-title').textContent = openAdvice.effort
-    ? 'Cona suggests ' + effortLabels[openAdvice.effort] : 'Cona has a question';
+    ? 'Cona suggests ' + recommendation : 'Cona has a question';
   summary.replaceChildren();
   effortModelUsed.textContent = sessions.assessment.enabled ? checkedModelLabel()
     : checks.result?.contextSource ? 'Checked using local rules and the attached brief' : 'Checked using local rules';
@@ -416,7 +432,7 @@ function openDetails() {
       group.append(term, description);
       summary.append(group);
     }
-    apply.textContent = 'Use ' + effortLabels[openAdvice.effort];
+    apply.textContent = 'Use ' + recommendation;
   }
   summary.hidden = !!openAdvice.question;
   details.hidden = false;
@@ -516,7 +532,9 @@ window.addEventListener('message', ({ data }) => {
       persist();
       if (document.activeElement === document.body || document.activeElement === send) draftField.focus();
     }
-    if (!data.accepted) status.textContent = 'Could not send the message. The draft is still available.';
+    if (!data.accepted) status.textContent = data.modelChanged
+      ? 'The selected model and effort are unavailable. Review the selection and try again.'
+      : 'Could not send the message. The draft is still available.';
     render();
   }
 });
@@ -587,7 +605,7 @@ document.addEventListener('keydown', event => {
 apply.addEventListener('click', () => {
   if (composer.apply(openAdvice)) {
     closeAdvice(true);
-    status.textContent = effortLabels[composer.effort] + ' effort selected.';
+    status.textContent = [composer.draftModel?.name, effortLabels[composer.effort] + ' effort selected.'].filter(Boolean).join(' · ');
   }
 });
 byId('unlink-correction').onclick = () => {
@@ -608,7 +626,7 @@ newConversation.addEventListener('click', () => {
     vscode.postMessage({ type: 'chatNew' });
   }
   draftField.value = '';
-  composer.select(composer.preferredEffort);
+  sessions.useMode(composer.mode);
   composer.edit('');
   persist();
   renderConversation();

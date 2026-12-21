@@ -14,8 +14,8 @@ export function createDraftController({ composer, sessions, checks, handover, ne
   }
 
   function assess(context, signal) {
-    const { chat, codex, assessment, changingChatModel } = sessions;
-    if (context.mode === 'chat' && changingChatModel) return;
+    const { chat, codex, assessment, changingChatModel, changingCodexModel } = sessions;
+    if (context.mode === 'chat' ? changingChatModel : changingCodexModel) return;
     const draft = currentDraft(context.draft);
     const inputs = assessmentInputs(draft, context, chat, codex, !!composer.correction);
     return checks.assess(inputs, signal, composer.assessmentTrigger,
@@ -44,7 +44,8 @@ export function createDraftController({ composer, sessions, checks, handover, ne
     post({
       type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
       ...(attachmentId && { attachmentId }),
-      modelId: composer.model.id,
+      modelId: turn.modelId,
+      ...(turn.baseModelId !== undefined && {baseModelId:turn.baseModelId}),
       requestId,
       ...(correction && { correction: correction.id }),
       ...(composer.advice?.effort && {
