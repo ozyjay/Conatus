@@ -199,11 +199,11 @@ export class HandoverView {
     this.pending = value;
   }
 
-  turn(item, entry, index) {
+  turn(item, entry, index, mode) {
     const details = item.querySelector('.turn-context');
     const retry = item.querySelector('.retry-context');
     details.hidden = !entry.attachment;
-    retry.hidden = !entry.attachment || !['failed', 'interrupted'].includes(entry.status);
+    retry.hidden = index < 0 || !entry.attachment || !['failed', 'interrupted'].includes(entry.status);
     if (!entry.attachment) return;
     details.querySelector('summary').textContent = label(entry.attachment);
     const body = details.querySelector('p');
@@ -212,7 +212,7 @@ export class HandoverView {
       if (this.attachment || this.el('draft').value.trim()) {
         return this.notice('Clear your draft and any attached context before retrying.');
       }
-      this.request('retry', { index });
+      this.request('retry', { index, mode });
     };
   }
 

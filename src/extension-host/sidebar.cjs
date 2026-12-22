@@ -22,7 +22,7 @@ function createSidebarState() {
 }
 
 function createSidebarProvider(context, sidebar, log, services, account) {
-  const { chat, session, tasks, handover, codexStore, chatStore, assessment, metrics, sessions,
+  const { chat, session, tasks, handover, conversation, codexStore, assessment, metrics, sessions,
     connection, workflow, plans, application, publish, publishAssessment, workflowChanged, accessKey, providers } = services;
   const { signInCodex, connectChatGPT, manageUsage, isSigningOut } = account;
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
@@ -33,19 +33,19 @@ function createSidebarProvider(context, sidebar, log, services, account) {
       webview.options = { enableScripts: true, localResourceRoots: [media] };
       const post = data => void webview.postMessage(data);
       const checks = createAssessments({
-        webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker:() => providers.checker,
+        webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, conversation, getChecker:() => providers.checker,
       });
       const { cancelAssessment } = checks;
       sidebar.cancelAssessment = cancelAssessment;
       const isCurrent = () => sidebar.view === view;
       const { globalState, workspaceState } = context;
       const conversations = createConversationHandlers({
-        sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks:application,
+        sessions, connection, conversation, handover, assessment, workflow, plans, tasks:application,
         post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
         isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
       });
       const providerHandlers = createProviderHandlers({
-        providers, assessment, checks, sessions, chatStore, codexStore, handover, globalState, workspaceState,
+        providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
         publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
         window: vscode.window, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
       });

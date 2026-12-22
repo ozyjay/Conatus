@@ -52,7 +52,7 @@
     <button id="usage-settings" type="button">Usage settings</button>
   </main>
   <div id="workspace">
-  <div id="route"><button id="split" type="button" aria-pressed="false" aria-controls="panes" title="Show Guide and Work together">Split view</button><button id="bring" hidden></button><span id="route-label" role="status"></span><div id="file-choice" hidden>
+  <div id="route"><span id="route-label" role="status"></span><div id="file-choice" hidden>
     Allow Guide to send file names, search matches and excerpts from this folder to <span id="files-provider">OpenAI</span>?
     <button id="allow-files">Allow reads</button> <button id="deny-files">Keep off</button>
   </div></div>
@@ -160,16 +160,7 @@
     </div>
   </details>
   <div id="panes">
-    <section id="other-pane" hidden>
-      <button id="switch-pane" type="button"></button>
-      <div id="other-conversation" tabindex="0">
-        <p id="other-empty">No messages yet.</p>
-        <ol id="other-turns"></ol>
-      </div>
-      <button id="follow-other" class="follow primary" type="button" aria-controls="other-conversation" hidden>↓ Resume auto-scroll</button>
-    </section>
     <div id="active-pane">
-      <strong id="active-title" hidden></strong>
       <main tabindex="0" id="conversation" aria-label="Conversation">
         <div class="welcome" id="welcome">
           <span id="welcome-icon" class="welcome-icon" aria-hidden="true"></span>
@@ -193,7 +184,6 @@
       <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
     </div>
     <p id="plan-context" hidden></p>
-    <label id="send-target" for="draft" hidden></label>
     <p id="review-warning" role="status" hidden>Sending in Work now will interrupt Guide’s review and pause automation.</p>
     <textarea id="draft" aria-label="Message Cona" rows="3"></textarea>
     <div class="toolbar">

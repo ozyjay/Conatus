@@ -1,34 +1,28 @@
 const { asError } = require('../errors.cjs');
-const { historyItems, matchesProvider } = require('../conversations/conversation-history.cjs');
-const { startNewConversation } = require('../conversations/new-conversation.cjs');
 const { submit } = require('../conversations/submission.cjs');
 
 function createConversationHandlers({
-  sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks,
+  sessions, connection, conversation, handover, assessment, workflow, plans, tasks,
   post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
   isCurrent, vscode, openFile,
 }) {
   const { chat, codex: session } = sessions;
 
-  async function openHistory(mode) {
-    const target = mode === 'chat' ? chat : session;
-    const store = mode === 'chat' ? chatStore : codexStore;
-    if (target.active) return;
-    const items = historyItems(store.list(), store.activeId, !!connection.local);
-    const name = mode === 'chat' ? 'Guide' : 'Work';
+  async function openHistory() {
+    if (chat.active || session.active) return;
+    const local = !!connection.local;
+    const revision = handover.revision();
+    const items = conversation.groups(local).map(({id,label}) => ({id,label,
+      description:id === conversation.id('chat') ? 'Current conversation' : undefined}));
     if (!items.length) {
-      void vscode.window.showInformationMessage('No saved ' + name + ' conversations yet.');
+      void vscode.window.showInformationMessage('No saved conversations yet.');
       return;
     }
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved ' + name + ' conversation' });
-    // The provider or active conversation may have changed while the picker was open.
-    if (!picked || target.active || picked.id === store.activeId) return;
-    if (!matchesProvider(store.records.get(picked.id), !!connection.local)) return;
-    const record = store.open(picked.id);
-    if (record) {
-      target.restoreConversation(record);
-      handover.changed();
-    }
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved conversation' });
+    if (!picked || !isCurrent() || !!connection.local !== local || handover.revision() !== revision ||
+        picked.id === conversation.id('chat')) return;
+    const group = conversation.groups(local).find(item => item.id === picked.id);
+    if (group) conversation.open(group);
   }
 
   async function projectPlan(openCurrent) {
@@ -66,6 +60,7 @@ function createConversationHandlers({
       if (root !== chat.workspace?.() || revision !== handover.revision())
         throw Error('Conversation changed. Choose the plan again.');
       if (reconnect) return await workflow.reconnect(current,doc.project);
+      conversation?.ensure();
       workflow?.offer(doc.project);
       handover.post?.({type:'handoverOpen',mode:'chat'});
     } catch (error) {
@@ -99,7 +94,7 @@ function createConversationHandlers({
   }
 
   function sendMessage(message) {
-    const accepted = submit(message, connection.chatModel, session.model, sessions, handover);
+    const accepted = submit(message, connection.chatModel, session.model, sessions, handover, () => conversation?.ensure());
     if (accepted !== undefined) post({ type: 'submission', accepted, requestId: message.requestId,
       ...(!accepted && message.baseModelId !== undefined && {modelChanged:true}) });
   }
@@ -112,8 +107,7 @@ function createConversationHandlers({
     codexConnect: () => session.connect(),
     codexStop: () => session.stop(),
     chatStop: () => chat.stop(),
-    codexNew: () => startNewConversation(codexStore, session, handover),
-    chatNew: () => startNewConversation(chatStore, chat, handover),
+    conversationNew: () => conversation.open(),
     chatContinue(message) {
       if (!chat.continueReply(message)) post(chat.snapshot());
     },
@@ -125,12 +119,9 @@ function createConversationHandlers({
     },
     chatSync() {
       if (workflow) post(workflow.snapshot());
-      if (workspaceState.get('clearedLegacyHistory')) post({ type: 'clearLegacyHistory' });
       post(chat.snapshot());
     },
-    conversationHistory({ mode }) {
-      if (mode === 'chat' || mode === 'codex') return openHistory(mode);
-    },
+    conversationHistory: openHistory,
     workflow(message) {
       if (message.action === 'plans' || message.action === 'openPlan') return projectPlan(message.action === 'openPlan');
       if (message.action === 'export') return exportPlan(message.id);

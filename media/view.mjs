@@ -39,13 +39,11 @@ const assessmentMessages = {
   'invalid-response': 'ChatGPT returned an unreadable check. You can check again.',
   unavailable: 'ChatGPT could not assess the draft. You can check again or send with your current effort.',
 };
-const saved = /** @type {{mode?:string, split?:boolean, draft?:string, conversations?:{chat?:object[]}, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
+const saved = /** @type {{mode?:string, draft?:string, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
-let split = saved.split === true;
 const post = message => vscode.postMessage(message);
 const profile = createPreferences(saved, post);
 const { preferences, assessmentTriggers, savePreference, restorePreferences } = profile;
-let legacyChatEntries = saved.conversations?.chat ?? [];
 let nextRequestId = 0;
 const checks = new AssessmentController(message => vscode.postMessage(message), () => ++nextRequestId);
 
@@ -173,16 +171,16 @@ const sessions = createSessionController({
 const drafts = createDraftController({
   composer, sessions, checks, handover, post, nextRequestId: () => ++nextRequestId,
 });
-const timeline = createConversation({composer, handover, research, draftField, persist,
+const timeline = createConversation({composer, handover, research, draftField, persist, switchMode,
   isPending:() => !!composer.pendingSubmission, post:message => vscode.postMessage(message)});
 function renderConversation() {
-  byId('split').setAttribute('aria-pressed', String(split));
   const { chat, codex } = sessions;
-  timeline.renderConversation({chat, codex, legacyChatEntries, split});
+  timeline.renderConversation({chat, codex});
 }
 
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
 composer.edit(draftField.value);
+persist();
 renderConversation();
 
 function render() {
@@ -190,10 +188,6 @@ function render() {
   const { pendingSubmission, correction } = composer;
   handover.render(composer.mode, chat.busy || codex.busy, !!pendingSubmission);
   const isCodex = composer.mode === 'codex';
-  const bring = byId('bring');
-  bring.hidden = !(isCodex ? chat : codex).entries.some(e => e.status === 'completed' && e.reply?.trim());
-  bring.textContent = 'Bring context from ' + (isCodex ? 'Guide' : 'Work');
-  bring.disabled = !!(chat.busy || codex.busy || pendingSubmission || handover.pending);
   const finish = byId('finish-guided');
   const taskId = isCodex && codex.entries?.findLast(entry => entry.taskId)?.taskId;
   const task = taskId && chat.tasks?.find(record => record.id === taskId && record.state === 'completed');
@@ -240,7 +234,7 @@ function render() {
   const stopLabel = 'Stop ' + destination;
   stop.title = stopLabel;
   stop.setAttribute('aria-label', stopLabel);
-  newConversation.disabled = session.busy || !!pendingSubmission;
+  newConversation.disabled = chat.busy || codex.busy || !!pendingSubmission;
   conversationHistory.disabled = newConversation.disabled;
   continueReply.hidden = isCodex || session.busy || !Number.isSafeInteger(chat.continuationId);
   continueReply.disabled = !model || !!pendingSubmission || changingChatModel;
@@ -343,10 +337,9 @@ function checkedModelLabel() {
 
 function persist() {
   vscode.setState({
-    mode: composer.mode, split,
+    mode: composer.mode,
     draft: composer.draft,
     briefSettings: handover.preferences,
-    conversations: { chat: legacyChatEntries },
   });
 }
 
@@ -487,12 +480,8 @@ window.addEventListener('message', ({ data }) => {
     vscode.postMessage({ type: 'assessmentSync' });
     vscode.postMessage({ type: 'codexSync' });
     vscode.postMessage({ type: 'chatSync' });
-    if (split || composer.mode === 'codex') connect();
-    if (split || composer.mode === 'chat') vscode.postMessage({ type: 'chatRestore' });
-  } else if (data?.type === 'clearLegacyHistory') {
-    legacyChatEntries = [];
-    persist();
-    renderConversation();
+    if (composer.mode === 'codex') connect();
+    if (composer.mode === 'chat') vscode.postMessage({ type: 'chatRestore' });
   } else if (data?.type?.startsWith('handover')) {
     handover.receive(data);
     render();
@@ -524,7 +513,7 @@ window.addEventListener('message', ({ data }) => {
   } else if (data?.type === 'chatState') {
     rates.observe('Guide', data);
     sessions.updateChat(data);
-    if (composer.mode === 'chat' || split) renderConversation();
+    renderConversation();
   } else if (data?.type === 'submission') {
     if (!drafts.acknowledge(data)) return;
     if (data.accepted) {
@@ -549,20 +538,11 @@ function switchMode(nextMode) {
   renderConversation();
 }
 
-byId('split').onclick = () => {
-  split = !split;
-  if (split && composer.mode === 'chat' && !sessions.codex.model) connect();
-  if (split && composer.mode === 'codex' && !sessions.assessment.chatModel) vscode.postMessage({type:'chatRestore'});
-  renderConversation();
-  persist();
-};
-byId('switch-pane').onclick = () => switchMode(composer.mode === 'chat' ? 'codex' : 'chat');
 
 byId('show-usage').onclick = () => {
   if (openAdvice) closeAdvice(false);
   usage.show(!usage.visible);
 };
-byId('bring').onclick = () => handover.request('bring');
 for (const input of modeInputs) {
   input.onclick = () => usage.show(false);
   input.onchange = () => { if (input.checked && input.value !== composer.mode) switchMode(input.value); };
@@ -620,11 +600,7 @@ composerForm.addEventListener('submit', event => {
 });
 newConversation.addEventListener('click', () => {
   handover.remove();
-  if (composer.mode === 'codex') vscode.postMessage({ type: 'codexNew' });
-  else {
-    legacyChatEntries = [];
-    vscode.postMessage({ type: 'chatNew' });
-  }
+  vscode.postMessage({ type: 'conversationNew' });
   draftField.value = '';
   sessions.useMode(composer.mode);
   composer.edit('');
@@ -633,9 +609,7 @@ newConversation.addEventListener('click', () => {
   draftField.focus();
   status.textContent = 'New conversation started.';
 });
-conversationHistory.addEventListener('click', () => vscode.postMessage({
-  type: 'conversationHistory', mode: composer.mode,
-}));
+conversationHistory.addEventListener('click', () => vscode.postMessage({type:'conversationHistory'}));
 retry.addEventListener('click', connect);
 stop.addEventListener('click', () => vscode.postMessage({ type: composer.mode === 'codex' ? 'codexStop' : 'chatStop' }));
 byId('local-provider').onclick = () => post({type:'chooseProvider', ollama:true});

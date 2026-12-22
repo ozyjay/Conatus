@@ -6,7 +6,8 @@ const assessmentTriggers = ['automatic', 'manual'];
 const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
 const logModelId = id => typeof id === 'string' && /^[a-z0-9._-]{1,128}$/i.test(id) ? id : 'unknown';
 
-function createAssessments({webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker}) {
+function createAssessments({webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker,
+  conversation = /** @type {import('../conversations/conversation-stream.cjs').ConversationStream | undefined} */ (undefined)}) {
   const pending = new Map();
 
   function recordLocal(message) {
@@ -63,8 +64,12 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     const signal = AbortSignal.any([controller.signal, timeout]);
     const isChat = mode === 'chat';
     const source = isChat ? chat : session;
-    const historyRevision = source.historyRevision;
-    const history = recentAssessmentHistory(proposal ? codexStore.records.get(attachment.destinationId)?.entries ?? [] : source.entries);
+    const historyVersion = () => proposal || !conversation ? source.historyRevision : handover.revision();
+    const historyRevision = historyVersion();
+    const entries = proposal ? codexStore.records.get(attachment.destinationId)?.entries ?? [] :
+      conversation?.rows(mode).filter(({mode:route, entry}) => !isChat || route === 'chat' || !entry.taskId)
+        .map(({entry}) => entry) ?? source.entries;
+    const history = recentAssessmentHistory(entries);
     const selectedModel = () => proposal?.model ?? (isChat ? chat.connection?.chatModel ?? assessment.chatModel : session.model);
     const target = () => message.targetModelId === undefined ? selectedModel() : source.draftModel?.(message.targetModelId);
     const model = target();
@@ -74,7 +79,7 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     const snapshot = () => JSON.stringify([selectedModel(), target(), candidates()]);
     const capabilitySnapshot = snapshot();
     const access = isChat ? chat.access : undefined;
-    const current = () => source.historyRevision === historyRevision && snapshot() === capabilitySnapshot &&
+    const current = () => historyVersion() === historyRevision && snapshot() === capabilitySnapshot &&
       (!isChat || chat.access === access) && (!proposal || tasks.valid(proposal));
     log.info('Effort Check started', {
       requestId,

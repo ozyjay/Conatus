@@ -1,6 +1,6 @@
 # Technical direction
 
-Conatus is a desktop VS Code extension with a shared chat view for general conversation and workspace agent work. The sidebar presents Guide and Work while keeping the existing `chat` and `codex` routes, provider preferences and archives. Legacy `auto` and `chat` sidebar state both open Guide.
+Conatus is a desktop VS Code extension with a shared chat view for general conversation and workspace agent work. The sidebar presents Guide and Work as send routes within a single conversation, with independent provider and model preferences. Legacy `auto` and `chat` sidebar state both open Guide.
 
 Work mode uses a direct JSON-RPC connection from the Node extension host to the local Codex App Server over stdio. Guide uses the Responses API. See the [integration decision and refactor plan](app-server-refactor.md) for the rationale and proposed changes to runtime packaging and Guide access.
 
@@ -88,7 +88,7 @@ Conatus asks users to review data sharing before connecting to ChatGPT, includin
 
 ## Mode routing
 
-**Work** sends submitted tasks to the App Server from the extension host. **Guide** streams replies through the Responses API using the saved Sign in with ChatGPT connection. Guide sends the submitted message and visible history from completed turns in the current Guide conversation. New Guide replies can use a parameterless local clock function at any Guide access level. The host reads the clock when the model calls the function and returns one snapshot of the local time, UTC time and time zone per reply. Assessment, brief and prose continuation requests have no tools. Guide uses `store: false`. The Guide reply model picker uses the connected account's catalogue and defaults to its first listed model. Guide offers documented effort options for recognised models. Other models use their default effort. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+**Work** sends submitted tasks to the App Server from the extension host. **Guide** streams replies through the Responses API using the saved Sign in with ChatGPT connection. Guide sends the submitted message and completed Guide and direct Work exchanges in the active conversation. Reviewed Work contributes its approved summary. Work resumes the native Codex thread and supplies a bounded set of completed exchanges from Guide and earlier Work threads as reference on direct sends. New Guide replies can use a parameterless local clock function at any Guide access level. The host reads the clock when the model calls the function and returns one snapshot of the local time, UTC time and time zone per reply. Assessment, brief and prose continuation requests have no tools. Guide uses `store: false`. The Guide reply model picker uses the connected account's catalogue and defaults to its first listed model. Guide offers documented effort options for recognised models. Other models use their default effort. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
 
 Guide resets its two-minute inactivity timer on each response event. Effort Check and handover briefs retain fixed deadlines. **Continue** starts a fresh request with completed history, the original message and attachment, the partial assistant reply and a continuation instruction. The host validates the latest attempt, model and effort. Only the combined reply enters completed history. The next draft and pending handover stay separate.
 
@@ -108,11 +108,11 @@ Guide and Work check that the chosen tag still points to a local completion mode
 
 ## Conversation history
 
-Guide and Codex conversations are saved in VS Code workspace state with separate histories and active conversations. A saved Guide conversation restores its completed turns for follow-ups. A saved Codex conversation retains the App Server thread ID and resumes it before submitting a follow-up. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+The extension stores Guide turns and Codex thread records under one conversation identity in VS Code workspace state. New conversation and history selection change both routes together. Additional Work threads created for a workflow stay in the same timeline. When opening a saved conversation, Work resumes its selected App Server thread. This release clears the previous sidebar histories, review links and task journal. Saved Markdown plans and CLI threads have separate retention. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 
 ## Linked conversations
 
-The mode switch returns to the destination mode's active history without transferring messages. Explicit handover uses a workspace-scoped link between stable Guide and Codex record IDs. Each link stores independent positions in the two append-only histories. The position advances past the highest selected exchange on successful completion. Earlier exchanges remain selectable. Existing archives require no migration.
+The mode switch selects the send route. Reviewed tasks and explicit attachments use a workspace-scoped review link between stable Guide and Codex record IDs. Each link stores independent positions in the two append-only histories. The position advances past the highest selected exchange on successful completion. Earlier exchanges remain selectable. Existing archives require no migration.
 
 The host’s `src/conversations/submission.cjs` validates the request and selected model, checks Guide correction links, builds usage metadata and dispatches directly to the Guide or Work session. Ordinary messages skip Handover. For an attachment ID, Handover validates and releases the reviewed context before the session can save synchronously. It supplies the source turn ID for Usage and a way to restore the attachment if the session declines. Invalid context rejects the submission.
 
@@ -128,7 +128,7 @@ Structured briefs use the same editable attachment as free-form briefs. Only the
 
 Guide uses the conversational route. Work dispatches directly to Codex. The task dialog reuses the handover controls and requests a host-validated preview per selection. The host binds destination, thread, context, permissions, model and conversation revisions before dispatch. Each preview has a separate assessment from the main composer.
 
-The Guide timeline projects saved turns and task journal records, joined by the originating conversation and turn ID. New turns have UUIDs. Older entries acquire stable IDs from the conversation and original position on restore. Existing journal entries fall back to their stored index. Each approved proposal has one task ID, also used as its client message ID. The task journal owns the return policy and summary. The timeline never receives the temporary completion payload.
+The sidebar orders Guide and Work turns by submission time and labels each turn with its route. Guide task cards join turns to journal records by the originating conversation and turn ID. Turns use UUIDs. Existing journal entries fall back to their stored index. Each approved proposal has one task ID, also used as its client message ID. The task journal owns the return policy and summary. The timeline never receives the temporary completion payload.
 
 Concurrent refreshes share a reconciliation pass. Terminal results are idempotent. Guide builds history from completed exchanges and includes at most one disclosed summary per task. A result excluded before launch remains local unless the user explicitly reviews and attaches a separate exchange. Reading details never initiates a handover.
 
@@ -136,13 +136,13 @@ Concurrent refreshes share a reconciliation pass. Terminal results are idempoten
 
 `media/composer/draft-context.mjs` derives the milestone shown above the draft, the text for Effort Check and the submission snapshot from the same draft, pending milestone and attachment. An explicit next-step request uses the first pending milestone of an active plan awaiting approval. Effort Check assesses the milestone alone. Send keeps the original wording and appends the milestone. An attachment takes precedence and keeps the draft unchanged.
 
-Workflow updates invalidate advice only when the effective milestone changes. The sidebar looks up the latest completed reply in the selected mode only when a check starts without an attachment. The composer retains ownership of effort selection and submission revisions.
+Workflow updates invalidate advice only when the effective milestone changes. The sidebar looks up the latest eligible completed reply only when a check starts without an attachment. The composer retains ownership of effort selection and submission revisions.
 
 On Apple silicon with macOS 26 or later, the extension can launch a bundled Swift helper from the extension directory. The helper checks system model availability and uses a fresh Foundation Models session with guided generation. The host passes inputs through stdin, validates the result against the target model and terminates the process on cancellation. Apple checks have their own timing preference and use local classification hints.
 
 Ollama is an opt-in assessment provider. The extension host lists local models over loopback, checks the selected tag before each request and uses structured chat output. Both model providers use the same instructions and validate recommendations against the target model. Requests carry the selected Ollama model so a stale check cannot cross providers. Provider errors leave Send available.
 
-Treat assessment as separate from a user-sent turn. Its inputs include the current draft, the active mode, any expressly attached context and the destination's supported capabilities. For model-based assessment, the extension host also supplies up to four completed user and assistant exchanges from that mode's current conversation. Each message excerpt is capped at 1,000 characters. Advice includes the purpose, work, a supported model and effort, and a short reason. A missing decision can produce a focused question. An incomplete draft can produce no suggestion.
+Treat assessment as separate from a user-sent turn. Its inputs include the current draft, the active mode, any expressly attached context and the destination's supported capabilities. For model-based assessment, the extension host also supplies up to four completed user and assistant exchanges from the shared conversation. Guide checks exclude reviewed Work turns. Task preview checks use the reviewed destination thread. Each message excerpt is capped at 1,000 characters. Advice includes the purpose, work, a supported model and effort, and a short reason. A missing decision can produce a focused question. An incomplete draft can produce no suggestion.
 
 Debounce automatic assessment. On-demand assessment runs when the user presses **Check draft**. Tie each result to the draft, mode, model, trigger and completed history that produced it. Streaming updates leave that history snapshot intact until the turn completes. A send action takes the committed selector value independently of assessment.
 

@@ -85,7 +85,9 @@ class ChatSession {
    * @param {(record:{entries:object[]}, revision?:number) => void} [onSave]
    * @param {(reason:string, attempt:number, details:object) => void} [onFailure]
    * @param {(event:string, details:object) => void} [log]
-   * @param {Partial<Pick<ChatSession, 'workspace'|'preferences'|'metrics'>>} [options]
+   * @param {Partial<Pick<ChatSession, 'workspace'|'preferences'|'metrics'>> & {
+   *   conversationRows?:()=>{entry:any,index:number,mode:string}[], conversationInfo?:()=>object, nextConversationTurn?:()=>number
+   * }} [options]
    */
   constructor(connection, onChange, onSave = () => {}, onFailure = () => {}, log = () => {}, options = {}) {
     const { workspace, preferences, metrics } = options;
@@ -97,6 +99,9 @@ class ChatSession {
     this.workspace = workspace;
     this.preferences = preferences;
     this.metrics = metrics;
+    this.conversationRows = options.conversationRows;
+    this.conversationInfo = options.conversationInfo;
+    this.nextConversationTurn = options.nextConversationTurn;
     /** @type {{web:boolean, files:boolean, skills?:boolean}} */
     this.access = {web:!connection.local, files:false};
     this.attempt = 0;
@@ -142,6 +147,7 @@ class ChatSession {
     const local = this.connection.local;
     return {
       type: 'chatState', ...(local && {ollama:local.tag, automaticOllama:local.automatic === true}),
+      ...this.conversationInfo?.(),
       access:this.access, root, workspaceAvailable:!!root,
       askFiles:!!root && this.chosenRoot !== root, tasks:this.tasks?.(),
       continuationId: this.continuationId,
@@ -187,12 +193,20 @@ class ChatSession {
     // A milestone prompt already carries the approved goal, decisions and current
     // evidence. Replaying old reviews here repeats them on every research round.
     const planned = options.reviewPrompt && options.step;
-    const history = planned ? [] : this.entries.flatMap((entry, index) => entry.status !== 'completed' ? [] : [
-      { role: 'user', content: turnText(entry) },
-      { role: 'assistant', content: entry.reply },
-      ...tasks.filter(task => (!entryForReview || task.id !== entryForReview) && task.index === index && task.share !== false && task.summary)
-        .map(task => ({role:'assistant',content:'Codex task result · ' + task.summary})),
-    ]);
+    const rows = this.conversationRows?.() ?? this.entries.map((entry, index) => ({entry, index, mode:'chat'}));
+    const workTasks = new Set(rows.filter(({mode, entry}) => mode === 'codex' && entry.status === 'completed').map(({entry}) => entry.taskId));
+    const shared = tasks.filter(task => task.id !== entryForReview && task.share !== false && task.summary);
+    const taskResult = task => ({role:'assistant', content:'Codex task result · ' + task.summary});
+    const history = planned ? [] : rows.flatMap(({entry, index, mode}) => {
+      if (entry.status !== 'completed') return [];
+      if (mode === 'codex' && entry.taskId) return shared.filter(task => task.id === entry.taskId).map(taskResult);
+      if (!entry.reply?.trim()) return [];
+      return [
+        {role:'user', content:mode === 'chat' ? turnText(entry) : entry.draft},
+        {role:'assistant', content:entry.reply},
+        ...shared.filter(task => mode === 'chat' && task.index === index && !workTasks.has(task.id)).map(taskResult),
+      ];
+    });
     history.push({ role: 'user', content: options.reviewPrompt ?? turnText(entry) });
     if (continuing) {
       history.push({ role: 'assistant', content: entry.reply }, {
@@ -200,6 +214,7 @@ class ChatSession {
         content: 'Continue your interrupted answer exactly where it stopped. Return only the remaining text, including any necessary leading whitespace. Do not repeat or introduce the continuation.',
       });
     } else {
+      entry.startedAt = this.nextConversationTurn?.() ?? Date.now();
       this.entries.push(entry);
     }
     if (tag) entry.ollama = tag;

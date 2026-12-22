@@ -28,7 +28,7 @@ function fixture(overrides = {}) {
     },
     assessment: {}, checks: { cancelAssessment }, log: { warn: assert.fail },
     publish: () => post('work state'), publishAssessment: () => post('assessment state'),
-    chatStore: {}, codexStore: {}, handover: {}, workflow: {}, tasks: {}, plans: {},
+    chatStore: {}, codexStore: {}, conversation: undefined, handover: {}, workflow: {}, tasks: {}, plans: {},
     workflowChanged: assert.fail, signInCodex: assert.fail, accessKey: assert.fail, openFile: assert.fail,
     vscode: {}, window: {}, apple: {}, isCurrent: () => true, isSigningOut: () => false,
     connectChatGPT: assert.fail, manageUsage: assert.fail, listLocalModels: assert.fail,
@@ -190,10 +190,11 @@ test('Plans opens long notes for reading without offering a task', async () => {
 
 test('selecting automatic Qwen4 saves the Guide profile and connects Work with the code profile', async () => {
   const models = Object.values(qwenProfiles);
+  let opened = 0;
   const f = fixture({
     sessions:{
-      chat:{resetAccess() {}, newConversation() {}},
-      codex:{newConversation() {}, connect() {}},
+      chat:{resetAccess() {}},
+      codex:{connect() {}},
     },
     listLocalModels:async () => models,
     localChatModel:async tag => ({tag, id:'ollama/' + tag, efforts:[]}),
@@ -202,11 +203,10 @@ test('selecting automatic Qwen4 saves the Guide profile and connects Work with t
       return choices[0];
     }, showWarningMessage:assert.fail},
     assessment:{disable() {}},
-    chatStore:{startNew() {}},
-    codexStore:{startNew() {}},
-    handover:{changed() {}},
+    conversation:{open() { opened++; }},
   });
   await f.receive({type:'chooseProvider',ollama:true});
+  assert.equal(opened,1);
   assert.equal(f.sessions.codex.ollama,qwenProfiles.code);
   assert.deepEqual(f.workspaceState.get('ollama.workspaceModel'), {
     tag:qwenProfiles.guide, id:'ollama/' + qwenProfiles.guide, efforts:[], automatic:true,

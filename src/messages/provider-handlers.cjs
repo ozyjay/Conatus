@@ -2,10 +2,10 @@ const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
 const localKey = 'ollama.workspaceModel';
-const consentKey = 'chatgpt.privacy.v2';
+const consentKey = 'chatgpt.privacy.v3';
 
 function createProviderHandlers({
-  providers, assessment, checks, sessions, chatStore, codexStore, handover, globalState, workspaceState,
+  providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
   publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
   window, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
 }) {
@@ -75,13 +75,11 @@ function createProviderHandlers({
       session.threadLoaded = false;
       chat.resetAccess('provider changed');
       session.error = '';
-      if (switching) {
-        chatStore.startNew();
-        codexStore.startNew();
-        chat.newConversation();
-        session.newConversation();
-      } else chat.onChange();
-      handover.changed();
+      if (switching) conversation.open();
+      else {
+        chat.onChange();
+        handover.changed();
+      }
       publishAssessment();
       publish();
       if (!next && globalState.get(consentKey)) void assessment.connect(false);

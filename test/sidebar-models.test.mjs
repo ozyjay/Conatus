@@ -372,7 +372,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   change(element('effort-selection'), 'recommendations');
   assert.equal(element('effort').hidden, true);
   element('conversation-history').click();
-  assert.deepEqual(messages.at(-1), { type: 'conversationHistory', mode: 'chat' });
+  assert.deepEqual(messages.at(-1), { type: 'conversationHistory' });
   const draft = element('draft');
   draft.value = 'Suggest a way to compare the options.';
   draft.dispatchEvent(new window.Event('input'));
@@ -548,7 +548,7 @@ test('Codex picker invalidates pending checks, updates effort and leaves both Ch
   assert.equal(picker.options[0].disabled, false);
 });
 
-test('Guide and Work switch instantly and preserve the draft without transferring context', async t => {
+test('Guide and Work share the same conversation and preserve the draft on route changes', async t => {
   const { receive, messages, edit, element, astra } = await openSidebar(t);
   const entries = [{ status: 'completed', draft: 'Design', reply: 'A ledger' }];
   receive({ type: 'chatState', entries, busy: false });
@@ -558,10 +558,10 @@ test('Guide and Work switch instantly and preserve the draft without transferrin
   assert.deepEqual(Array.from(modes, m => m.value), ['chat','codex']);
   modes[1].click();
   assert.equal(element('send').getAttribute('aria-label'), 'Send to Codex');
-  assert.equal(element('bring').textContent, 'Bring context from Guide');
+  assert.equal(element('turns').children.length, 2);
   modes[0].click();
   assert.equal(element('draft').value, 'Keep this draft');
-  assert.equal(element('bring').textContent, 'Bring context from Work');
+  assert.equal(element('turns').children.length, 2);
   assert.ok(!messages.some(m => ['bring','continue','attach'].includes(m.action)));
 });
 
@@ -574,8 +574,6 @@ test('handover preview, generation, editing, removal and switching invalidate st
   receive({ type: 'codexState', model: sol, entries: [], busy: false });
   edit('Implement it');
   /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
-  element('bring').click();
-  assert.equal(messages.at(-1).action, 'bring');
   const preview = {
     type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'token',
     options: [{ label: 'Here', value: 'current', position: 1 }],
@@ -947,10 +945,10 @@ test('Cona introduces both modes while keeping providers, effort and send destin
   assert.equal(document.activeElement,chip);
   const entries = [{draft:'Question',reply:'Reply',status:'completed',effort:'medium'}];
   receive({type:'chatState',entries,busy:false,access:{web:true,files:false}});
-  assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · ChatGPT/);
+  assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Guide · ChatGPT/);
   /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
   receive({type:'codexState',model:astra,entries,busy:false});
-  assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · Codex/);
+  assert.match(document.querySelectorAll('.turn-meta')[1]?.textContent ?? '',/Work · Codex/);
   assert.equal(element('draft').placeholder,'Give Cona a workspace task…');
   assert.equal(element('send').getAttribute('aria-label'),'Send to Codex');
 });
@@ -1458,44 +1456,28 @@ test('Guide distinguishes pending, blocked, complete and failed automation resul
   assert.equal(element('flow-result').hidden,true);
 });
 
-test('each mode can pause and resume following independently across pane switches', async t => {
+test('the conversation keeps its reading position across route changes and streaming', async t => {
   const {receive, astra} = await openSidebar(t);
-  const active = element('conversation'), other = element('other-conversation');
+  const pane = element('conversation');
   let height = 800;
-  for (const pane of [active, other]) {
-    Object.defineProperties(pane,{scrollHeight:{get:()=>height},clientHeight:{value:300}});
-  }
-  const guide = () => receive({type:'chatState',busy:true,entries:[{draft:'Read',status:'inProgress',reply:'Guide'}]});
+  Object.defineProperties(pane,{scrollHeight:{get:()=>height},clientHeight:{value:300}});
+  const guide = () => receive({type:'chatState',streamId:'shared',busy:true,entries:[{id:'guide',draft:'Read',status:'inProgress',reply:'Guide'}]});
   guide();
-  receive({type:'codexState',model:astra,busy:true,entries:[{draft:'Run',status:'inProgress',reply:'Work'}]});
-  element('split').click();
-  assert.equal(active.scrollTop,height);
-  active.scrollTop = 110;
-  active.dispatchEvent(new window.Event('scroll'));
+  receive({type:'codexState',streamId:'shared',model:astra,busy:true,entries:[{id:'work',draft:'Run',status:'inProgress',reply:'Work'}]});
+  assert.equal(pane.scrollTop,height);
+  pane.scrollTop = 110;
+  pane.dispatchEvent(new window.Event('scroll'));
   assert.equal(element('follow-active').hidden,false);
   height += 100;
   guide();
-  assert.equal(active.scrollTop,110);
-  assert.equal(other.scrollTop,height);
-  element('switch-pane').click();
-  assert.equal(other.scrollTop,110);
+  /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
+  assert.equal(pane.scrollTop,110);
+  element('follow-active').click();
+  assert.equal(pane.scrollTop,height);
   assert.equal(element('follow-active').hidden,true);
-  assert.equal(element('follow-other').hidden,false);
-  element('split').click();
-  other.scrollTop = 0;
-  element('split').click();
-  assert.equal(other.scrollTop,110);
-  element('follow-other').click();
-  assert.equal(other.scrollTop,height);
-  assert.equal(element('follow-other').hidden,true);
   height += 100;
   guide();
-  assert.equal(other.scrollTop,height);
-  other.scrollTop = 150;
-  other.dispatchEvent(new window.Event('scroll'));
-  other.scrollTop = height - 300;
-  other.dispatchEvent(new window.Event('scroll'));
-  assert.equal(element('follow-other').hidden,true);
+  assert.equal(pane.scrollTop,height);
 });
 
 test('progress renders inline milestone formatting without active content', async t => {
@@ -1509,32 +1491,26 @@ test('progress renders inline milestone formatting without active content', asyn
   assert.equal(element('plan-items').querySelector('strong')?.textContent,'M3 — Restrict scope.');
 });
 
-test('split view follows both live sessions while one composer targets the selected mode', async t => {
+test('one transcript shows both live sessions in send order and retains turns when the route changes', async t => {
   const {receive, edit, astra, messages} = await openSidebar(t);
-  const guide = reply => receive({type:'chatState',busy:true,entries:[{draft:'Research',status:'inProgress',reply}]});
-  const work = reply => receive({type:'codexState',model:astra,busy:true,entries:[{draft:'Implement',status:'inProgress',reply}]});
+  const guide = reply => receive({type:'chatState',streamId:'shared',busy:true,entries:[
+    {id:'guide',startedAt:2,draft:'Research',status:'inProgress',reply}]});
+  const work = reply => receive({type:'codexState',streamId:'shared',model:astra,busy:true,entries:[
+    {id:'work',startedAt:1,draft:'Implement',status:'inProgress',reply}]});
   guide('Checking docs');
   work('Running tests');
   assert.ok(!element('guide-live').hidden && !element('work-live').hidden);
-  assert.ok(element('other-pane').hidden);
+  const turns = element('turns');
+  assert.deepEqual([...turns.querySelectorAll('.turn-draft')].map(e => e.textContent), ['Implement','Research']);
+  const first = turns.firstElementChild;
   edit('Keep this draft');
-  element('split').click();
-  assert.equal(element('split').getAttribute('aria-pressed'),'true');
-  assert.equal(element('send-target').textContent,'Send to Guide');
-  assert.match(element('turns').textContent,/Checking docs/);
+  /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
   work('Tests passed');
-  assert.match(element('other-turns').textContent,/Tests passed/);
-  element('switch-pane').click();
   guide('Found docs');
-  assert.equal(element('send-target').textContent,'Send to Work');
-  assert.match(element('other-turns').textContent,/Found docs/);
-  assert.match(element('turns').textContent,/Tests passed/);
+  assert.equal(turns.firstElementChild,first);
+  assert.match(turns.textContent,/Work[\s\S]*Tests passed/);
+  assert.match(turns.textContent,/Guide[\s\S]*Found docs/);
   assert.equal(element('draft').value,'Keep this draft');
-  receive({type:'chatState',busy:false,entries:[]});
-  assert.ok(element('guide-live').hidden && !element('work-live').hidden);
-  assert.equal(element('other-turns').children.length,0);
-  element('split').click();
-  assert.ok(element('other-pane').hidden && element('send-target').hidden);
   assert.ok(!messages.some(m => ['chatSend','codexSend'].includes(m.type)));
 });
 
@@ -1548,8 +1524,7 @@ test('automation names the active reviewer in both modes and warns only for inte
   stage('reviewing');
   edit('proceed');
   assert.ok(element('review-warning').hidden);
-  element('split').click();
-  element('switch-pane').click();
+  /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
   assert.match(element('flow-stage').textContent,/Guide is reviewing milestone 2 of 3/);
   assert.equal(element('review-warning').hidden,false);
   edit(' ');

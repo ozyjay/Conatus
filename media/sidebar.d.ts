@@ -17,8 +17,6 @@ interface SidebarElements {
   'usage-settings': HTMLElementTagNameMap['button'];
   'workspace': HTMLElementTagNameMap['div'];
   'route': HTMLElementTagNameMap['div'];
-  'split': HTMLElementTagNameMap['button'];
-  'bring': HTMLElementTagNameMap['button'];
   'route-label': HTMLElementTagNameMap['span'];
   'file-choice': HTMLElementTagNameMap['div'];
   'files-provider': HTMLElementTagNameMap['span'];
@@ -66,14 +64,7 @@ interface SidebarElements {
   'linked': HTMLElementTagNameMap['details'];
   'linked-title': HTMLElementTagNameMap['p'];
   'panes': HTMLElementTagNameMap['div'];
-  'other-pane': HTMLElementTagNameMap['section'];
-  'switch-pane': HTMLElementTagNameMap['button'];
-  'other-conversation': HTMLElementTagNameMap['div'];
-  'other-empty': HTMLElementTagNameMap['p'];
-  'other-turns': HTMLElementTagNameMap['ol'];
-  'follow-other': HTMLElementTagNameMap['button'];
   'active-pane': HTMLElementTagNameMap['div'];
-  'active-title': HTMLElementTagNameMap['strong'];
   'conversation': HTMLElementTagNameMap['main'];
   'welcome': HTMLElementTagNameMap['div'];
   'welcome-icon': HTMLElementTagNameMap['span'];
@@ -92,7 +83,6 @@ interface SidebarElements {
   'review-context': HTMLElementTagNameMap['button'];
   'remove-context': HTMLElementTagNameMap['button'];
   'plan-context': HTMLElementTagNameMap['p'];
-  'send-target': HTMLElementTagNameMap['label'];
   'review-warning': HTMLElementTagNameMap['p'];
   'draft': HTMLElementTagNameMap['textarea'];
   'effort': HTMLElementTagNameMap['select'];

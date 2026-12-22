@@ -15,7 +15,7 @@
 - Guide suggests an editable title and goal for new milestone plans with ChatGPT or local Ollama. Plan filenames use the title when available and add a number for duplicates.
 - Added **Run until complete** for milestone plans. Cona can start the next verified step automatically while keeping **Review each task** as the default.
 - Added living Markdown plans in `docs/plans/`, a Plans picker and a shorter milestone review dialog. Project evidence survives conversation clearing and distinguishes recognised command exits from reported test results.
-- Added live activity on both tabs, optional split view and a shared automation status. Work warns when sending would interrupt Guide’s automatic review.
+- Added live activity on both modes and a shared automation status. Work warns when sending would interrupt Guide’s automatic review.
 - Added the latest automated Work outcome and a next-step hint to Guide.
 - Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
 - Added persistent milestone plans to Automate, with evidence, documentation review, Markdown export and milestone-aware Effort Check.
@@ -31,6 +31,7 @@
 
 ### Changed
 
+- Guide and Work now share a conversation timeline, context and history picker. The extension clears previous sidebar histories on upgrade.
 - Guide now requests numbered milestones (`M1 - `, `M2 - `, …) in new plans.
 - Reduced repeated Guide context in milestone reviews and added shorter workspace excerpts with follow-up reads.
 - Clarified how to check Git history when a verified plan finishes with a commit error.

@@ -16,12 +16,13 @@ function taskFacts({id,chat,codex,state,share,summary,threadId,cwd,model,effort,
 class TaskCoordinator {
   /** @type {((outcome:{kind:'finished'|'recovered'|'unresolved',record:ReturnType<typeof taskFacts>}) => void) | undefined} */
   onOutcome;
-  constructor(storage, handover, warn) {
+  constructor(storage, handover, warn, storageKey = key) {
     this.storage = storage;
     this.handover = handover;
     this.warn = warn;
     // beforeTurn persists the thread ID before turn/start can be sent.
-    const journal = structuredClone(storage.get(key) ?? []);
+    this.storageKey = storageKey;
+    const journal = structuredClone(storage.get(storageKey) ?? []);
     this.tasks = journal.filter(t => t.state !== 'dispatching' || t.threadId || t.turnId || t.completion);
     this.tail = Promise.resolve();
     // Rebuild older summaries from saved activity without running Codex again.
@@ -86,7 +87,7 @@ class TaskCoordinator {
     // already finalised checkpoint. Publish the terminal state only on success.
     const saved = this.tail.then(async () => {
       const snapshot = this.tasks.map(task => task === record ? {...task,...result} : task);
-      await this.storage.update(key, structuredClone(snapshot));
+      await this.storage.update(this.storageKey, structuredClone(snapshot));
       if (record && this.tasks.includes(record)) Object.assign(record,result);
     });
     this.tail = saved.catch(() => {

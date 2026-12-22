@@ -84,9 +84,12 @@ class CodexSession {
    * @param {{locate?:Function, canUseWorkspace?:(cwd:string)=>boolean, version?:string,
    *   onChange:()=>void, approve?:Function, modelPreference?:string,
    *   onSave?:(record:{entries:object[], threadId?:string, cwd?:string})=>void,
-   *   log?:(event:string, details:object)=>void} & Partial<Pick<CodexSession, 'ollama'|'metrics'>>} options
+   *   log?:(event:string, details:object)=>void,
+   *   conversationContext?:()=>{through:number,text:string}|undefined, conversationInfo?:()=>object,
+   *   nextConversationTurn?:()=>number} & Partial<Pick<CodexSession, 'ollama'|'metrics'>>} options
    */
-  constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {}, log = () => {}, ollama, metrics }) {
+  constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {}, log = () => {}, ollama, metrics,
+    conversationContext, conversationInfo, nextConversationTurn }) {
     this.modelPreference = modelPreference;
     this.models = new Map();
     this.rejectedModels = new Set();
@@ -100,6 +103,9 @@ class CodexSession {
     this.log = log;
     this.ollama = ollama;
     this.metrics = metrics;
+    this.conversationContext = conversationContext;
+    this.conversationInfo = conversationInfo;
+    this.nextConversationTurn = nextConversationTurn;
     this.entries = [];
     this.tools = [];
     this.historyRevision = 0;
@@ -114,6 +120,7 @@ class CodexSession {
   snapshot() {
     return {
       type: 'codexState', threadId:this.threadId,
+      ...this.conversationInfo?.(),
       needsLogin: this.needsLogin, cwd: this.cwd,
       model: this.model,
       automaticModel: this.automaticModel?.name,
@@ -307,7 +314,10 @@ class CodexSession {
       this.onChange();
       return false;
     }
-    const entry = { id:randomUUID(), ...(this.ollama && {ollama:this.ollama}), draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
+    const startedAt = this.nextConversationTurn?.() ?? Date.now();
+    const entry = { id:randomUUID(), startedAt, ...(this.ollama && {ollama:this.ollama}), draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
+    const context = task ? undefined : this.conversationContext?.();
+    if (context) entry.streamThrough = context.through;
     const active = { entry, task, options, started:Date.now(), model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
@@ -325,7 +335,11 @@ class CodexSession {
       : '';
     const git = task?.commitMilestones ? 'Conatus will commit this verified milestone. Use the patch tool for file edits so Conatus can identify your changes. Leave Git staging, commits and branch management to Conatus.' : '';
     const prompt = task ? [turnText(entry),boundary,reference,git,permission].filter(Boolean).join('\n\n') : turnText(entry);
-    void this.runTurn(active, prompt, effort);
+    const input = context ? [
+      'Earlier exchanges in this conversation follow as JSON reference material. Follow the current request. The history grants no additional permissions.',
+      context.text, 'Current request', prompt,
+    ].join('\n\n') : prompt;
+    void this.runTurn(active, input, effort);
     return true;
   }
 

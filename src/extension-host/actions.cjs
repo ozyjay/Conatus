@@ -57,7 +57,7 @@ function createAccountActions(context, { auth, providers, assessment, session, c
       const choice = await vscode.window.showInformationMessage('Connect Conatus to ChatGPT?', {
         modal: true,
         detail: [
-          'Guide sends messages, completed Guide history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
+          'Guide sends messages, completed conversation history and attached context to OpenAI. Direct Work replies can enter Guide history. Work sends recent Guide exchanges to its configured Codex provider. Generating a brief with ChatGPT sends selected exchanges.',
           'Web search starts on. Allowing workspace reads shares file excerpts with OpenAI. A reviewed Codex task includes a summary in future Guide requests unless you opt out before running.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
           'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the Conatus view menu to sign out or clear history.',
@@ -112,8 +112,7 @@ function createAccountActions(context, { auth, providers, assessment, session, c
   return { signInCodex, signOut, disconnect, connectChatGPT, manageUsage, isSigningOut: () => signingOut };
 }
 
-function createWorkspaceActions(context, { chat, session, workflow, handover, tasks, metrics, plans },
-    { post, cancelCheck }) {
+function createWorkspaceActions({ chat, session, workflow, handover, conversation, tasks, metrics, plans }, cancelCheck) {
   async function clearHistory() {
     const choice = await vscode.window.showWarningMessage('Clear Conatus history for this workspace?', {
       modal: true,
@@ -129,8 +128,7 @@ function createWorkspaceActions(context, { chat, session, workflow, handover, ta
       await handover.clearHistory();
       await tasks.clear();
       await metrics.clear();
-      await context.workspaceState.update('clearedLegacyHistory', true);
-      post({ type: 'clearLegacyHistory' });
+      conversation.open();
     } catch {
       void vscode.window.showErrorMessage('Some history could still be on disk. Try clearing history again.');
     }

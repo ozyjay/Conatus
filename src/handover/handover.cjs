@@ -37,16 +37,17 @@ class Handover {
   /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'> | undefined} */
   metrics;
 
-  /** @param {Partial<Pick<Handover, 'post'|'metrics'>>} [options] */
+  /** @param {Partial<Pick<Handover, 'post'|'metrics'>> & {storageKey?:string}} [options] */
   constructor(storage, stores, sessions, onError, options = {}) {
-    const { post, metrics } = options;
+    const { post, metrics, storageKey = key } = options;
     this.storage = storage;
     this.stores = stores;
     this.sessions = sessions;
     this.onError = onError;
     this.post = post;
     this.metrics = metrics;
-    this.links = storage.get(key) ?? [];
+    this.storageKey = storageKey;
+    this.links = storage.get(storageKey) ?? [];
     this.linkWrites = Promise.resolve();
   }
 
@@ -56,7 +57,7 @@ class Handover {
 
   persistLinks(links) {
     const snapshot = structuredClone(links);
-    const write = this.linkWrites.then(() => this.storage.update(key, snapshot));
+    const write = this.linkWrites.then(() => this.storage.update(this.storageKey, snapshot));
     this.linkWrites = write.catch(() => {});
     return write;
   }

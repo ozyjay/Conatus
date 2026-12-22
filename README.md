@@ -18,7 +18,7 @@ Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appeara
 - **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.
 - **Usage** shows local activity while Guide and Work keep running. Press Escape or select Usage again to return to your draft.
 
-Guide and Work can run at the same time. Each busy tab shows **Active**. Choose **Split view** to follow both conversations side by side, or stacked in a narrow sidebar. Select a tab or **Switch here** to move the shared composer. Your draft stays editable and the label above it shows where it will go. Each conversation follows new replies independently. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
+Guide and Work can run at the same time. Each busy mode shows **Active**. Both routes stream into one conversation. Select a mode to change where your draft goes. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
 
 ## Get started
 
@@ -149,7 +149,7 @@ See [provider setup](docs/providers.md#chatgpt-effort-check) to enable model-bas
 
 Applying a suggestion changes the effort for that draft. Choose **Manual** and select an effort directly to remember it across windows in the same VS Code profile. Guide has its own preference and Codex remembers one per task model. If a model cannot use the saved effort, it uses its default. The selector setting and check timing also follow your profile. Each new window starts with local checks.
 
-Expand the activity summary under a Codex task to follow commands and affected files. Guide and Work conversations are saved locally in the workspace. Use **Conversation history** to reopen one in the active mode. **New conversation** starts a fresh conversation and leaves the previous one in history. A reopened Guide includes its completed turns in follow-ups, and a reopened Codex conversation resumes the saved Codex thread. Earlier Guide preview entries are displayed as saved locally.
+Expand the activity summary under a Codex task to follow commands and affected files. **Conversation history** reopens the whole conversation from either mode. **New conversation** starts both routes afresh and leaves the previous conversation in history. Reopened conversations retain completed messages and resume the saved Codex thread when you send to Work.
 
 ## Continue a partial Guide reply
 
@@ -159,16 +159,9 @@ Active replies can run beyond two minutes. Guide stops waiting after two minutes
 
 ## Continue a conversation in the other mode
 
-Switch between **Guide** and **Work** immediately. To transfer completed exchanges, choose **Bring context from Guide** or **Bring context from Work** in the destination.
+Select **Work** to act on a Guide discussion, or **Guide** to ask about the result of a direct Work turn. For example, discuss a design in Guide, switch to Work and send “Implement the agreed design”. When Work finishes, switch to Guide and ask “What changed?”
 
-1. Review the destination and the number of exchanges to share. **Original messages** is the default, with up to eight recent new exchanges selected.
-2. Open **Customise what to share** to review or change the selected exchanges, see the character and estimated token counts, or choose an **Editable brief** or **Structured brief**. Large selections show a warning in the main popup. Implementation, investigation and review templates can cite numbered exchanges. You can write a brief or generate one using **ChatGPT**, **Ollama (local)** or **Apple Foundation Models (local)** on supported Macs. Local providers generate briefs on your device and work without ChatGPT sign-in. Choose a model and thinking effort where available. The optional fidelity check sends the selection and edited brief to the chosen provider for comparison. Review the brief before continuing. You can edit past the 6,000-character target.
-3. Choose **Attach and continue**. The context appears above your draft. You can inspect it, edit a brief or remove the attachment. ChatGPT Effort Check includes attached context and may run automatically if you enabled automatic checks.
-4. Enter a request such as “Implement the agreed design” and select **Send**. The first successful reply links the conversations. Expand the context on a saved turn to see what was shared.
-
-Use the **Linked to** menu to review incoming updates, share changes, open the linked conversation, inspect shared context or unlink. Viewing shared context cannot start a review or an Effort Check, change automation permissions or switch plans. Sharing updates always requires your action. Each conversation has one counterpart. Unlinking stops tracking updates and preserves previously sent messages and context.
-
-Unsent context is temporary. A pending attachment stays with its destination when switching modes. Changing the conversation can invalidate it. If a turn fails or stops, choose **Review and retry with context** on that turn.
+Reviewed tasks keep their result-sharing preference. Choose **Finish and return to Guide** to review and attach more of a completed task when needed. The attachment stays with its destination until you send or remove it. If a turn fails or stops, choose **Review and retry with context** on that turn.
 
 ## Support
 

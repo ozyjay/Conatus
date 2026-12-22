@@ -1169,7 +1169,7 @@ function handoverMessages(f, workflow = f.workflow) {
   let changes = 0;
   const handlers = require('../src/messages/conversation-handlers.cjs').createConversationHandlers({
     sessions:f,workflow,plans:f.plans,handover:f.service,isCurrent:()=>true,
-    connection:f.chat.connection,chatStore:f.stores.chat,codexStore:f.stores.codex,tasks:f.application,
+    connection:f.chat.connection,conversation:undefined,tasks:f.application,
     assessment:null,post:null,publish:null,signInCodex:null,cancelAssessment:null,
     workspaceState:f.tasks.storage,accessKey:null,openFile:null,vscode:null,
     workflowChanged() { changes++; queueMicrotask(() => workflow.onChange()); },
@@ -2470,7 +2470,7 @@ test('Open plan reconnects a renamed and retitled plan only after confirmation a
   let confirm = action => undefined;
   const handlers = require('../src/messages/conversation-handlers.cjs').createConversationHandlers({
     sessions:f,workflow,plans:f.plans,handover:f.service,isCurrent:()=>true,
-    connection:f.chat.connection,chatStore:f.stores.chat,codexStore:f.stores.codex,tasks:f.tasks,
+    connection:f.chat.connection,conversation:undefined,tasks:f.tasks,
     assessment:null,post:null,publish:null,workflowChanged:null,signInCodex:null,cancelAssessment:null,
     workspaceState:f.tasks.storage,accessKey:null,openFile:null,
     vscode:{Uri:{file:x=>x},workspace:{openTextDocument:x=>x},window:{

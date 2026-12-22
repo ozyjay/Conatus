@@ -14,7 +14,7 @@ const { WorkflowApplication } = require('../workflow/application.cjs');
 const { TaskCoordinator } = require('../workflow/tasks.cjs');
 const { Handover } = require('../handover/handover.cjs');
 const { ConversationStore } = require('../conversations/conversation-store.cjs');
-const { matchesProvider } = require('../conversations/conversation-history.cjs');
+const { ConversationStream } = require('../conversations/conversation-stream.cjs');
 const { assessmentModelKey, chatModelKey, codexModelKey, localKey } = require('../messages/provider-handlers.cjs');
 const { preferencePrefix } = require('../messages/extension-messages.cjs');
 const { locateCodex, localWorkspace } = require('../runtime/runtime-host.cjs');
@@ -80,13 +80,16 @@ function createProjectPlans() {
     });
 }
 
-function createSessions(context, resolver, log, { connection, accessKey, metrics, post, workflowChanged, saveChat, saveWork }) {
+function createSessions(context, resolver, log, { connection, accessKey, metrics, post, workflowChanged, saveChat, saveWork, conversation }) {
   const chat = new ChatSession(connection, () => { workflowChanged(); post(chat.snapshot()); },
     saveChat, (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details), {
       workspace: trustedWorkspace,
       preferences: () => context.workspaceState.get(accessKey()),
       metrics,
+      conversationRows: () => conversation.rows('chat'),
+      conversationInfo: () => conversation.info('chat'),
+      nextConversationTurn: conversation.nextTurn,
     });
   const publish = () => post(codex.snapshot());
   const codex = new CodexSession({
@@ -100,6 +103,9 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
     approve: (...args) => promptRequest(vscode, ...args),
     ollama: workProfile(connection.local),
     metrics,
+    conversationContext: conversation.workContext,
+    conversationInfo: () => conversation.info('codex'),
+    nextConversationTurn: conversation.nextTurn,
   });
   return { sessions: { chat, codex }, publish };
 }
@@ -109,6 +115,10 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
   const workflowChanged = () => queueMicrotask(() => workflow.onChange());
   const providerServices = createProviders(context, { post, workflowChanged, log });
   const { workspaceState } = context;
+  for (const key of ['conversations.chat', 'conversations.codex', 'conversationLinks', 'codex.taskJournal']) {
+    if (workspaceState.get(key) !== undefined)
+      void workspaceState.update(key, undefined).then(undefined, () => log.warn('Could not remove previous conversation history.'));
+  }
   const plans = createProjectPlans();
   const metrics = new Metrics(workspaceState, postUsage,
     () => warn('Could not update local metrics. Check retention or clear metrics again.'), {
@@ -120,16 +130,28 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
     accessKey: providerServices.accessKey,
     metrics, post, workflowChanged,
     saveChat: (record, revision) => handover.save('chat', record, revision),
-    saveWork: record => handover.save('codex', record),
+    saveWork: record => {
+      const first = record.entries[0];
+      const guide = first?.attachment?.source === 'chat' ? first.attachment.sourceId : undefined;
+      const streamId = codexStore.records.has(codexStore.activeId) ? conversation.id('codex') : guide ?? conversation.id('codex');
+      handover.save('codex', {...record, streamId});
+    },
+    conversation: {
+      rows: mode => conversation.rows(mode),
+      info: mode => conversation.info(mode),
+      workContext: () => conversation.workContext(),
+      nextTurn: () => conversation.nextTurn(),
+    },
   });
   const { chat, codex: session } = sessions;
-  const chatStore = new ConversationStore(workspaceState, 'chat',
+  const chatStore = new ConversationStore(workspaceState, 'stream.chat',
     () => log.warn('Could not save Chat conversation history.'));
-  const codexStore = new ConversationStore(workspaceState, 'codex',
+  const codexStore = new ConversationStore(workspaceState, 'stream.codex',
     () => log.warn('Could not save Codex conversation history.'));
   const handover = new Handover(workspaceState, { chat: chatStore, codex: codexStore },
-    sessions, () => log.warn('Could not save conversation links.'), { metrics, post });
-  const tasks = new TaskCoordinator(workspaceState, handover, warn);
+    sessions, () => log.warn('Could not save conversation links.'), { metrics, post, storageKey:'stream.links' });
+  const conversation = new ConversationStream({chat:chatStore, codex:codexStore}, sessions, handover);
+  const tasks = new TaskCoordinator(workspaceState, handover, warn, 'stream.tasks');
   const application = new WorkflowApplication(tasks, {
     storage: workspaceState, plans,
     dirtyWorkspace: () => vscode.workspace.textDocuments.some(d => d.isDirty && vscode.workspace.getWorkspaceFolder(d.uri)),
@@ -138,15 +160,10 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
     warn,
   });
   const { workflow } = application;
-  // A provider change and conversation writes can finish separately during shutdown.
-  for (const store of [chatStore, codexStore]) {
-    if (store.activeId && !matchesProvider(store.records.get(store.activeId), !!providerServices.providers.local)) store.startNew();
-  }
-  chat.restoreConversation(chatStore.current());
-  session.restoreConversation(codexStore.current());
+  conversation.restore(!!providerServices.providers.local);
 
   return { ...providerServices, chat, session, sessions, publish, workflowChanged, plans, metrics,
-    chatStore, codexStore, handover, tasks, application, workflow };
+    chatStore, codexStore, handover, conversation, tasks, application, workflow };
 }
 
 module.exports = { createExtensionServices };

@@ -58,7 +58,7 @@ class WorkflowCoordinator {
     if (this.authorised && this.state?.stage !== 'approval') throw Error('Pause automation before changing plans.');
     const {plan} = this.plans.check(project);
     if (!plan.pending.length) throw Error('All milestones in this plan are complete.');
-    this.chat.entries.push({id:randomUUID(),project,proposal:true,status:'completed',
+    this.chat.entries.push({id:randomUUID(),startedAt:this.chat.nextConversationTurn?.() ?? Date.now(),project,proposal:true,status:'completed',
       draft:'Continue project plan · ' + project.name,
       reply:'Next milestone from the saved plan\n\n' + plan.pending[0],
       instructions:plan.pending[0],...(this.chat.connection.local && {ollama:this.chat.connection.local.tag})});

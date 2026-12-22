@@ -22,17 +22,23 @@ export function draftContext(draft, pending, attachment) {
 /** Only look up conversation history when a check actually starts.
  * @param {ReturnType<typeof draftContext>} context
  * @param {{mode:string, model:object}} target
- * @param {{entries:{status:string, reply:string}[], access?:object}} chat
- * @param {{entries:{status:string, reply:string}[]}} codex
+ * @param {{entries:{status:string, reply:string, startedAt?:number}[], access?:object, streamId?:string}} chat
+ * @param {{entries:{status:string, reply:string, startedAt?:number, taskId?:string}[], streamId?:string}} codex
  * @param {boolean} correction
  */
 export function assessmentInputs(context, target, chat, codex, correction) {
   const { mode } = target;
-  const session = mode === 'chat' ? chat : codex;
-  const previous = !context.attachment && session.entries?.findLast(entry => entry.status === 'completed');
+  const isGuide = mode === 'chat';
+  const session = isGuide ? chat : codex;
+  const other = isGuide ? codex : chat;
+  let previous = !context.attachment && session.entries?.findLast(entry => entry.status === 'completed');
+  if (!context.attachment && session.streamId && session.streamId === other.streamId) {
+    const cross = other.entries?.findLast(entry => entry.status === 'completed' && (!isGuide || !('taskId' in entry)));
+    if (cross && (!previous || (cross.startedAt ?? 0) > (previous.startedAt ?? 0))) previous = cross;
+  }
   return {
     ...target, draft: context.assessmentDraft, correction,
     history: previous ? [{ assistant: previous.reply }] : [],
-    access: mode === 'chat' ? chat.access : undefined,
+    access: isGuide ? chat.access : undefined,
   };
 }

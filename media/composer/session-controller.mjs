@@ -78,7 +78,11 @@ export function createSessionController({ composer, settings, post, invalidateRe
     codex = modelChanged ? data : { ...data, model: codex.model };
     if (modelChanged || historyChanged || destinationChanged) invalidateResearch();
     else if (catalogueChanged) invalidateResearch('catalogue', data.candidateModels);
-    if (composer.mode !== 'codex') return render();
+    if (composer.mode !== 'codex') {
+      if (historyChanged && chat.streamId && chat.streamId === codex.streamId) composer.scheduleAssessment();
+      else render();
+      return;
+    }
     if (selectionChanged || destinationChanged || (modelChanged && !composer.draftModel)) useMode('codex');
     else if (modelChanged || catalogueChanged) composer.updateModels(workModels(codex), codex.model ?? disconnectedModel);
     else if (historyChanged) composer.scheduleAssessment();
@@ -86,7 +90,8 @@ export function createSessionController({ composer, settings, post, invalidateRe
   }
 
   function updateChat(data) {
-    const changed = chat.historyRevision !== data.historyRevision ||
+    const historyChanged = chat.historyRevision !== data.historyRevision;
+    const changed = historyChanged ||
       JSON.stringify(chat.access) !== JSON.stringify(data.access);
     const correction = composer.correction;
     const unlinked = correction && (chat.conversationRevision !== data.conversationRevision ||
@@ -94,7 +99,11 @@ export function createSessionController({ composer, settings, post, invalidateRe
     chat = data;
     const destinationChanged = chat.conversationRevision !== data.conversationRevision;
     if (changed || destinationChanged) invalidateResearch();
-    if (composer.mode !== 'chat') return render();
+    if (composer.mode !== 'chat') {
+      if (historyChanged && chat.streamId && chat.streamId === codex.streamId) composer.scheduleAssessment();
+      else render();
+      return;
+    }
     if (destinationChanged && !composer.pendingSubmission) useMode('chat');
     else if (unlinked) composer.setCorrection(undefined);
     else if (changed) composer.scheduleAssessment();

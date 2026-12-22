@@ -403,42 +403,27 @@ button:disabled { opacity: 0.55; cursor: default; }
 .model-field select { width: 100%; max-width: 100%; }
 
 .mode small { display: block; font-weight: 500; color: var(--accent); }
-#split[aria-pressed="true"] { background: var(--accent-surface); border-color: var(--accent); }
-#panes, #active-pane, #other-pane {
+#panes, #active-pane {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
 }
-#panes[data-mode="chat"] #active-pane { order: -1; }
-#active-pane, #other-pane { position: relative; }
+#active-pane { position: relative; }
 .follow {
   position: absolute;
   inset-block-end: 6px;
   align-self: center;
   border-radius: 12px;
 }
-#active-title, #switch-pane {
-  padding: 5px var(--gutter);
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  text-align: left;
-}
-#active-title { background: var(--accent-surface); color: var(--accent); }
-#send-target { font-weight: 600; }
 #review-warning {
   margin: 4px 0;
   padding-left: 7px;
   border-left: 3px solid var(--vscode-editorWarning-foreground, currentColor);
   overflow-wrap: anywhere;
 }
-@media (min-width: 600px) {
-  #panes { flex-direction: row; }
-  #panes:has(#other-pane:not([hidden])) > :is(#active-pane, #other-pane) { border-inline-start: 1px solid var(--line); }
-}
-main, #other-conversation {
+main {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -537,7 +522,7 @@ p { margin: 0; line-height: 1.52; }
   content: '';
 }
 
-#turns, #other-turns {
+#turns {
   display: grid;
   gap: 18px;
   margin: 0;
@@ -985,7 +970,7 @@ select {
   & .welcome-icon { margin-bottom: 6px; }
   & .starters { gap: 4px; margin-top: 8px; }
   & .starter, & .turn-user { padding: 4px 6px; }
-  & :is(#turns, #other-turns) { gap: 10px; }
+  & #turns { gap: 10px; }
   & .turn { gap: 5px; }
   & #composer { padding: 4px; margin-bottom: 5px; }
   & #composer textarea { padding: 3px; }

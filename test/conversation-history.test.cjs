@@ -1,35 +1,123 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { historyItems, matchesProvider } = require('../src/conversations/conversation-history.cjs');
+const { ChatSession } = require('../src/conversations/chat-session.cjs');
+const { CodexSession } = require('../src/codex/codex-session.cjs');
+const { ConversationStore } = require('../src/conversations/conversation-store.cjs');
+const { ConversationStream } = require('../src/conversations/conversation-stream.cjs');
 
-test('history keeps store order and marks only the current conversation', () => {
-  const records = [
-    { id: 'z', entries: [{ draft: '  First\n\t question  ' }, { draft: 'Follow-up' }] },
-    { id: 'local', entries: [{ draft: 'Local question', ollama: 'small' }] },
-    { id: 'a', entries: [{ draft: 'Older question' }] },
+function fixture(values = new Map()) {
+  const storage = {get:key => values.get(key), async update(key, value) { values.set(key, structuredClone(value)); }};
+  const stores = {
+    chat:new ConversationStore(storage, 'chat', assert.fail),
+    codex:new ConversationStore(storage, 'codex', assert.fail),
+  };
+  const model = {id:'model', efforts:['low']};
+  const guideInputs = [];
+  const workInputs = [];
+  const resumed = [];
+  const guide = new ChatSession({
+    chatModel:model,
+    async reply(_model, history) {
+      guideInputs.push(history);
+      return 'Guide answer';
+    },
+  }, () => {}, record => stores.chat.save(record), undefined, undefined, {
+    conversationRows:() => stream.rows('chat'),
+    nextConversationTurn:() => stream.nextTurn(),
+  });
+  const work = new CodexSession({
+    canUseWorkspace:() => true,
+    onChange:() => {},
+    onSave:record => stores.codex.save(record),
+    conversationContext:() => stream.workContext(),
+    nextConversationTurn:() => stream.nextTurn(),
+  });
+  work.cwd = process.cwd();
+  work.model = model;
+  work.server = {async request(method, params) {
+    if (method === 'thread/start') return {thread:{id:'work-thread'}};
+    if (method === 'thread/resume') {
+      resumed.push(params.threadId);
+      return {thread:{id:params.threadId}};
+    }
+    workInputs.push(params.input[0].text);
+    return {turn:{id:'work-turn', status:'completed', items:[{type:'agentMessage',id:'answer',text:'Work answer'}]}};
+  }};
+  const stream = new ConversationStream(stores, {chat:guide,codex:work}, {changed() {}});
+  stream.restore(false);
+  return {stream, stores, guide, work, guideInputs, workInputs, resumed, values};
+}
+
+async function send(session, draft) {
+  assert.equal(session.send(draft, 'low'), true);
+  await new Promise(setImmediate);
+  assert.equal(session.entries.at(-1).status, 'completed');
+}
+
+test('either route can follow up, and reopening resumes the same native Work thread', async () => {
+  const f = fixture();
+  await send(f.guide, 'Design a queue');
+  await send(f.work, 'Implement it');
+  assert.match(f.workInputs[0], /Design a queue/);
+  assert.match(f.workInputs[0], /Guide answer/);
+  await send(f.work, 'Run the tests');
+  assert.equal(f.workInputs[1], 'Run the tests');
+  await send(f.guide, 'What changed?');
+  assert.deepEqual(f.guideInputs.at(-1).map(message => message.content),
+    ['Design a queue','Guide answer','Implement it','Work answer','Run the tests','Work answer','What changed?']);
+
+  const [saved] = f.stream.groups(false);
+  assert.equal(saved.label, 'Design a queue');
+  assert.equal(f.stream.open(), true);
+  assert.deepEqual(f.stream.rows('chat'), []);
+  assert.deepEqual(f.stream.rows('codex'), []);
+  await Promise.all(Object.values(f.stores).map(store => store.flush()));
+
+  const reopened = fixture(f.values);
+  assert.deepEqual(reopened.stream.rows('chat'), []);
+  assert.equal(reopened.stream.open(reopened.stream.groups(false)[0]), true);
+  await send(reopened.work, 'Check the docs too');
+  assert.deepEqual(reopened.resumed, ['work-thread']);
+  assert.match(reopened.workInputs[0], /What changed/);
+  assert.doesNotMatch(reopened.workInputs[0], /Design a queue/);
+});
+
+test('a new Work thread remains in the original timeline and Guide only receives permitted results', async () => {
+  const f = fixture();
+  await send(f.guide, 'Review the design');
+  const streamId = f.stores.chat.activeId;
+  const olderWork = [
+    {id:'direct', startedAt:f.stream.nextTurn(), draft:'Direct question', reply:'Direct answer', status:'completed'},
+    {id:'private', startedAt:f.stream.nextTurn(), draft:'Private task', reply:'Private result', status:'completed', taskId:'private-task'},
+    {id:'shared', startedAt:f.stream.nextTurn(), draft:'Shared task', reply:'Raw result', status:'completed', taskId:'shared-task'},
   ];
-  assert.deepEqual(historyItems(records, 'a', false), [
-    { id: 'z', label: 'First question', description: undefined },
-    { id: 'a', label: 'Older question', description: 'Current conversation' },
-  ]);
+  f.stores.codex.save({entries:olderWork, streamId, threadId:'previous-thread'});
+  f.stores.codex.startNew('next-work-record');
+  f.work.restoreConversation();
+  f.stores.codex.save({streamId, threadId:'next-thread', entries:[
+    {id:'next', startedAt:f.stream.nextTurn(), draft:'Direct follow-up', reply:'Second direct answer', status:'completed'},
+  ]});
+  f.work.restoreConversation(f.stores.codex.current());
+  f.guide.tasks = () => [
+    {id:'private-task', index:0, share:false, summary:'Private summary'},
+    {id:'shared-task', index:0, share:true, summary:'Approved summary'},
+  ];
+  await send(f.guide, 'Summarise');
+  assert.deepEqual(f.stream.rows('chat').map(({entry}) => entry.draft),
+    ['Review the design','Direct question','Private task','Shared task','Direct follow-up','Summarise']);
+  const history = f.guideInputs.at(-1).map(message => message.content).join('\n');
+  assert.match(history, /Direct answer[\s\S]*Approved summary[\s\S]*Second direct answer/);
+  assert.doesNotMatch(history, /Private|Raw result|Shared task/);
 });
 
-test('history normalises whitespace before truncating the label to 80 characters', () => {
-  const draft = '  A   \n' + 'b'.repeat(90);
-  const record = { id: 'long', entries: [{ draft }] };
-  assert.deepEqual(historyItems([record], undefined, false), [
-    { id: 'long', label: 'A ' + 'b'.repeat(78), description: undefined },
-  ]);
-  assert.equal(record.entries[0].draft, draft);
-});
-
-test('provider checks use the first turn and allow different Ollama models', () => {
-  const cloud = { id: 'cloud', entries: [{ draft: 'First' }, { draft: 'Later', ollama: 'small' }] };
-  const local = { id: 'local', entries: [{ draft: 'Local', ollama: 'small' }] };
-  const other = { id: 'other', entries: [{ draft: 'Other', ollama: 'large' }] };
-  const records = [cloud, local, other];
-  assert.deepEqual(historyItems(records, undefined, true).map(item => item.id), ['local', 'other']);
-  assert.equal(matchesProvider(local, false), false);
-  assert.equal(matchesProvider(cloud, true), false);
-  assert.deepEqual(historyItems([local], undefined, false), []);
+test('a busy route prevents the whole conversation from changing', () => {
+  const f = fixture();
+  const id = f.stores.chat.activeId;
+  for (const session of [f.guide, f.work]) {
+    session.active = /** @type {any} */ ({});
+    assert.equal(f.stream.open(), false);
+    assert.equal(f.stores.chat.activeId, id);
+    assert.equal(f.stores.codex.activeId, id);
+    session.active = undefined;
+  }
 });

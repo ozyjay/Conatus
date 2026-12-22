@@ -6,14 +6,14 @@ Effort Check helps users refine the purpose of a draft and decide what type and 
 
 New sidebars open in **Guide**. The **Guide | Work** picker changes routes immediately, keeps the draft, and invalidates previous advice. Guide supports ordinary conversation, planning, web search where available and authorised workspace reads. Work sends directly to the displayed Codex workspace and thread. The routing line identifies the provider.
 
-Both tabs show live activity independently. **Split view** keeps both conversations visible with one composer. Selecting **Switch here** follows the same routing and assessment rules as selecting a tab. Viewing both conversations does not share their content.
+Guide and Work turns appear in one timeline in send order. Each mode shows its live activity. Switching changes where the draft goes and leaves the timeline and reading position in place.
 
 The expanded control shows effort, purpose, work, interaction and supporting factors. **Link next correction** adds a local hint for an explicitly unsuccessful result. It can move a suggestion one supported step towards High and leaves the selection untouched. Tool failures, connection errors and authentication issues alone never raise effort.
 
 - **Guide** supports questions, brainstorming and drafting. Effort Check considers the intended answer and the reasoning needed to produce it.
 - **Work** supports agent work in the open repository. Effort Check also considers the work needed to fulfil the request, such as tracing code, editing files or verifying a change.
 
-Both modes share the compact disclosure and apply action. Switching leaves history separate and keeps a pending attachment with its destination. **Bring context from Guide** and **Bring context from Work** open the [handover preview](architecture.md#linked-conversations) in the destination. Review original exchanges, select a subset or edit a free-form or structured brief. Selections over 100,000 characters warn about context limits. **Attach and continue** prepares context. Sending is separate. Escape cancels review.
+Both modes share the compact disclosure and apply action. Effort Check considers completed conversation context and the active mode. An explicit attachment from a reviewed task stays with its destination. Selections over 100,000 characters warn about context limits. **Attach and continue** prepares context. Send submits the draft. Escape cancels the preview.
 
 Choose a **Brief provider**, **Brief model** and **Brief effort** independently of Guide, Codex and Effort Check. ChatGPT initially uses the Guide reply model. Ollama lists installed local completion models. Apple Foundation Models uses the on-device model on supported Macs. Effort starts at **Model default** and only offers supported overrides. Changing these settings cancels pending generation and keeps existing edits. Only the generate button sends the selection to the chosen provider.
 

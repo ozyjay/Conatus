@@ -50,11 +50,9 @@ function renderActivity(details, activities) {
   }
 }
 
-export function createConversation({composer, handover, research, draftField, persist, isPending, post}) {
+export function createConversation({composer, handover, research, draftField, persist, isPending, post, switchMode}) {
   const conversation = byId('conversation');
   const turns = byId('turns');
-  const other = byId('other-conversation');
-  const otherTurns = byId('other-turns');
   byId('panes').addEventListener('click', event => {
     const link = /** @type {HTMLAnchorElement} */ (/** @type {Element} */ (event.target).closest('a[data-workspace-file]'));
     if (!link) return;
@@ -67,52 +65,30 @@ export function createConversation({composer, handover, research, draftField, pe
   const welcomeTitle = byId('welcome-title');
   const welcomeDescription = byId('welcome-description');
   const starters = byId('starters');
-  // A conversation can move between panes. Keep its reading position with the mode.
-  const positions = new Map();
-  function followPane(pane, list, button) {
-    let position;
-    function follow() {
-      if (position?.following && pane.clientHeight) pane.scrollTop = pane.scrollHeight;
-    }
-    pane.addEventListener('scroll', () => {
-      if (!position || !pane.clientHeight) return;
-      position.top = pane.scrollTop;
-      position.following = pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2;
-      button.hidden = position.following;
-    });
-    button.onclick = () => {
-      position.following = true;
-      button.hidden = true;
-      pane.focus({preventScroll:true});
-      follow();
-    };
-    // Streaming, diagrams and resizing the composer can all move the bottom.
-    if (window.ResizeObserver) {
-      const observer = new window.ResizeObserver(follow);
-      observer.observe(list);
-      observer.observe(pane);
-    }
-    return (mode, revision) => {
-      if (!mode) {
-        position = undefined;
-        return;
-      }
-      let next = positions.get(mode);
-      if (!next || next.revision !== revision) {
-        next = {revision, following:true, top:0};
-        positions.set(mode, next);
-      }
-      if (position !== next && !next.following) pane.scrollTop = next.top;
-      position = next;
-      button.hidden = position.following;
-      button.setAttribute('aria-label', 'Resume auto-scroll in ' + (mode === 'chat' ? 'Guide' : 'Work'));
-      follow();
-    };
+  const followButton = byId('follow-active');
+  let following = true;
+  function follow() {
+    if (following && conversation.clientHeight) conversation.scrollTop = conversation.scrollHeight;
   }
-  const followActive = followPane(conversation, turns, byId('follow-active'));
-  const followOther = followPane(other, otherTurns, byId('follow-other'));
+  conversation.addEventListener('scroll', () => {
+    if (!conversation.clientHeight) return;
+    following = conversation.scrollHeight - conversation.clientHeight - conversation.scrollTop <= 2;
+    followButton.hidden = following;
+  });
+  followButton.onclick = () => {
+    following = true;
+    followButton.hidden = true;
+    conversation.focus({preventScroll:true});
+    follow();
+  };
+  // Streaming, diagrams and resizing the composer can all move the bottom.
+  if (window.ResizeObserver) {
+    const observer = new window.ResizeObserver(follow);
+    observer.observe(turns);
+    observer.observe(conversation);
+  }
   let renderedMode;
-  let renderedConversation, otherRevision;
+  let renderedConversation;
 
   function updateControls() {
     for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (turns.querySelectorAll('.restore-draft:not([hidden])'))) {
@@ -121,22 +97,21 @@ export function createConversation({composer, handover, research, draftField, pe
     starters.hidden = !!composer.draft.trim();
   }
 
-  function renderConversation({chat, codex, legacyChatEntries, split}) {
+  function renderConversation({chat, codex}) {
     const isCodex = composer.mode === 'codex';
-    const session = isCodex ? codex : chat;
-    const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
-    const activeName = isCodex ? 'Work' : 'Guide';
-    const otherName = isCodex ? 'Guide' : 'Work';
-    byId('other-pane').hidden = byId('active-title').hidden = byId('send-target').hidden = !split;
-    byId('panes').dataset.mode = composer.mode;
-    byId('active-title').textContent = activeName;
-    byId('send-target').textContent = 'Send to ' + activeName;
-    byId('switch-pane').textContent = otherName + ' · Switch here';
-    other.setAttribute('aria-label', otherName + ' conversation');
-    conversation.setAttribute('aria-label', activeName + ' conversation');
+    const entries = [
+      ...chat.entries.map((entry, index) => ({entry, index, work:false, startedAt:entry.startedAt ?? chat.firstAt ?? 0})),
+      ...(codex.earlierWork ?? []).map(row => ({...row, index:-1, work:true})),
+      ...codex.entries.map((entry, index) => ({entry, index, work:true, startedAt:entry.startedAt ?? codex.firstAt ?? 0})),
+    ].sort((a, b) => a.startedAt - b.startedAt);
     const modeChanged = renderedMode !== composer.mode;
-    const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
-    renderedConversation = session.conversationRevision;
+    const streamId = chat.streamId ?? codex.streamId;
+    if (renderedConversation !== streamId) {
+      renderedConversation = streamId;
+      following = true;
+      followButton.hidden = true;
+      turns.replaceChildren();
+    }
     welcome.hidden = entries.length > 0;
     if (modeChanged) {
       renderedMode = composer.mode;
@@ -162,60 +137,47 @@ export function createConversation({composer, handover, research, draftField, pe
       }
     }
 
-    renderTurns(turns, entries, isCodex, conversationChanged, true);
-    followActive(composer.mode, renderedConversation);
-    if (!split) {
-      followOther(undefined, undefined);
-      otherTurns.replaceChildren();
-      otherRevision = undefined;
-      return;
-    }
-    const background = isCodex ? chat : codex;
-    const history = isCodex ? [...legacyChatEntries, ...chat.entries] : codex.entries;
-    const changed = modeChanged || background.conversationRevision !== otherRevision || !otherTurns.children.length;
-    otherRevision = background.conversationRevision;
-    byId('other-empty').hidden = history.length > 0;
-    renderTurns(otherTurns, history, !isCodex, changed, false);
-    followOther(isCodex ? 'chat' : 'codex', otherRevision);
-
-    function renderTurns(turns, entries, isCodex, changed, active) {
-      const latestProposal = active && !isCodex ? entries.findLastIndex(e => e.proposal && e.status === 'completed') : -1;
-      if (changed || turns.children.length > entries.length) turns.replaceChildren();
-      for (const [index, entry] of entries.entries()) {
-        let item = /** @type {HTMLElement} */ (turns.children[index]);
-        if (!item) {
-          item = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (turnTemplate.content.firstElementChild).cloneNode(true));
-          turns.append(item);
-        }
-        if (active) handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
-        const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
-        const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
-        if (draft.textContent !== display) draft.textContent = display;
-        item.dataset.status = entry.status ?? '';
-        const phase = entry.status === 'completed' ? (entry.ollama ? 'Cona · Ollama · ' + entry.ollama : isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
-          : turnPhases[entry.status] ?? 'Saved locally';
-        const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
-        const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort') + (entry.fallback ? ' · Fallback effort' : '');
-        if (metadata.textContent !== label) metadata.textContent = label;
-        renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
-        renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');
-        if (active && !isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex, index === latestProposal);
-        const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
-        if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
-        error.hidden = !entry.error;
-        if (!active) continue;
-        const restore = /** @type {HTMLButtonElement} */ (item.querySelector('.restore-draft'));
-        restore.hidden = !isCodex || entry.status !== 'failed';
-        restore.disabled = !!composer.draft.trim() || !!isPending();
-        restore.onclick = restore.hidden ? null : () => {
-          if (composer.draft.trim() || isPending()) return;
-          draftField.value = entry.draft;
-          draftField.focus();
-          composer.edit(entry.draft);
-          persist();
-        };
+    const latestProposal = chat.entries.findLastIndex(entry => entry.proposal && entry.status === 'completed');
+    const existing = new Map([...turns.children].map(item => [/** @type {HTMLElement} */ (item).dataset.turnId, item]));
+    for (const [position, {entry, index, work}] of entries.entries()) {
+      const id = entry.id ?? (work ? 'work/' : 'guide/') + index;
+      let item = /** @type {HTMLElement} */ (existing.get(id));
+      if (!item) {
+        item = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (turnTemplate.content.firstElementChild).cloneNode(true));
+        item.dataset.turnId = id;
       }
+      existing.delete(id);
+      if (turns.children[position] !== item) turns.insertBefore(item, turns.children[position] ?? null);
+      handover.turn(item, entry, index, work ? 'codex' : 'chat');
+      const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
+      const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
+      if (draft.textContent !== display) draft.textContent = display;
+      item.dataset.status = entry.status ?? '';
+      const phase = entry.status === 'completed' ? (entry.ollama ? 'Ollama · ' + entry.ollama : work ? 'Codex' : 'ChatGPT')
+        : turnPhases[entry.status] ?? 'Saved locally';
+      const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
+      const label = (work ? 'Work' : 'Guide') + ' · ' + phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort') + (entry.fallback ? ' · Fallback effort' : '');
+      if (metadata.textContent !== label) metadata.textContent = label;
+      renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
+      renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');
+      if (!work) research.result(item.querySelector('.research-result'), entry, index, chat, codex, index === latestProposal);
+      const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
+      if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
+      error.hidden = !entry.error;
+      const restore = /** @type {HTMLButtonElement} */ (item.querySelector('.restore-draft'));
+      restore.hidden = !work || entry.status !== 'failed';
+      restore.disabled = !!composer.draft.trim() || !!isPending();
+      restore.onclick = restore.hidden ? null : () => {
+        if (composer.draft.trim() || isPending()) return;
+        if (composer.mode !== 'codex') switchMode('codex');
+        draftField.value = entry.draft;
+        draftField.focus();
+        composer.edit(entry.draft);
+        persist();
+      };
     }
+    for (const item of existing.values()) item.remove();
+    follow();
   }
 
   return {renderConversation, updateControls};

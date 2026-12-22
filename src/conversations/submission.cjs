@@ -12,9 +12,10 @@
  * @param {SubmissionModel} codexModel
  * @param {{chat:Session & {tasks?:()=>{id?:string, summary?:unknown}[]}, codex:Session}} sessions
  * @param {{takeAttachment(mode:'chat' | 'codex', id:unknown):ReviewedContext | undefined}} [handover]
+ * @param {() => void} [beforeSend]
  * @returns {boolean | undefined}
  */
-function submit(message, chatModel, codexModel, sessions, handover) {
+function submit(message, chatModel, codexModel, sessions, handover, beforeSend) {
   if (message?.type !== 'chatSend' && message?.type !== 'codexSend') return;
   if (typeof message.draft !== 'string' || !message.draft.trim() ||
       typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
@@ -28,6 +29,7 @@ function submit(message, chatModel, codexModel, sessions, handover) {
 
   const context = message.attachmentId ? handover?.takeAttachment(mode, message.attachmentId) : undefined;
   if (message.attachmentId && !context) return false;
+  beforeSend?.();
 
   const { recommendation, applied, checkId, correction } = message;
   const linked = mode === 'chat' && correction &&

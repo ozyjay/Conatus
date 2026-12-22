@@ -18,7 +18,7 @@ function activate(context) {
   });
   const { auth, chat, session, assessment, metrics, connection, providers } = services;
   const account = createAccountActions(context, services, cancelCheck);
-  const workspace = createWorkspaceActions(context, services, { post, cancelCheck });
+  const workspace = createWorkspaceActions(services, cancelCheck);
   const provider = createSidebarProvider(context, sidebar, log, services, account);
 
   const expiry = setInterval(() => metrics.prune(), 3600000);

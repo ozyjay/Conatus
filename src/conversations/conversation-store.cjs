@@ -46,8 +46,8 @@ class ConversationStore {
     return [...this.records.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  /** @param {{entries:object[], threadId?:string, cwd?:string}} record */
-  save({ entries, threadId, cwd }) {
+  /** @param {{entries:object[], threadId?:string, cwd?:string, streamId?:string}} record */
+  save({ entries, threadId, cwd, streamId }) {
     if (!entries.length) return;
     this.activeId ??= randomUUID();
     this.records.set(this.activeId, {
@@ -55,6 +55,7 @@ class ConversationStore {
       entries: structuredClone(entries),
       threadId,
       cwd,
+      streamId: streamId ?? this.records.get(this.activeId)?.streamId,
       updatedAt: Date.now(),
     });
     this.write();
@@ -68,8 +69,9 @@ class ConversationStore {
     return record;
   }
 
-  startNew() {
-    this.activeId = undefined;
+  /** @param {string} [id] */
+  startNew(id) {
+    this.activeId = id;
     this.write();
   }
 
