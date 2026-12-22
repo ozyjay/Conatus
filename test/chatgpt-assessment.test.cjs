@@ -8,6 +8,7 @@ const { ChatGptAuth, hostKey, sessionKey } = require('../src/providers/chatgpt-a
 const { adoptRegistration, sharedChatGptAuth } = require('../src/providers/chatgpt-registration.cjs');
 const { ChatGptConnection, requestAdvice } = require('../src/providers/chatgpt-assessment.cjs');
 const { parseAdvice } = require('../src/providers/model-assessment.cjs');
+const { GuideReview } = require('../src/workflow/guide-review.cjs');
 
 test('a checker can name an alternate only with effort supported by that exact model', () => {
   const candidate = {id:'alternate',efforts:['high']};
@@ -379,6 +380,25 @@ test('checking model choices follow the account catalogue and discard results fr
   await restored.enable();
   assert.equal(restored.snapshot().modelId, 'test-reviewer');
   assert.equal(restored.snapshot().chatModel.id, 'test-mini');
+});
+
+test('an Apple Effort Check can recommend a supported level for a GPT-5.6 Luna automatic Guide review', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({models:[
+    {slug:'gpt-5.6-luna', display_name:'GPT-5.6 Luna', visibility:'list'},
+  ]}));
+  const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
+  await connection.connect(false);
+  const chat = {connection, entries:[], access:{web:true, files:false}};
+  const review = new GuideReview(chat, () => ({provider:'apple', assess:async ({allowedEfforts}) => {
+    assert.deepEqual(allowedEfforts, ['none', 'low', 'medium', 'high', 'xhigh', 'max']);
+    return parseAdvice(JSON.stringify({kind:'recommend', effort:'medium', purpose:'Verify retry behaviour.',
+      work:'Compare the implementation and test evidence to the milestone.', reason:'The check is bounded.'}), allowedEfforts);
+  }}), assert.fail);
+  const choice = await review.assess({id:'plan', goal:'Handle temporary failures', adaptive:true, effort:'low'},
+    {draft:'Add retry limits'}, 'Retry limit tests passed.', new AbortController().signal);
+  assert.equal(choice?.effort, 'medium');
+  assert.equal(choice?.recommendation, 'medium');
+  assert.equal(choice?.fallback, false);
 });
 
 test('a stalled session restore times out and a retry ignores its late result', async t => {
