@@ -45,7 +45,7 @@ function browserSignIn({ profile, hostId, openExternal, signal }) {
       }
       accepted = true;
       response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
-        .end('You can close this tab and return to Conatus.');
+        .end('Conatus received the browser response. Return to VS Code to finish connecting.');
       resolve(url.searchParams);
     });
     server.listen(0, '127.0.0.1', () => {
@@ -102,9 +102,17 @@ async function exchange(params, signal) {
   return response.json();
 }
 
-async function verifyIdentity(token, clientId, nonce) {
-  const { createRemoteJWKSet, jwtVerify } = await import('jose');
-  const keys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks.json'));
+async function verifyIdentity(token, clientId, nonce, signal) {
+  const [{ createLocalJWKSet }, { jwtVerify }, response] = await Promise.all([
+    import('jose/jwks/local'),
+    import('jose/jwt/verify'),
+    fetch(issuer + '/.well-known/jwks.json', {
+      redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    }),
+  ]);
+  if (!response.ok) throw Error('Could not load the keys to verify ChatGPT sign-in. Try connecting again.');
+  const keys = createLocalJWKSet(await response.json());
+  signal.throwIfAborted();
   const { payload } = await jwtVerify(token, keys, {
     issuer,
     audience: clientId,
@@ -207,7 +215,7 @@ class ChatGptAuth {
     return withChatGptCredentials(this.storagePath, operation);
   }
 
-  async signIn(signal) {
+  async signIn(signal, onCallback = () => {}) {
     await this.prepare?.();
     const { profile, hostId, firstSignIn } = await this.withCredentials(async () => {
       signal.throwIfAborted();
@@ -228,6 +236,8 @@ class ChatGptAuth {
       return { profile, hostId, firstSignIn };
     });
     const attempt = firstSignIn ?? await browserSignIn({ profile, hostId, openExternal: this.openExternal, signal });
+    signal.throwIfAborted();
+    onCallback();
     const tokens = await exchange({
       grant_type: 'authorization_code',
       client_id: attempt.clientId,
@@ -235,7 +245,7 @@ class ChatGptAuth {
       code_verifier: attempt.verifier,
       redirect_uri: attempt.redirectUri,
     }, signal);
-    const identity = await verifyIdentity(tokens.id_token, attempt.clientId, attempt.nonce);
+    const identity = await verifyIdentity(tokens.id_token, attempt.clientId, attempt.nonce, signal);
     if (profile?.subject && profile.subject !== identity.sub) {
       throw new Error('Select the original ChatGPT account when reconnecting.');
     }

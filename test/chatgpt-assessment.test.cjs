@@ -86,6 +86,8 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
       });
     }
     if (url.href === 'https://auth.openai.com/.well-known/jwks.json') {
+      assert.equal(options.redirect, 'error');
+      assert.ok(options.signal instanceof AbortSignal);
       return Response.json({ keys: [{ ...(await exportJWK(publicKey)), kid: 'fixture' }] });
     }
     if (url.href === 'https://api.openai.com/v1/models') {
@@ -132,10 +134,13 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
       headers: { 'Content-Type': 'text/event-stream' },
     });
   });
-  const service = new ChatGptConnection(auth, () => {});
+  const statuses = [];
+  const service = new ChatGptConnection(auth, () => statuses.push(service.snapshot().connectionStatus));
   assert.equal(await service.assess({ draft }, new AbortController().signal), null);
   await service.enable();
   assert.equal(service.snapshot().error, '');
+  assert.deepEqual(statuses.filter(Boolean), ['Restoring ChatGPT session…', 'Complete ChatGPT sign-in in your browser…',
+    'Verifying your ChatGPT sign-in…', 'Loading ChatGPT models…']);
   assert.equal(service.snapshot().model, 'Fixture Mini');
   const input = { draft, mode: 'chat', allowedEfforts: ['low', 'high'], history };
   const results = await Promise.all([

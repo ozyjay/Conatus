@@ -143,20 +143,24 @@ class ChatGptConnection {
     this.error = '';
     let stage = 'restore';
     let timeoutMessage = '';
-    const step = (name, status, limit, timedOut, run) => {
+    const showStage = (name, status, timedOut) => {
       connection.signal.throwIfAborted();
       stage = name;
       timeoutMessage = timedOut;
       this.connectionStatus = status;
       this.log('ChatGPT connection started', { stage, interactive });
       this.onChange();
+    };
+    const step = (name, status, limit, timedOut, run) => {
+      showStage(name, status, timedOut);
       return connectionStep(connection, limit, run);
     };
     try {
       let profile = await step('restore', 'Restoring ChatGPT session…', 30000,
         'Restoring the ChatGPT session timed out. Try connecting again.', signal => this.auth.current(signal));
       if (!profile && interactive) profile = await step('signIn', 'Complete ChatGPT sign-in in your browser…', 300000,
-        'ChatGPT sign-in timed out. Try connecting again.', signal => this.auth.signIn(signal));
+        'ChatGPT sign-in timed out. Try connecting again.', signal => this.auth.signIn(signal, () => showStage(
+          'verify', 'Verifying your ChatGPT sign-in…', 'Verifying ChatGPT sign-in timed out. Try connecting again.')));
       if (!profile) return;
       const available = await step('models', 'Loading ChatGPT models…', 15000,
         'Loading ChatGPT models timed out. Try connecting again.', async signal => {
