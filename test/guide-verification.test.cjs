@@ -58,6 +58,8 @@ test('local verification reads the authorised document and can propose only the 
     return success;
   });
   const review=await f.run();
+  assert.equal(review.modelId,'Apple');
+  assert.equal(review.localReview,true);
   assert.equal(review.instructions,plan.pending[1]);
   assert.match(review.milestone.evidence,/README.md/);
   assert.equal(f.requests.length,0);
@@ -68,7 +70,10 @@ test('local verification reads the authorised document and can propose only the 
 test('a fabricated citation, malformed output or missing consent falls back to Guide',async t=>{
   for (const raw of [success.replace(quote,'invented claim over twelve characters'),'invalid','{"met":false}']) {
     const f=fixture(t,async ()=>raw);
-    assert.equal((await f.run()).decision,'blocked');
+    const review=await f.run();
+    assert.equal(review.decision,'blocked');
+    assert.equal(review.modelId,'guide');
+    assert.equal(review.localReview,undefined);
     assert.equal(f.requests.length,1);
   }
   const f=fixture(t,assert.fail);

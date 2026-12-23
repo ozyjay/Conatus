@@ -153,10 +153,12 @@ export function createConversation({composer, handover, research, draftField, pe
       const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
       if (draft.textContent !== display) draft.textContent = display;
       item.dataset.status = entry.status ?? '';
-      const phase = entry.status === 'completed' ? (entry.ollama ? 'Ollama · ' + entry.ollama : work ? 'Codex' : 'ChatGPT')
-        : turnPhases[entry.status] ?? 'Saved locally';
+      const provider = entry.localReview ? 'Local review' : entry.ollama ? 'Ollama' : work ? 'Codex' : 'ChatGPT';
+      const phase = entry.status === 'completed' ? provider : turnPhases[entry.status] ?? 'Saved locally';
+      const model = entry.localReview ? entry.modelId : entry.ollama ?? entry.modelId;
+      const effort = entry.localReview ? undefined : effortLabels[entry.effort] ?? 'Default effort';
       const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
-      const label = (work ? 'Work' : 'Guide') + ' · ' + phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort') + (entry.fallback ? ' · Fallback effort' : '');
+      const label = [work ? 'Work' : 'Guide', phase, model, effort, effort && entry.fallback && 'Fallback effort'].filter(Boolean).join(' · ');
       if (metadata.textContent !== label) metadata.textContent = label;
       renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
       renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');

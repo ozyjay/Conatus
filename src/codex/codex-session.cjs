@@ -315,7 +315,7 @@ class CodexSession {
       return false;
     }
     const startedAt = this.nextConversationTurn?.() ?? Date.now();
-    const entry = { id:randomUUID(), startedAt, ...(this.ollama && {ollama:this.ollama}), draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
+    const entry = { id:randomUUID(), startedAt, ...(this.ollama && {ollama:this.ollama}), draft, modelId:model.id, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
     const context = task ? undefined : this.conversationContext?.();
     if (context) entry.streamThrough = context.through;
     const active = { entry, task, options, started:Date.now(), model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };

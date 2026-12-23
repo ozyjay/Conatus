@@ -43,6 +43,7 @@ test('local Guide checks search permission again before SearXNG dispatch', async
     assert.ok(requests.length);
     assert.ok(requests.every(request => request.model === tag && request.think === 'low'));
     assert.equal(lookups,dispatches);
+    assert.equal(chat.entries.at(-1).modelId,'ollama/' + tag);
     return chat.entries.at(-1);
   }
   await send('What is the current status of our migration?',qwenProfiles.guide,true);
@@ -129,6 +130,8 @@ test('Chat publishes completion immediately and ignores stale updates during the
   assert.equal(updates[1].entries[0].status, 'completed');
   assert.equal(updates[1].entries[0].reply, 'Final reply');
   assert.equal(saves.length, 2);
+  assert.equal(saves[0].entries[0].modelId, 'model');
+  assert.equal(saves[1].entries[0].modelId, 'model');
   assert.deepEqual(saves[1].entries, updates[1].entries);
 
   chat.send('Next', 'low');

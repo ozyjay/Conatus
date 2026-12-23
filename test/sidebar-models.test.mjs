@@ -945,10 +945,15 @@ test('Cona introduces both modes while keeping providers, effort and send destin
   assert.equal(document.activeElement,chip);
   const entries = [{draft:'Question',reply:'Reply',status:'completed',effort:'medium'}];
   receive({type:'chatState',entries,busy:false,access:{web:true,files:false}});
-  assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Guide · ChatGPT/);
+  assert.equal(document.querySelector('.turn-meta')?.textContent,'Guide · ChatGPT · Medium');
+  receive({type:'chatState',entries:[{...entries[0],modelId:'guide-model'}],busy:false,access:{web:true,files:false}});
+  assert.equal(document.querySelector('.turn-meta')?.textContent,'Guide · ChatGPT · guide-model · Medium');
   /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
-  receive({type:'codexState',model:astra,entries,busy:false});
-  assert.match(document.querySelectorAll('.turn-meta')[1]?.textContent ?? '',/Work · Codex/);
+  const work = {draft:'Task',reply:'Working',status:'inProgress',modelId:'work-model',effort:'high'};
+  receive({type:'codexState',model:astra,entries:[work],busy:true});
+  assert.equal(document.querySelectorAll('.turn-meta')[1]?.textContent,'Work · Running · work-model · High');
+  receive({type:'codexState',model:astra,entries:[{...work,status:'completed'}],busy:false});
+  assert.equal(document.querySelectorAll('.turn-meta')[1]?.textContent,'Work · Codex · work-model · High');
   assert.equal(element('draft').placeholder,'Give Cona a workspace task…');
   assert.equal(element('send').getAttribute('aria-label'),'Send to Codex');
 });
@@ -975,8 +980,10 @@ test('Ollama routing keeps the draft and hides cloud-only controls', async t => 
   const ollama = 'example:local';
   receive({type:'assessmentState', ollama, enabled:false, modelOptions:[],
     chatModel:{id:'ollama/'+ollama,name:ollama,efforts:['low'],defaultEffort:'low'}});
-  receive({type:'chatState',ollama,access:{web:false,files:true},entries:[],workspaceAvailable:true});
+  receive({type:'chatState',ollama,access:{web:false,files:true},workspaceAvailable:true,
+    entries:[{draft:'Question',reply:'Reply',status:'completed',effort:'low',modelId:'ollama/'+ollama,ollama}]});
   assert.match(element('route-label').textContent,/Ollama · example:local/);
+  assert.equal(document.querySelector('.turn-meta')?.textContent,'Guide · Ollama · example:local · Low');
   assert.equal(element('send').getAttribute('aria-label'),'Send to Ollama');
   assert.equal(element('draft').value,'Read the project notes');
   assert.ok(element('access-web').disabled);

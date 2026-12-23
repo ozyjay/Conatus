@@ -270,6 +270,7 @@ test('a draft model is refreshed before sending and leaves the configured model 
   assert.deepEqual(calls.filter(call => call.method === 'turn/start').map(call => [call.threadId,call.model,call.effort]),[
     ['shared','alternate','medium'],['shared','listed','low'],
   ]);
+  assert.deepEqual(session.snapshot().entries.map(entry => entry.modelId),['alternate','listed']);
 });
 
 test('a missing preference falls back to the CLI model without losing the saved choice', () => {

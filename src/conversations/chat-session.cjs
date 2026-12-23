@@ -218,7 +218,8 @@ class ChatSession {
       this.entries.push(entry);
     }
     if (tag) entry.ollama = tag;
-    Object.assign(entry, { effort, status: 'inProgress', error: '' });
+    Object.assign(entry, { modelId:options.localModel ?? model.id, effort, status: 'inProgress', error: '' });
+    if (options.localReview) entry.localReview = true;
     if (route?.reviewWithSearch) {
       entry.searchNotice = 'This review skips web search. Send a separate public request starting with “Search the web” to look it up.';
     }
@@ -293,6 +294,11 @@ class ChatSession {
         signal.throwIfAborted();
         research.check(signal);
         localReview = !!verified;
+      }
+      if (entry.localReview && !localReview) {
+        delete entry.localReview;
+        entry.modelId = model.id;
+        this.onChange();
       }
       const review = options.reviewPrompt ? options.reviewReply ?? {} : undefined;
       const reply = verified || await this.connection.reply(model, history, entry.effort, signal, delta => {
