@@ -29,7 +29,7 @@ Changing a research permission invalidates advice. Repository skills requires au
 
 ## Composer
 
-Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Guide access remain visible in the sidebar. Opening **Usage** keeps the current send destination, draft, effort and pending check. Press Escape or select **Usage** again to return to the conversation. Settings includes the active mode’s options, Effort Check, live usage display and local retention controls.
+Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Guide access remain visible in the sidebar. The **Usage** button sits beside the Work icon and moves to the header while its report is open. Opening **Usage** keeps the current send destination, draft, effort and pending check. Press Escape or select **Usage** again to return to the conversation. Settings includes the active mode’s options, Effort Check, live usage display and local retention controls.
 
 The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Conatus restores the supported manual selection for Guide and for each Work model. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 

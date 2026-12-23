@@ -20,6 +20,8 @@
 
 ### Changed
 
+- Moved Usage beside the Work icon in the composer, with the return control in the report header.
+
 - Replaced the Guide and Work labels in the composer with icons and kept the names in tooltips and screen reader labels.
 
 - Removed the sidebar’s task review and goal automation controls and the CLI’s goal runner. Guide and Work use the shared conversation for planning and direct implementation.

@@ -413,11 +413,7 @@ button:disabled { opacity: 0.55; cursor: default; }
   align-self: center;
   border-radius: 12px;
 }
-  margin: 4px 0;
-  padding-left: 7px;
-  border-left: 3px solid var(--vscode-editorWarning-foreground, currentColor);
-  overflow-wrap: anywhere;
-}
+
 main {
   display: flex;
   flex: 1;

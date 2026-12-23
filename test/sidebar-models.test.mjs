@@ -4,6 +4,21 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
+test('the conversation has its own scroll area above the composer', async t => {
+  const [html, css] = await Promise.all([
+    readFile(new URL('../media/index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../media/style.css', import.meta.url), 'utf8'),
+  ]);
+  const { window } = new JSDOM(html);
+  t.after(() => window.close());
+  const style = window.document.createElement('style');
+  style.textContent = css;
+  window.document.head.append(style);
+  const conversation = window.document.getElementById('conversation');
+  assert.ok(conversation);
+  assert.equal(window.getComputedStyle(conversation).overflow, 'auto');
+});
+
 async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) {
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html);
@@ -1100,6 +1115,7 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   const composer = element('composer');
   const workMode = /** @type {HTMLInputElement} */ (composer.querySelector('.toolbar [name="mode"][value="codex"]'));
   assert.equal(workMode.form,composer);
+  assert.equal(usage.previousElementSibling,workMode.closest('.mode'));
   Object.defineProperties(conversation,{scrollHeight:{value:900},clientHeight:{value:300}});
   conversation.scrollTop = 130;
   edit('Compare these designs.');
@@ -1109,6 +1125,7 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   const before = messages.length;
   usage.click();
   assert.equal(usage.getAttribute('aria-pressed'),'true');
+  assert.ok(usage.closest('.header'));
   assert.equal(element('workspace').hidden,true);
   assert.equal(element('dashboard').hidden,false);
   composer.dispatchEvent(new window.Event('submit'));
@@ -1118,6 +1135,7 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   await Promise.resolve();
   usage.click();
   assert.equal(element('workspace').hidden,false);
+  assert.equal(usage.previousElementSibling,workMode.closest('.mode'));
   assert.equal(conversation.scrollTop,130);
   assert.equal(element('dashboard').hidden,true);
   assert.equal(element('draft').value,'Compare these designs.');

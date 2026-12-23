@@ -211,9 +211,14 @@ export function usagePanel(post) {
     const rates = el('live-rates');
     if (visible) el('running').after(rates);
     else el('handover-notice').before(rates);
+    const usageButton = el('show-usage');
+    const restoreFocus = document.activeElement === usageButton;
+    if (visible) document.querySelector('.header')?.prepend(usageButton);
+    else document.querySelector('#composer .mode')?.after(usageButton);
     dashboard.hidden = !visible;
     el('workspace').hidden = visible;
-    el('show-usage').setAttribute('aria-pressed',String(visible));
+    usageButton.setAttribute('aria-pressed',String(visible));
+    if (restoreFocus) usageButton.focus();
     if (!visible) conversation.scrollTop = Math.min(scrollTop,conversation.scrollHeight);
     subscribe();
     if (visible) render();
