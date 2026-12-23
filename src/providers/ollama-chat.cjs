@@ -129,7 +129,7 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       repairing = true;
       messages.push({role:'assistant',content:assistant.content.slice(0,6000)}, {role:'user',content:
         'The review could not be used. ' + issue + ' Return the corrected JSON using the evidence already gathered. ' +
-        'Choose the decision that matches the milestone evidence and remaining checklist. Report an unresolved gap as blocked.'});
+        'Choose the decision supported by the evidence about the goal. Report an unresolved gap as blocked.'});
       continue;
     }
     if (!tools.length || assistant.tool_calls.length > 8) throw Object.assign(Error('Tool limit reached.'),

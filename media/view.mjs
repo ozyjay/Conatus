@@ -8,7 +8,6 @@ import { effortLabels } from './assessment/assessment.mjs';
 import { createDraftController } from './composer/draft-controller.mjs';
 import { createSessionController, disconnectedModel } from './composer/session-controller.mjs';
 import { Composer } from './composer/composer.mjs';
-import { renderMilestone } from './conversation/reply-markdown.mjs';
 import { createConversation } from './conversation/conversation.mjs';
 import { createPreferences, renderRoute } from './settings/preferences.mjs';
 
@@ -200,13 +199,6 @@ function render() {
   byId('work-live').hidden = !codex.busy;
   renderRoute({modeInputs, correction, composer, chat, codex});
   usage.activity(chat.busy, codex.busy);
-  const planContext = byId('plan-context');
-  const step = drafts.milestone;
-  planContext.hidden = !step;
-  if (step) renderMilestone(planContext, 'Included in Effort Check and Send · ', step);
-  else planContext.textContent = '';
-  byId('plan-draft').disabled = !!draftField.value;
-  byId('plan-draft').title = draftField.value ? 'Clear the current draft first' : 'Copy this milestone into your draft';
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
     if (model && !options.length) options.push(new Option('Default', ''));
@@ -466,16 +458,17 @@ function updateCodexPicker(data) {
 
 window.addEventListener('message', ({ data }) => {
   if (data?.type === 'usageState') return usage.receive(data);
-  if (data?.type === 'workflowState') drafts.updateWorkflow(data);
   if (data && research.receive(data, composer.assessmentTrigger)) return;
   if (data?.type === 'composerPreferences') {
+    restorePreferences(data.preferences);
     for (const select of appearance) {
-      select.value = data.preferences[select.id] ?? select.options[0].value;
+      select.value = preferences[select.id] ?? select.options[0].value;
       if (!select.value) select.selectedIndex = 0;
       document.documentElement.dataset[select.id] = select.value;
     }
-    restorePreferences(data.preferences, responseLength, composer);
-    setLiveUsage(data.preferences.liveUsage);
+    responseLength.value = preferences.responseLength ?? 'balanced';
+    sessions.refreshPreferences();
+    setLiveUsage(preferences.liveUsage);
     handover.request('sync');
     vscode.postMessage({ type: 'assessmentSync' });
     vscode.postMessage({ type: 'codexSync' });

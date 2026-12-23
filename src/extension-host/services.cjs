@@ -7,15 +7,15 @@ const { workflowChecker } = require('../providers/workflow-checker.cjs');
 const apple = require('../providers/apple-assessment.cjs');
 const { workProfile } = require('../providers/local-routing.cjs');
 const { replyLocal } = require('../providers/ollama-chat.cjs');
+const { assessWithOllama } = require('../providers/ollama-assessment.cjs');
 const { ChatSession } = require('../conversations/chat-session.cjs');
 const { Metrics } = require('../usage/metrics.cjs');
-const { ProjectPlans } = require('../workflow/project-plans.cjs');
 const { WorkflowApplication } = require('../workflow/application.cjs');
 const { TaskCoordinator } = require('../workflow/tasks.cjs');
 const { Handover } = require('../handover/handover.cjs');
 const { ConversationStore } = require('../conversations/conversation-store.cjs');
 const { ConversationStream } = require('../conversations/conversation-stream.cjs');
-const { assessmentModelKey, chatModelKey, codexModelKey, localKey } = require('../messages/provider-handlers.cjs');
+const { restoreLocalChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey } = require('../messages/provider-handlers.cjs');
 const { preferencePrefix } = require('../messages/extension-messages.cjs');
 const { locateCodex, localWorkspace } = require('../runtime/runtime-host.cjs');
 
@@ -24,7 +24,7 @@ const warn = message => void vscode.window.showWarningMessage(message);
 
 function createProviders(context, { post, workflowChanged, log }) {
   let local = context.workspaceState.get(localKey);
-  let localChecker;
+  let localChecker = restoreLocalChecker(context.globalState.get(localCheckerKey),apple,assessWithOllama);
   const providers = {
     get local() { return local; },
     set local(model) { local = model; },
@@ -68,18 +68,6 @@ function createProviders(context, { post, workflowChanged, log }) {
     workflowChecker: () => workflowChecker(localChecker,local ? undefined : assessment) };
 }
 
-function createProjectPlans() {
-  return new ProjectPlans(trustedWorkspace,
-    file => vscode.workspace.textDocuments.some(d => d.isDirty && d.uri.fsPath === file),
-    () => {
-      const git = vscode.extensions.getExtension('vscode.git');
-      const root = localWorkspace();
-      if (!git?.isActive || !root) return '';
-      const commit = git.exports.getAPI(1).getRepository(vscode.Uri.file(root))?.state.HEAD?.commit;
-      return /^[a-f0-9]{40,64}$/.test(commit) ? commit : '';
-    });
-}
-
 function createSessions(context, resolver, log, { connection, accessKey, metrics, post, workflowChanged, saveChat, saveWork, conversation }) {
   const chat = new ChatSession(connection, () => { workflowChanged(); post(chat.snapshot()); },
     saveChat, (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
@@ -119,12 +107,8 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
     if (workspaceState.get(key) !== undefined)
       void workspaceState.update(key, undefined).then(undefined, () => log.warn('Could not remove previous conversation history.'));
   }
-  const plans = createProjectPlans();
   const metrics = new Metrics(workspaceState, postUsage,
-    () => warn('Could not update local metrics. Check retention or clear metrics again.'), {
-      readAllowance: () => session.allowance(),
-      readRevision: () => plans.revision(),
-    });
+    () => warn('Could not update local metrics. Check retention or clear metrics again.'));
   const { sessions, publish } = createSessions(context, resolver, log, {
     connection: providerServices.connection,
     accessKey: providerServices.accessKey,
@@ -153,8 +137,7 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
   const conversation = new ConversationStream({chat:chatStore, codex:codexStore}, sessions, handover);
   const tasks = new TaskCoordinator(workspaceState, handover, warn, 'stream.tasks');
   const application = new WorkflowApplication(tasks, {
-    storage: workspaceState, plans,
-    dirtyWorkspace: () => vscode.workspace.textDocuments.some(d => d.isDirty && vscode.workspace.getWorkspaceFolder(d.uri)),
+    storage: workspaceState,
     checker: providerServices.workflowChecker,
     publish: post,
     warn,
@@ -162,7 +145,7 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
   const { workflow } = application;
   conversation.restore(!!providerServices.providers.local);
 
-  return { ...providerServices, chat, session, sessions, publish, workflowChanged, plans, metrics,
+  return { ...providerServices, chat, session, sessions, publish, workflowChanged, metrics,
     chatStore, codexStore, handover, conversation, tasks, application, workflow };
 }
 

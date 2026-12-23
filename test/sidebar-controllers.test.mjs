@@ -1,47 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
-import { JSDOM } from 'jsdom';
 import { AssessmentController } from '../media/assessment/assessment-controller.mjs';
 import { Composer } from '../media/composer/composer.mjs';
 import { createDraftController } from '../media/composer/draft-controller.mjs';
 import { createPreferences } from '../media/settings/preferences.mjs';
 import { createSessionController, disconnectedModel } from '../media/composer/session-controller.mjs';
-import { workflowControls } from '../media/workflow/workflow.mjs';
 
 const guide = { id: 'reply', defaultEffort: 'medium', efforts: ['low', 'medium', 'high'] };
 const work = { id: 'task', defaultEffort: 'high', efforts: ['medium', 'high'] };
-
-test('allocation limits submit only from a valid and explicitly approved Work preview', t => {
-  const {window} = new JSDOM(readFileSync(new URL('../media/index.html',import.meta.url),'utf8'));
-  const globals = /** @type {Record<string,any>} */ (globalThis);
-  globals.document = window.document;
-  globals.Option = window.Option;
-  t.after(() => { delete globals.document; delete globals.Option; window.close(); });
-  const el = id => /** @type {HTMLInputElement} */ (window.document.getElementById(id));
-  const change = id => el(id)?.dispatchEvent(new window.Event('change'));
-  const controls = workflowControls(assert.fail, () => ({chatModel:guide}), {chat:'medium'}, () => {}, () => {});
-  controls.receive({version:1,env:{model:guide.id}});
-  controls.begin('Update the fixture','- [ ] M1 - Add the fixture\n- [ ] M2 - Document the fixture',undefined);
-  assert.deepEqual(controls.fields(),{});
-  el('automate').checked = true;
-  change('automate');
-  el('flow-policy').value = 'complete';
-  change('flow-policy');
-  el('flow-commit').checked = false;
-  el('flow-work-adaptive').checked = true;
-  change('flow-work-adaptive');
-  assert.equal(controls.fields().automation?.workBudget,undefined);
-  el('flow-budget').checked = true;
-  change('flow-budget');
-  assert.equal(el('flow-budget-limits').hidden,false);
-  assert.deepEqual(controls.fields().automation?.workBudget,{maxEffort:'high',tokens:100000,minutes:30,tools:100});
-  el('flow-budget-tokens').value = '0';
-  assert.equal(controls.valid(),false);
-  controls.share(false);
-  assert.deepEqual(controls.fields(),{});
-  assert.equal(el('flow-budget-limits').hidden,true);
-});
 
 function fixture() {
   const messages = [];
@@ -105,18 +71,17 @@ test('model changes block only their destination until its acknowledgement', () 
   assert.equal(messages.at(-1).modelId, work.id);
 });
 
-test('Guide sends the shared milestone and selected effort during a check, once', async () => {
+test('Guide sends the draft and selected effort during a check, once', async () => {
   const { sessions, composer, drafts, messages } = fixture();
   sessions.selectEffort('low');
   composer.edit('Next step');
-  drafts.updateWorkflow({ active: true, workflow: { stage: 'approval', plan: { pending: ['Run tests'] } } });
   const check = composer.checkDraft();
-  assert.equal(messages.at(-1).draft, drafts.milestone);
+  assert.equal(messages.at(-1).draft, 'Next step');
   assert.equal(drafts.send(), true);
   assert.equal(drafts.send(), false);
   const sent = messages.at(-1);
   assert.deepEqual(sent, {
-    type: 'chatSend', draft: 'Next step\n\nCurrent milestone · Run tests',
+    type: 'chatSend', draft: 'Next step',
     effort: 'low', modelId: guide.id, requestId: 2,
   });
   assert.equal(composer.assessmentState, 'checking');

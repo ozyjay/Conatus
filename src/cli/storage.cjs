@@ -8,8 +8,8 @@ function stateRoot(directory) {
   return resolve(directory ?? join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'conatus'));
 }
 
-function planStateDirectory(root, workspace, plan) {
-  return join(root, 'plans', createHash('sha256').update(JSON.stringify([workspace, plan])).digest('hex'));
+function goalStateDirectory(root, workspace, goal) {
+  return join(root, 'goals', createHash('sha256').update(JSON.stringify([workspace, goal])).digest('hex'));
 }
 
 function prepareState(directory) {
@@ -53,4 +53,4 @@ function openStorage(directory) {
   };
 }
 
-module.exports = { stateRoot, planStateDirectory, prepareState, openStorage };
+module.exports = { stateRoot, goalStateDirectory, prepareState, openStorage };

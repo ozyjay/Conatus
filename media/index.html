@@ -15,7 +15,6 @@
         <label><input type="radio" name="mode" value="chat" checked><span>Guide<small id="guide-live" hidden>Active</small></span></label>
         <label><input type="radio" name="mode" value="codex"><span>Work<small id="work-live" hidden>Active</small></span></label>
       </fieldset>
-      <button id="project-plans" type="button" title="Open a project plan from docs/plans">Plans</button>
       <button id="show-usage" type="button" aria-controls="dashboard" aria-pressed="false">Usage</button>
     </div>
     <div class="header-actions">
@@ -71,7 +70,7 @@
     <div class="flow-row">
       <strong id="flow-title"></strong>
       <button id="flow-pause">Pause</button>
-      <button id="flow-edit">Edit plan</button>
+      <button id="flow-edit">Edit goal</button>
       <button id="flow-end">End</button>
     </div>
     <div id="flow-info"></div>
@@ -82,16 +81,6 @@
       </details>
       <strong>Next · </strong><span id="flow-next"></span>
     </div>
-    <details id="plan" hidden>
-      <summary id="plan-summary"></summary>
-      <progress id="plan-progress" aria-label="Milestones met"></progress>
-      <ol id="plan-items"></ol>
-      <p id="plan-decisions"></p>
-      <div class="handover-actions">
-        <button id="plan-draft" type="button">Use next step</button>
-        <button id="plan-export" type="button" title="Open an editable Markdown copy in VS Code">Export Markdown</button>
-      </div>
-    </details>
   </section>
   <dialog id="help" aria-labelledby="help-title">
     <header class="dialog-heading">
@@ -106,15 +95,8 @@
       <p>Apply a suggestion or select Codex effort yourself. You can run while a check is pending. Guide review effort is separate.</p>
     </section>
     <section data-topic="task flow" hidden>
-      <h3>Milestones</h3>
-      <p>Enter up to 30 outcomes in order. Work and task checks use the first outstanding milestone with your instructions. Guide checks the evidence before advancing. Completed steps keep their evidence in docs/plans.</p>
-      <p>Work can read the file. Guide receives the plan and recent activity. Automatic review checks use the goal, milestone, instructions, result and recent conversation excerpts.</p>
-      <p>Adaptive Work uses local rules for later milestones. Simple wording changes can use Low, bounded implementation Medium and high-risk changes High. The first effort is the fallback for unclear or unsupported choices. Your composer stays unchanged.</p>
-      <p>Enable workspace files and choose Apple or Ollama in Effort Check to offer local verification. Only a short, single documentation file with successful checks qualifies. Uncertain results go to Guide with its usual permissions. Corrections, recovery and final sign-off use full review.</p>
-      <h3>Approvals and commits</h3>
-      <p>New conversation · keep plan starts a fresh Work thread with the saved goal, decisions and recent evidence. Check Preview outgoing context before running.</p>
-      <p>Review each task asks before every run. Run until complete continues in the same thread after each verified milestone. Corrections require review. Pause or reload clears automatic approvals.</p>
-      <p>Start with a clean Git repository for local commits. Only verified Work patches and the plan are eligible. Other edits stop the commit. Conatus never pushes.</p>
+      <h3>Automation</h3>
+      <p>Set a goal and approve each Work task. Guide reviews shared results and proposes a next task, asks a question or reports that the goal is complete.</p>
     </section>
     <section data-topic="settings" hidden>
       <h3>Access and checks</h3>
@@ -136,13 +118,6 @@
       <button type="button" data-help="flow" aria-haspopup="dialog">Help</button>
     </header>
     <div id="flow-edit-fields"></div>
-    <section id="flow-recovery" hidden>
-
-      <div id="flow-follow-ups" hidden>
-        <label><input type="checkbox" id="flow-share-later"> Share these direct Work summaries with Guide for this review</label>
-        <pre id="flow-summaries"></pre>
-      </div>
-    </section>
     <div class="handover-actions">
       <button id="flow-cancel">Cancel</button>
       <button id="flow-resume" class="primary">Resume</button>
@@ -183,7 +158,6 @@
       <button type="button" id="review-context"></button>
       <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
     </div>
-    <p id="plan-context" hidden></p>
     <p id="review-warning" role="status" hidden>Sending in Work now will interrupt Guide’s review and pause automation.</p>
     <textarea id="draft" aria-label="Message Cona" rows="3"></textarea>
     <div class="toolbar">
@@ -397,47 +371,10 @@
     <div id="automation">
       <label><input id="automate" type="checkbox"> Automate</label>
       <div id="flow-fields" hidden>
-        <p id="project-step" hidden></p>
         <label id="goal-field" class="model-field">Goal<textarea id="flow-goal" rows="3" maxlength="4000" placeholder="What should Guide work towards?"></textarea></label>
-        <details id="plan-editor">
-          <summary>Milestones <span id="plan-count"></span></summary>
-          <label class="model-field">Plan title (optional)
-            <input id="plan-title" type="text" maxlength="100" placeholder="Workflow refactoring">
-          </label>
-          <label class="model-field">Remaining outcomes, in order
-            <textarea id="plan-pending" rows="4" maxlength="10000" placeholder="Extract history selection and pass unit tests&#10;Verify switching providers preserves history"></textarea>
-          </label>
-          <p>One outcome per line, up to 30.</p>
-          <label class="model-field">Decisions and dependencies
-            <textarea id="plan-notes" rows="2" maxlength="2000"></textarea>
-          </label>
-          <p id="plan-warning" role="alert"></p>
-        </details>
-        <p id="project-notice" hidden>Saved in docs/plans. Guide receives the plan and recent activity.</p>
-        <label id="flow-local-field" hidden><input type="checkbox" id="flow-local"> Verify routine docs locally with <span id="flow-verifier"></span>. Guide handles uncertain results.</label>
         <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
         <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
         <p id="flow-access"></p>
-        <label class="model-field" id="flow-policy-field">Work approvals
-          <select id="flow-policy">
-            <option value="review">Review each task</option>
-            <option value="complete">Run until complete</option>
-          </select>
-        </label>
-        <label id="flow-work-field" hidden><input type="checkbox" id="flow-work-adaptive"> Adapt later Work effort (Low to High)</label>
-        <div id="flow-budget-field" hidden>
-          <label><input type="checkbox" id="flow-budget"> Require observed usage and set allocation limits</label>
-          <div id="flow-budget-limits" hidden>
-            <label class="model-field">Maximum Work effort<select id="flow-budget-effort"><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option></select></label>
-            <label class="model-field">Total tokens<input id="flow-budget-tokens" type="number" min="1" max="10000000" value="100000"></label>
-            <label class="model-field">Elapsed minutes<input id="flow-budget-minutes" type="number" min="1" max="120" value="30"></label>
-            <label class="model-field">Recorded tool activities<input id="flow-budget-tools" type="number" min="1" max="1000" value="100"></label>
-          </div>
-        </div>
-        <p id="flow-policy-info"></p>
-        <label id="flow-commit-field" hidden><input type="checkbox" id="flow-commit"> Commit each verified milestone locally, including the plan
-          <small>Requires a clean repository. No push.</small>
-        </label>
         <p id="flow-check-info"></p>
       </div>
     </div>

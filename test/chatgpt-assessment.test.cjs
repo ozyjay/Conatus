@@ -392,9 +392,9 @@ test('an Apple Effort Check can recommend a supported level for a GPT-5.6 Luna a
   const review = new GuideReview(chat, () => ({provider:'apple', assess:async ({allowedEfforts}) => {
     assert.deepEqual(allowedEfforts, ['none', 'low', 'medium', 'high', 'xhigh', 'max']);
     return parseAdvice(JSON.stringify({kind:'recommend', effort:'medium', purpose:'Verify retry behaviour.',
-      work:'Compare the implementation and test evidence to the milestone.', reason:'The check is bounded.'}), allowedEfforts);
-  }}), assert.fail);
-  const choice = await review.assess({id:'plan', goal:'Handle temporary failures', adaptive:true, effort:'low'},
+      work:'Compare the implementation and test evidence to the goal.', reason:'The check is bounded.'}), allowedEfforts);
+  }}));
+  const choice = await review.assess({id:'goal', goal:'Handle temporary failures', adaptive:true, effort:'low'},
     {draft:'Add retry limits'}, 'Retry limit tests passed.', new AbortController().signal);
   assert.equal(choice?.effort, 'medium');
   assert.equal(choice?.recommendation, 'medium');
@@ -483,8 +483,7 @@ test('Chat response length guides prose independently of reasoning effort', asyn
     assert.ok(body);
     assert.match(body.instructions, expected);
     assert.match(body.instructions, /fenced mermaid block/);
-    assert.match(body.instructions, /Plan title: .*\nGoal: /);
-    assert.ok(body.instructions.includes('"- [ ] M1 - outcome", "- [ ] M2 - outcome"'));
+    assert.doesNotMatch(body.instructions, /Plan title: .*\nGoal: /);
     assert.equal(body.reasoning.effort, 'high');
   }
   await service.reply({id:'fixture'}, [], 'high', new AbortController().signal, undefined, undefined, undefined, {});

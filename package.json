@@ -55,11 +55,6 @@
     },
     "commands": [
       {
-        "command": "conatus.planBenchmark",
-        "title": "Export Plan Benchmark",
-        "category": "Conatus"
-      },
-      {
         "command": "conatus.benchmark",
         "title": "Benchmark Effort Check",
         "category": "Conatus"

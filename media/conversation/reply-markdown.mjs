@@ -97,14 +97,6 @@ for (const rule of ['th_open', 'td_open']) {
   };
 }
 
-// Keep disclosure summaries inline and non-interactive. Only allow text formatting.
-const milestone = new MarkdownIt('zero').enable(['emphasis', 'backticks', 'strikethrough', 'escape']);
-export function renderMilestone(element, prefix, title = '') {
-  const label = document.createElement('span');
-  label.innerHTML = milestone.renderInline(title);
-  element.replaceChildren(prefix, label);
-}
-
 export async function renderReply(element, source = '', streaming = false) {
   const previous = renderedSources.get(element);
   if (previous?.source === source && previous.streaming === streaming) return;

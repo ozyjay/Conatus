@@ -2,7 +2,17 @@ const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
 const localKey = 'ollama.workspaceModel';
+const localCheckerKey = 'effortCheck.localChecker';
 const consentKey = 'chatgpt.privacy.v3';
+
+function restoreLocalChecker(saved, apple, assessWithOllama) {
+  if (saved?.provider === 'apple' && apple.supported)
+    return {provider:'apple', model:apple.model, assess:apple.assess};
+  if (saved?.provider === 'ollama' && typeof saved.model === 'string' && saved.model.trim()) {
+    const model = saved.model;
+    return {provider:'ollama', model, assess:(input, signal) => assessWithOllama(model,input,signal)};
+  }
+}
 
 function createProviderHandlers({
   providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
@@ -12,6 +22,10 @@ function createProviderHandlers({
   const { chat, codex: session } = sessions;
   const { cancelAssessment } = checks;
   let choosingModel = false;
+  function saveLocalChecker(checker) {
+    return globalState.update(localCheckerKey,checker).then(undefined,
+      () => window.showWarningMessage('Could not save the Effort Check provider.'));
+  }
   async function chooseLocalModel(provider) {
     if (choosingModel || assessment.assessmentEnabled || assessment.connection) return;
     choosingModel = true;
@@ -29,6 +43,7 @@ function createProviderHandlers({
         cancelAssessment('Apple model selected');
         providers.checker = { provider, model: apple.model, assess: apple.assess };
         publishAssessment();
+        await saveLocalChecker({provider});
         return;
       }
       const names = await listLocalModels();
@@ -44,6 +59,7 @@ function createProviderHandlers({
       cancelAssessment('Ollama model changed');
       providers.checker = { provider, model: name, assess: (input, signal) => assessWithOllama(name, input, signal) };
       publishAssessment();
+      await saveLocalChecker({provider,model:name});
     } catch {
       void window.showWarningMessage('Could not list local models. Start Ollama on 127.0.0.1:11434 and try again.');
     } finally {
@@ -124,7 +140,7 @@ function createProviderHandlers({
       if (providers.checker) {
         providers.checker = undefined;
         publishAssessment();
-        return;
+        return saveLocalChecker(undefined);
       }
       if (assessment.connection) assessment.cancelConnection();
       assessment.disable();
@@ -144,4 +160,4 @@ function createProviderHandlers({
   };
 }
 
-module.exports = { createProviderHandlers, assessmentModelKey, chatModelKey, codexModelKey, localKey, consentKey };
+module.exports = { createProviderHandlers, restoreLocalChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, consentKey };

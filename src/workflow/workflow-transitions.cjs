@@ -2,14 +2,8 @@
 const paused = reason => ({stage:'paused', reason});
 const reviewable = record => record?.state === 'completed' && record.share && record.summary;
 
-function restore(w, selected = true) {
-  if (!w) return;
-  // The document can be newer than the last completed workspace write.
-  if (w.project) {
-    if (!w.unavailable && w.plan?.pending.length === 0) return {stage:'complete'};
-  } else if (w.stage === 'complete') return;
-  if (!selected) return {stage:'paused'};
-  return paused(w.unavailable ? 'Use Open plan to locate the saved document.' : 'Review settings to resume this session.');
+function restore(w) {
+  if (w && w.stage !== 'complete') return paused('Review settings to resume this session.');
 }
 
 function pause(w, lastReviewTask, reason = 'Paused') {
@@ -38,12 +32,9 @@ function command(w, message) {
 }
 
 // Recovered results may contribute evidence and counts, never live review authority.
-function afterWork(w, record, {recovered, authorised, verificationRequired, verification, linkId}) {
+function afterWork(w, record, {recovered, authorised, linkId}) {
   if (recovered || !authorised || w?.stage !== 'working' || w.task !== record.id) return;
   if (!reviewable(record)) return paused('Check the Work outcome before continuing.');
-  // Unknown evidence still needs Guide review. A missing exchange or known failure stops automation.
-  if (verificationRequired && !['observed','reported','unknown'].includes(verification))
-    return paused('Check verification in Work before continuing.');
   if (!linkId) return paused('Review the conversation link.');
   return {stage:'waiting', link:linkId};
 }
@@ -53,18 +44,17 @@ function canResume(w, record, matches, linkedCodex) {
     (record.state !== 'completed' || linkedCodex === w.codex);
 }
 
-function resume(w, record, {activeTask, reviewed, hasFollowUps, summariesChanged, hasPlan}) {
+function resume(w, record, {activeTask, reviewed}) {
   if (w?.stage !== 'paused' || w.task !== record?.id) return;
-  if (summariesChanged) return paused('Work changed. Check the summaries and resume again.');
   if (activeTask === w.task) return {stage:'working'};
-  if (reviewable(record) && (!reviewed || hasFollowUps || (hasPlan && reviewed.decision === 'blocked')))
+  if (reviewable(record) && !reviewed)
     return {stage:'waiting'};
   return {stage:'approval',reason:'Waiting for your next approved task.'};
 }
 
-function startReview(w, record, {hasEntry, recovering, reviewed}) {
+function startReview(w, record, {hasEntry, reviewed}) {
   if (w?.stage !== 'waiting') return;
-  if (!reviewable(record) || record.id !== w.task || !hasEntry || (!recovering && reviewed))
+  if (!reviewable(record) || record.id !== w.task || !hasEntry || reviewed)
     return paused('Review the saved result in Work.');
   return {stage:'checking'};
 }
@@ -74,25 +64,16 @@ function afterCheck(w, authorised, question) {
   return question ? paused(question) : {stage:'reviewing'};
 }
 
-function reviewResult(w, review, canCommit) {
+function afterReview(w, review) {
   if (w?.stage !== 'reviewing' || w.review !== review.id) return;
   if (review.status !== 'completed' || !review.decision)
     return paused(review.error ? 'Guide review incomplete. ' + review.error : 'Review incomplete. Check the reply or retry.');
-  return {commit:!!canCommit && !!review.milestone?.met};
-}
-
-function afterReview(w, review, {runUntilComplete, commitError}) {
-  if (!['reviewing','committing'].includes(w?.stage) || w.review !== review.id) return;
-  if (commitError && review.decision !== 'complete') return paused(commitError);
   if (review.decision === 'blocked') return paused('Guide needs your input.');
-  if (review.decision === 'complete') return {stage:'complete',reason:commitError || 'Goal met'};
-  if (runUntilComplete && review.decision === 'propose' &&
-      w.plan?.completed.at(-1)?.review === review.id && w.plan.pending.length)
-    return {stage:'continuing'};
+  if (review.decision === 'complete') return {stage:'complete',reason:'Goal met'};
   return {stage:'approval'};
 }
 
 module.exports = {
   restore, pause, interruption, readyForReview, command, afterWork, canResume, resume,
-  startReview, afterCheck, reviewResult, afterReview,
+  startReview, afterCheck, afterReview,
 };

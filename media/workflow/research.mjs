@@ -10,10 +10,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   const checks = new AssessmentController(post, nextId);
   const task = (action, fields) => post({type:'task', action, ...fields});
   let preview, editor, sending, renderedModel;
-  const flow = workflowControls(post,getAssessment,preferences,update,() => {
-    el('task-guidance').checked = false;
-    if (preview) editor?.scheduleAssessment();
-  });
+  const flow = workflowControls(post,getAssessment,preferences,update);
   function render(chat, codex, connected, mode) {
     flow.showResult(mode === 'chat' ? chat : undefined, mode);
     el('research').hidden = !connected;
@@ -44,7 +41,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
 
   function result(container, entry, index, chat, codex, latest) {
     const record = chat.tasks?.find(t => t.index === index);
-    const canReview = entry.proposal && entry.status === 'completed';
+    const canReview = entry.proposal && !entry.project && entry.status === 'completed';
     const activity = record?.live ? codex.entries?.find(e => e.taskId === record.id)?.activities ?? [] : [];
     const signature = JSON.stringify([latest, record, entry.dismissed, activity.length, activity.at(-1)?.status,
       entry.references, entry.searchNotice, canReview, chat.busy, codex.busy, codex.loading, codex.error, codex.needsLogin, codex.model?.id,
@@ -144,7 +141,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('task-error').textContent = el('task-target').textContent = '';
     el('task-share').checked = true;
     el('task-guidance').checked = false;
-    flow.begin(data.items.find(e => e.index === data.index)?.text.slice(5) ?? '',data.instructions,data.project);
+    flow.begin(data.items.find(e => e.index === data.index)?.text.slice(5) ?? '');
     el('task-share').onchange = () => flow.share(el('task-share').checked);
     el('return-notice').textContent = '';
     panel.showModal();
@@ -256,10 +253,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     if (!data.token) { draft.value = data.draft; el('task-guidance').checked = false; }
     editor = new Composer({mode:'codex', model, trigger, onChange:update, assess:(context, signal) => {
       const a = getAssessment();
-      const step = flow.current();
-      const scope = step && step !== context.draft.trim()
-        ? {...context,draft:context.draft + '\n\nCurrent milestone · ' + step} : context;
-      return checks.assess(scope, signal, trigger, a.enabled, attachment, a.localProvider, a.modelId);
+      return checks.assess(context, signal, trigger, a.enabled, attachment, a.localProvider, a.modelId);
     }});
     renderedModel = undefined;
     editor.candidateModels = data.candidateModels ?? [];

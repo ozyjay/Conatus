@@ -1,21 +1,7 @@
 const vscode = require('vscode');
 
-function registerCommands(context, {benchmarkPlan,connection, getChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory}) {
+function registerCommands(context, {connection, getChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory}) {
   context.subscriptions.push(
-    vscode.commands.registerCommand('conatus.planBenchmark', async () => {
-      const files = await vscode.window.showOpenDialog({title:'Choose a completed Conatus plan',
-        canSelectMany:false,filters:{Markdown:['md']}});
-      if (!files?.length || files[0].scheme !== 'file') return;
-      try {
-        const {brief,report} = benchmarkPlan(files[0].fsPath);
-        for (const [language,content] of [['plaintext',brief],['json',JSON.stringify(report,null,2)]]) {
-          const document = await vscode.workspace.openTextDocument({language,content});
-          await vscode.window.showTextDocument(document,{preview:false});
-        }
-      } catch (error) {
-        void vscode.window.showWarningMessage(error instanceof Error ? error.message : 'Plan benchmark unavailable.');
-      }
-    }),
     vscode.commands.registerCommand('conatus.benchmark', async () => {
       const checker = getChecker() ?? (assessment.assessmentEnabled ? assessment : undefined);
       const name = getChecker()?.provider ?? 'ChatGPT';

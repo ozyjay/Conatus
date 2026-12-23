@@ -9,10 +9,9 @@ const reviewing = Object.freeze({...waiting,stage:'reviewing',review:'review'});
 const completed = Object.freeze({id:'task',state:'completed',share:true,summary:'Done'});
 
 test('restart pauses unfinished work without reactivating a completed workflow', () => {
-  for (const stage of ['working','waiting','checking','reviewing','committing','continuing','approval','paused']) {
+  for (const stage of ['working','waiting','checking','reviewing','approval','paused']) {
     assert.equal(transitions.restore({stage})?.stage,'paused');
   }
-  assert.match(transitions.restore({...working,unavailable:true})?.reason,/Open plan/);
   assert.equal(transitions.restore({stage:'complete'}),undefined);
   assert.equal(transitions.restore(undefined),undefined);
 });
@@ -48,8 +47,8 @@ test('live authority requires unchanged settings, conversation pair and review r
   assert.equal(transitions.interruption({...reviewing,stage:'checking'},{...current,workActive:true})?.stage,'paused');
 });
 
-test('only a matching live completion can enter waiting, with verification when required', () => {
-  const live = {authorised:true,recovered:false,verificationRequired:true,verification:'observed',linkId:'pair'};
+test('only a matching live completion can enter waiting', () => {
+  const live = {authorised:true,recovered:false,linkId:'pair'};
   assert.deepEqual(transitions.afterWork(working,completed,live),{stage:'waiting',link:'pair'});
   for (const change of [{recovered:true},{authorised:false}])
     assert.equal(transitions.afterWork(working,completed,{...live,...change}),undefined);
@@ -58,11 +57,6 @@ test('only a matching live completion can enter waiting, with verification when 
   for (const change of [{state:'failed'},{state:'interrupted'},{share:false},{summary:''}])
     assert.equal(transitions.afterWork(working,{...completed,...change},live)?.stage,'paused');
   assert.equal(transitions.afterWork(working,completed,{...live,linkId:undefined})?.stage,'paused');
-  for (const verification of [undefined,'failed'])
-    assert.equal(transitions.afterWork(working,completed,{...live,verification})?.stage,'paused');
-  for (const verification of ['reported','unknown'])
-    assert.equal(transitions.afterWork(working,completed,{...live,verification})?.stage,'waiting');
-  assert.equal(transitions.afterWork(working,completed,{...live,verificationRequired:false,verification:'failed'})?.stage,'waiting');
 });
 
 test('waiting requires live consent, idle sessions and no outstanding handover', () => {
@@ -75,12 +69,10 @@ test('waiting requires live consent, idle sessions and no outstanding handover',
 });
 
 test('resume distinguishes active Work, recoverable results and previously reviewed tasks', () => {
-  const facts = {activeTask:undefined,reviewed:undefined,
-    hasFollowUps:false,summariesChanged:false,hasPlan:true};
+  const facts = {activeTask:undefined,reviewed:undefined};
   assert.equal(transitions.resume(working,completed,facts),undefined);
   assert.equal(transitions.resume(paused,{...completed,state:'running'},{...facts,activeTask:'task'})?.stage,'working');
   assert.equal(transitions.resume(paused,completed,facts)?.stage,'waiting');
-  assert.equal(transitions.resume(paused,completed,{...facts,summariesChanged:true})?.stage,'paused');
   assert.equal(transitions.canResume(paused,completed,true,'work'),true);
   assert.equal(transitions.canResume(paused,completed,false,'work'),false);
   assert.equal(transitions.canResume(paused,completed,true,'other'),false);
@@ -89,16 +81,12 @@ test('resume distinguishes active Work, recoverable results and previously revie
     assert.equal(transitions.canResume(paused,record,true,'work'),false);
   const reviewed = {...facts,reviewed:{decision:'propose'}};
   assert.equal(transitions.resume(paused,completed,reviewed)?.stage,'approval');
-  assert.equal(transitions.resume(paused,completed,{...reviewed,hasFollowUps:true})?.stage,'waiting');
-  const blocked = {...facts,reviewed:{decision:'blocked'}};
-  assert.equal(transitions.resume(paused,completed,blocked)?.stage,'waiting');
-  assert.equal(transitions.resume(paused,completed,{...blocked,hasPlan:false})?.stage,'approval');
 });
 
-test('only explicit recovery may revisit a review, and still requires a shared result', () => {
-  const facts = {hasEntry:true,recovering:true,reviewed:true};
+test('review needs a shared Work result and cannot replay a completed review', () => {
+  const facts = {hasEntry:true,reviewed:false};
   assert.equal(transitions.startReview(waiting,completed,facts)?.stage,'checking');
-  assert.equal(transitions.startReview(waiting,completed,{...facts,recovering:false})?.stage,'paused');
+  assert.equal(transitions.startReview(waiting,completed,{...facts,reviewed:true})?.stage,'paused');
   assert.equal(transitions.startReview(waiting,completed,{...facts,hasEntry:false})?.stage,'paused');
   assert.equal(transitions.startReview(waiting,{...completed,share:false},facts)?.stage,'paused');
   assert.equal(transitions.startReview(paused,completed,facts),undefined);
@@ -112,31 +100,13 @@ test('late checks cannot restart a paused or unauthorised review', () => {
   assert.equal(transitions.afterCheck(paused,true,undefined),undefined);
 });
 
-test('only the current completed review can request an authorised milestone commit', () => {
-  const review = {id:'review',status:'completed',decision:'propose',milestone:{met:true}};
-  assert.deepEqual(transitions.reviewResult(reviewing,review,true),{commit:true});
-  assert.deepEqual(transitions.reviewResult(reviewing,review,false),{commit:false});
-  assert.deepEqual(transitions.reviewResult(reviewing,{...review,milestone:{met:false}},true),{commit:false});
-  assert.equal(transitions.reviewResult(reviewing,{...review,id:'old'},true),undefined);
-  assert.equal(transitions.reviewResult(paused,review,true),undefined);
-  assert.deepEqual(transitions.reviewResult(reviewing,{...review,status:'failed'},true),
-    {stage:'paused',reason:'Review incomplete. Check the reply or retry.'});
-});
-
-test('automatic continuation needs fresh milestone evidence, consent and remaining work', () => {
-  const w = {...reviewing,plan:{completed:[{review:'review'}],pending:['Next']}};
-  const review = {id:'review',decision:'propose'};
-  const auto = {runUntilComplete:true,commitError:undefined};
-  assert.equal(transitions.afterReview(w,review,auto)?.stage,'continuing');
-  assert.equal(transitions.afterReview(w,review,{...auto,runUntilComplete:false})?.stage,'approval');
-  for (const plan of [{...w.plan,completed:[{review:'old'}]},{...w.plan,pending:[]}])
-    assert.equal(transitions.afterReview({...w,plan},review,auto)?.stage,'approval');
-  assert.equal(transitions.afterReview(w,{...review,decision:'correct'},auto)?.stage,'approval');
-  assert.equal(transitions.afterReview(w,{...review,decision:'blocked'},auto)?.stage,'paused');
-  assert.equal(transitions.afterReview(paused,review,auto),undefined);
-  const committing = {...w,stage:'committing'};
-  const failed = {...auto,commitError:'Check Git'};
-  assert.deepEqual(transitions.afterReview(committing,review,failed),{stage:'paused',reason:'Check Git'});
-  assert.deepEqual(transitions.afterReview(committing,{...review,decision:'complete'},failed),
-    {stage:'complete',reason:'Check Git'});
+test('only a matching Guide review can propose a task, pause or complete the goal', () => {
+  const reply = {id:'review',status:'completed',decision:'propose'};
+  assert.deepEqual(transitions.afterReview(reviewing,reply),{stage:'approval'});
+  assert.deepEqual(transitions.afterReview(reviewing,{...reply,decision:'correct'}),{stage:'approval'});
+  assert.deepEqual(transitions.afterReview(reviewing,{...reply,decision:'complete'}),{stage:'complete',reason:'Goal met'});
+  assert.equal(transitions.afterReview(reviewing,{...reply,decision:'blocked'})?.stage,'paused');
+  assert.equal(transitions.afterReview(reviewing,{...reply,status:'failed'})?.stage,'paused');
+  assert.equal(transitions.afterReview(reviewing,{...reply,id:'old'}),undefined);
+  assert.equal(transitions.afterReview(paused,reply),undefined);
 });

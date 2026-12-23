@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
-async function openSidebar(t, preferences = {}, saved = {}) {
+async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) {
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html);
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -45,8 +45,9 @@ async function openSidebar(t, preferences = {}, saved = {}) {
     node.dispatchEvent(new window.Event('change'));
   };
   assert.ok(messages.some(message => message.type === 'composerSync'));
+  if (modelFirst) receive({ ...state });
   receive({ type: 'composerPreferences', preferences });
-  receive({ ...state });
+  if (!modelFirst) receive({ ...state });
   const edit = value => {
     element('draft').value = value;
     element('draft').dispatchEvent(new window.Event('input'));
@@ -139,7 +140,7 @@ test('Guide and reviewed Work apply pairs within their own draft and destination
 test('profile settings override older sidebar state and keep Codex model preferences separate', async t => {
   const { element, messages, change, receive, sol, astra, mini, state } = await openSidebar(t, {
     selection: 'manual', chat: 'high', 'codex.gpt-6.2-sol': 'low', localTrigger: 'manual',
-  }, { selections: { chat: 'low' }, effortSelection: 'recommendations', assessmentTriggers: { chatgpt: 'automatic' } });
+  }, { selections: { chat: 'low' }, effortSelection: 'recommendations', assessmentTriggers: { chatgpt: 'automatic' } }, true);
   const effort = element('effort');
   assert.equal(effort.hidden, false);
   assert.equal(effort.value, 'high');
@@ -1274,144 +1275,6 @@ test('Usage pages large histories and keeps missing counts distinct from zero',a
   assert.equal(content.querySelector('.token-total')?.textContent,'0');
 });
 
-test('Guide offers a reviewed checklist and per-run guidance approval without replacing the composer', async t => {
-  const {receive,messages,element,sol,astra,edit} = await openSidebar(t);
-  edit('Keep this');
-  receive({type:'codexState',model:sol,entries:[],busy:false});
-  receive({type:'chatState',entries:[],busy:false,root:'/repo',workspaceAvailable:true,access:{web:true,files:true}});
-  element('access-skills').click();
-  assert.deepEqual(messages.at(-1),{type:'chatAccess',web:true,root:'/repo',skills:true});
-  receive({type:'workflowState',version:2,env:{model:astra.id,checker:'apple',checkModel:'Apple',files:true,skills:true}});
-  const steps = '- [ ] Extract selection and run tests\n- [ ] Check README';
-  const instructions = 'Plan title: Selection refactoring\nGoal: Isolate selection logic.\n\n' + steps;
-  receive({type:'handoverPreview',token:'p',inline:true,index:0,instructions,
-    source:'chat',dest:'codex',items:[{index:0,text:'User\nExtract selection logic'}],
-    options:[{label:'New',value:'new',position:0}]});
-  receive({type:'taskPreview',token:'p',selectionId:messages.at(-1).selectionId,id:'p',draft:instructions,
-    attachment:{id:'a',text:'User\nExtract selection logic'},model:sol,cwd:'/repo',destination:'New'});
-  element('automate').click();
-  assert.equal(element('plan-editor').open,true);
-  assert.equal(element('plan-pending').value,steps);
-  assert.equal(element('flow-local-field').hidden,false);
-  assert.equal(element('flow-local').checked,false);
-  assert.equal(element('flow-verifier').textContent,'Apple');
-  element('flow-local').click();
-  assert.equal(element('plan-title').value,'Selection refactoring');
-  assert.equal(element('flow-goal').value,'Isolate selection logic.');
-  element('flow-goal').value='Isolate and test selection logic.';
-  element('plan-title').value='Selection cleanup';
-  assert.equal(element('flow-commit-field').hidden,false);
-  assert.equal(element('flow-commit').checked,false);
-  const policy = element('flow-policy');
-  const commit = element('flow-commit');
-  assert.equal(policy.value,'review');
-  policy.value='complete';
-  policy.dispatchEvent(new window.Event('change'));
-  assert.equal(commit.checked,true);
-  policy.value='review';
-  policy.dispatchEvent(new window.Event('change'));
-  assert.equal(commit.checked,false);
-  policy.value='complete';
-  policy.dispatchEvent(new window.Event('change'));
-  commit.click();
-  element('plan-notes').dispatchEvent(new window.Event('input'));
-  assert.equal(commit.checked,false);
-  commit.click();
-  assert.match(element('flow-policy-info').textContent,/same model and effort/);
-  assert.equal(element('flow-work-adaptive').checked,false);
-  element('flow-work-adaptive').click();
-  assert.match(element('flow-policy-info').textContent,/Local rules/);
-  assert.equal(element('task-guidance').checked,false);
-  element('task-guidance').click();
-  element('task-draft').value='Extract selection and run tests';
-  element('task-draft').dispatchEvent(new window.Event('input'));
-  assert.equal(element('task-guidance').checked,false);
-  element('plan-pending').value='x'.repeat(301);
-  element('plan-pending').dispatchEvent(new window.Event('input'));
-  assert.ok(element('task-run').disabled);
-  element('plan-pending').value=steps;
-  element('plan-pending').dispatchEvent(new window.Event('input'));
-  assert.equal(element('flow-local').checked,false);
-  element('flow-local').click();
-  assert.ok(!element('task-run').disabled);
-  element('task-run').click();
-  assert.equal(messages.at(-1).automation.runUntilComplete,true);
-  assert.equal(messages.at(-1).automation.adaptiveWork,true);
-  assert.equal(messages.at(-1).automation.localReview,true);
-  assert.equal(messages.at(-1).automation.commitMilestones,true);
-  assert.equal(messages.at(-1).automation.goal,'Isolate and test selection logic.');
-  assert.equal(messages.at(-1).automation.planTitle,'Selection cleanup');
-  assert.deepEqual(messages.at(-1).automation.plan,{pending:['Extract selection and run tests','Check README'],notes:''});
-  assert.ok(!messages.at(-1).guidance);
-  assert.equal(element('draft').value,'Keep this');
-});
-
-test('attached context overrides the milestone for display, pending checks and Send', async t => {
-  const { receive, messages, element, astra, edit } = await openSidebar(t, { chat: 'low' });
-  const plan = title => receive({ type: 'workflowState', version: 2, active: true, env: { model: astra.id },
-    workflow: { id: 'one', stage: 'approval', goal: 'Clean up', plan: { completed: [], pending: [title] } } });
-  plan('Check retries');
-  const phrase = 'Next step';
-  edit(phrase);
-  assert.match(element('plan-context').textContent, /Check retries/);
-  const attachment = { id: 'approved', source: 'codex', text: 'Review the changes', format: 'brief' };
-  receive({ type: 'handoverAttached', mode: 'chat', attachment });
-  assert.equal(element('plan-context').hidden, true);
-  element('effort-check').click();
-  const check = messages.at(-1);
-  assert.equal(check.type, 'assessmentRequest');
-  assert.equal(check.draft, phrase);
-  assert.equal(check.attachmentId, attachment.id);
-  plan('Update docs');
-  assert.equal(messages.at(-1), check);
-  assert.equal(element('plan-context').hidden, true);
-  element('send').click();
-  const sent = messages.at(-1);
-  assert.equal(sent.type, 'chatSend');
-  assert.equal(sent.draft, phrase);
-  assert.equal(sent.attachmentId, attachment.id);
-  assert.equal(sent.effort, 'low');
-  receive({ type: 'submission', requestId: sent.requestId, accepted: false });
-  element('remove-context').click();
-  assert.equal(messages.some(m => m.type === 'assessmentCancel' && m.requestId === check.requestId), true);
-  assert.match(element('plan-context').textContent, /Update docs/);
-});
-
-test('plan progress, export and next-step checks follow the active pair without stale advice or automatic sends',async t => {
-  const {receive,messages,element,astra,edit} = await openSidebar(t,{chat:'low'});
-  const workflow = {id:'one',task:'t',stage:'approval',count:3,goal:'Clean up',effort:'low',plan:{
-    completed:[{title:'Isolate logic',evidence:'Unit tests passed',documentation:'README current'}],
-    pending:['Check retry handling'],notes:'Preserve behaviour'}};
-  const state = {type:'workflowState',version:2,env:{model:astra.id,checker:'rules'},active:true,workflow};
-  receive(state);
-  assert.match(element('plan-summary').textContent,/1\/2 milestones met/);
-  assert.match(element('plan-items').textContent,/Unit tests passed/);
-  assert.equal(element('plan-progress').value,1);
-  element('plan-export').click();
-  assert.equal(messages.at(-1).action,'export');
-  element('plan-draft').click();
-  assert.equal(element('draft').value,'Check retry handling');
-  edit('Continue with the next step');
-  element('plan-draft').click();
-  assert.equal(element('draft').value,'Continue with the next step');
-  assert.equal(element('plan-context').hidden,false);
-  element('effort-check').click();
-  const pending = messages.at(-1);
-  assert.equal(pending.draft,'Check retry handling');
-  receive({...state,workflow:{...workflow,plan:{...workflow.plan,pending:['Update docs']}}});
-  assert.equal(messages.at(-1).type,'assessmentCancel');
-  receive({type:'assessmentResult',requestId:pending.requestId,result:{advice:{effort:'high'}}});
-  await Promise.resolve();
-  assert.equal(element('effort-check').textContent,'Check draft');
-  assert.equal(messages.some(m => m.type === 'chatSend' || m.type === 'codexSend'),false);
-  element('send').click();
-  assert.match(messages.at(-1).draft,/Current milestone · Update docs/);
-  assert.equal(messages.at(-1).effort,'low');
-  receive({...state,active:false,workflow:undefined});
-  assert.ok(element('workflow').hidden);
-  assert.ok(element('plan-context').hidden);
-});
-
 test('returning to Guide shows the latest automated outcome and correction without sending', async t => {
   const {receive, edit, messages, astra} = await openSidebar(t);
   const modes = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[name=mode]'));
@@ -1422,13 +1285,13 @@ test('returning to Guide shows the latest automated outcome and correction witho
   receive(state);
   const task = {id:'new', index:0, share:true, state:'completed', summary:'Recorded changes · 1 file\nUpdated store.js'};
   const review = {draft:'Review', status:'completed', reviewTask:'new', decision:'correct',
-    reply:'Review findings', milestone:{evidence:'Saving works but duplicates remain.'}, instructions:'Reject duplicate IDs.'};
+    reply:'Saving works but duplicates remain.', instructions:'Reject duplicate IDs.'};
   const chat = {type:'chatState', tasks:[task], entries:[{...review,reviewTask:'old',reply:'Previous'},review]};
   receive(chat);
   assert.equal(element('flow-result').hidden,true);
   modes[0].click();
   assert.equal(element('flow-result').hidden,false);
-  assert.equal(element('flow-outcome').textContent,review.milestone.evidence);
+  assert.equal(element('flow-outcome').textContent,review.reply);
   assert.equal(element('flow-summary').textContent,task.summary);
   assert.match(element('flow-next').textContent,/Review the correction · Reject duplicate IDs/);
   assert.equal(element('draft').value,'Keep my notes');
@@ -1487,17 +1350,6 @@ test('the conversation keeps its reading position across route changes and strea
   assert.equal(pane.scrollTop,height);
 });
 
-test('progress renders inline milestone formatting without active content', async t => {
-  const {receive} = await openSidebar(t);
-  const plan = {completed:[],pending:['**M3 — Restrict scope.** Check `git` <img src=x> [link](https://example.org)']};
-  receive({type:'workflowState',active:true,workflow:{id:'w',stage:'working',count:2,plan}});
-  const summary = element('plan-summary');
-  assert.equal(summary.querySelector('strong')?.textContent,'M3 — Restrict scope.');
-  assert.equal(summary.querySelector('code')?.textContent,'git');
-  assert.equal(summary.querySelector('img,a'),null);
-  assert.equal(element('plan-items').querySelector('strong')?.textContent,'M3 — Restrict scope.');
-});
-
 test('one transcript shows both live sessions in send order and retains turns when the route changes', async t => {
   const {receive, edit, astra, messages} = await openSidebar(t);
   const guide = reply => receive({type:'chatState',streamId:'shared',busy:true,entries:[
@@ -1523,16 +1375,15 @@ test('one transcript shows both live sessions in send order and retains turns wh
 
 test('automation names the active reviewer in both modes and warns only for interrupting Work drafts', async t => {
   const {receive, edit, astra} = await openSidebar(t);
-  const plan = {completed:[{title:'First'}],pending:['Second','Third']};
-  const stage = value => receive({type:'workflowState',active:true,workflow:{id:'w',stage:value,count:2,plan}});
+  const stage = value => receive({type:'workflowState',active:true,workflow:{id:'w',stage:value,count:2}});
   receive({type:'codexState',model:astra,busy:false,entries:[]});
   stage('working');
-  assert.match(element('flow-stage').textContent,/Work is implementing milestone 2 of 3/);
+  assert.match(element('flow-stage').textContent,/Work is implementing the task/);
   stage('reviewing');
   edit('proceed');
   assert.ok(element('review-warning').hidden);
   /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
-  assert.match(element('flow-stage').textContent,/Guide is reviewing milestone 2 of 3/);
+  assert.match(element('flow-stage').textContent,/Guide is reviewing Work’s results/);
   assert.equal(element('review-warning').hidden,false);
   edit(' ');
   assert.ok(element('review-warning').hidden);
@@ -1541,118 +1392,11 @@ test('automation names the active reviewer in both modes and warns only for inte
   stage('approval');
   assert.ok(element('review-warning').hidden);
   assert.match(element('flow-stage').textContent,/approval.*Guide/);
-  receive({type:'workflowState',active:true,workflow:{id:'w',stage:'approval',count:2,
-    plan:{...plan,last:{met:false,evidence:'Missing coverage'}}}});
-  assert.match(element('flow-stage').textContent,/Milestone unverified/);
   stage('checking');
   assert.equal(element('review-warning').hidden,false);
   receive({type:'workflowState',active:false});
   assert.ok(element('review-warning').hidden && element('workflow').hidden);
   assert.equal(element('draft').value,'proceed');
-});
-
-test('Resume previews optional direct Work summaries and resets consent on reopening', async t => {
-  const {receive,messages,element,astra} = await openSidebar(t,{chat:'low'});
-  const workflow = {id:'one',task:'t',stage:'paused',count:1,goal:'Clean up',effort:'low',
-    plan:{completed:[],pending:['Check retry handling'],notes:''}};
-  const followUps = ['Changed list.js'];
-  receive({type:'workflowState',version:2,env:{model:astra.id,checker:'rules'},active:true,workflow,followUps});
-  element('flow-pause').click();
-  assert.equal(element('flow-summaries').textContent,followUps[0]);
-  assert.equal(element('flow-share-later').checked,false);
-  element('flow-share-later').click();
-  element('flow-resume').click();
-  assert.equal(messages.at(-1).action,'resume');
-  assert.deepEqual(messages.at(-1).config.followUps,followUps);
-  element('flow-pause').click();
-  element('flow-resume').click();
-  assert.equal(messages.at(-1).config.followUps,undefined);
-});
-
-test('keeping a saved plan in a new thread requires link approval and result sharing', async t => {
-  const {receive,messages,element,sol,astra} = await openSidebar(t);
-  receive({type:'codexState',model:sol,entries:[],busy:false});
-  receive({type:'chatState',entries:[],busy:false,access:{web:false,files:false}});
-  receive({type:'workflowState',version:1,active:true,env:{model:astra.id},
-    workflow:{id:'w',task:'t',stage:'paused',count:1,goal:'Improve storage',project:{name:'storage.md'},
-      plan:{completed:[{title:'Save'}],pending:['Restore','Export'],notes:'Keep SQLite'}}});
-  receive({type:'handoverPreview',token:'p',inline:true,index:0,instructions:'Restore',
-    source:'chat',dest:'codex',items:[{index:0,text:'User\nContinue plan'}],options:[
-      {label:'Current',value:'current',position:0},{label:'Keep plan',value:'checkpoint',position:0,replace:true}]});
-  assert.equal(element('automate').checked,false);
-  element('destination').value = 'checkpoint';
-  element('destination').dispatchEvent(new window.Event('change'));
-  assert.equal(element('task-run').disabled,true);
-  const replace = element('replace-link').querySelector('input');
-  assert.ok(replace);
-  replace.click();
-  assert.equal(messages.at(-1).destination,'checkpoint');
-  receive({type:'taskPreview',token:'p',selectionId:messages.at(-1).selectionId,id:'p',draft:'Restore',
-    attachment:{id:'a',text:'Saved plan background'},model:sol,cwd:'/repo',destination:'Keep plan'});
-  assert.match(element('project-step').textContent,/storage.md · Restore/);
-  assert.equal(element('flow-policy').value,'review');
-  assert.equal(element('automate').checked,true);
-  assert.equal(element('automate').disabled,true);
-  element('task-share').click();
-  assert.equal(element('task-run').disabled,true);
-  element('task-share').click();
-  element('task-run').click();
-  assert.equal(messages.at(-1).automation.planTask,'t');
-  assert.equal(messages.at(-1).automation.runUntilComplete,undefined);
-});
-
-test('project plans keep the checklist in Markdown and confirm only the next task', async t => {
-  const {receive,messages,element,sol,astra,edit} = await openSidebar(t);
-  edit('Keep this draft');
-  receive({type:'codexState',model:sol,entries:[],busy:false});
-  receive({type:'chatState',entries:[],busy:false,access:{web:false,files:false}});
-  receive({type:'workflowState',version:1,env:{model:astra.id}});
-  element('project-plans').click();
-  assert.equal(messages.at(-1).action,'plans');
-  const project = {goal:'Improve storage',project:{name:'storage.md'},plan:{
-    completed:[{title:'Save'}],pending:['2. Restore','Export'],notes:'Keep SQLite'}};
-  receive({type:'handoverPreview',project,token:'p',inline:true,index:0,instructions:'2. Restore',
-    source:'chat',dest:'codex',items:[{index:0,text:'User\nContinue plan'}],
-    options:[{label:'New',value:'new',position:0}]});
-  receive({type:'taskPreview',token:'p',selectionId:messages.at(-1).selectionId,id:'p',draft:'2. Restore',
-    attachment:{id:'a',text:'User\nContinue plan'},model:sol,cwd:'/repo',destination:'New'});
-  assert.equal(element('plan-editor').hidden,true);
-  assert.equal(element('goal-field').hidden,true);
-  assert.match(element('project-step').textContent,/storage.md · 2. Restore/);
-  assert.equal(element('flow-policy-field').hidden,false);
-  element('flow-policy').value='complete';
-  element('flow-policy').dispatchEvent(new window.Event('change'));
-  assert.match(element('project-step').textContent,/2. Restore → Export/);
-  element('automate').click();
-  element('automate').click();
-  assert.equal(element('flow-policy').value,'review');
-  assert.equal(element('automate').checked,true);
-  assert.ok(!messages.some(m => m.action === 'run'));
-  element('task-run').click();
-  assert.deepEqual(messages.at(-1).automation.plan.pending,project.plan.pending);
-  assert.equal(element('draft').value,'Keep this draft');
-  receive({type:'workflowState',version:1,active:true,env:{model:astra.id},
-    workflow:{...project,id:'w',task:'t',stage:'paused',count:1}});
-  assert.equal(element('plan-items').hidden,true);
-  assert.equal(element('plan-export').hidden,true);
-  element('flow-edit').click();
-  assert.equal(messages.at(-1).action,'openPlan');
-});
-
-test('Guide plan suggestions require a checklist and accept plain or bold labels', async () => {
-  const {suggestedPlan} = await import('../media/workflow/workflow.mjs');
-  const steps = '- [ ] Check task recovery\n- [ ] Verify milestone commits';
-  const numbered = '- [ ] M1 - Check task recovery\n- [ ] M2 - Verify milestone commits';
-  assert.equal(suggestedPlan(numbered).pending,numbered);
-  assert.deepEqual(suggestedPlan(steps),{pending:steps,title:'',goal:''});
-  assert.deepEqual(suggestedPlan('Plan title: Example\nGoal: Sample\n- [ ] One task'),
-    {pending:'',title:'',goal:''});
-  assert.deepEqual(suggestedPlan('**Plan title:** Workflow refactoring\r\n**Goal**: Simplify coordination.\r\n' + steps),
-    {pending:steps,title:'Workflow refactoring',goal:'Simplify coordination.'});
-  assert.deepEqual(suggestedPlan('Plan title: ' + 'x'.repeat(101) + '\nGoal: First\nGoal: Second\n' + steps),
-    {pending:steps,title:'',goal:''});
-  assert.deepEqual(suggestedPlan(steps + '\nPlan title: Unrelated\nGoal: Later'),
-    {pending:steps,title:'',goal:''});
 });
 
 test('contextual help keeps the underlying dialog, draft and effort intact', async t => {
@@ -1663,7 +1407,7 @@ test('contextual help keeps the underlying dialog, draft and effort intact', asy
   effort.add(new Option('High','high'));
   effort.value = 'high';
   const count = messages.length;
-  for (const [id,heading] of /** @type {const} */ ([['task','Running a task'],['flow-dialog','Milestones'],['settings','Access and checks'],['handover','Sharing context']])) {
+  for (const [id,heading] of /** @type {const} */ ([['task','Running a task'],['flow-dialog','Automation'],['settings','Access and checks'],['handover','Sharing context']])) {
     const parent = element(id);
     parent.showModal();
     const button = parent.querySelector('[data-help]');

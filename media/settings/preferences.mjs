@@ -13,9 +13,8 @@ export function createPreferences(saved, post) {
     post({ type: 'composerPreference', key, value });
   }
 
-  function restorePreferences(profile, responseLength, composer) {
-    Object.assign(preferences, profile);
-    responseLength.value = profile.responseLength ?? 'balanced';
+  function restorePreferences(profile) {
+    Object.assign(preferences, { ...profile, ...preferences });
     // Import settings from earlier sidebar sessions once, giving profile choices priority.
     const legacyPreferences = {
       selection: saved.effortSelection,
@@ -31,7 +30,6 @@ export function createPreferences(saved, post) {
     assessmentTriggers.chatgpt = preferences.chatgptTrigger ?? 'manual';
     assessmentTriggers.ollama = preferences.ollamaTrigger ?? 'manual';
     assessmentTriggers.apple = preferences.appleTrigger ?? 'manual';
-    composer.configureAssessment(assessmentTriggers.local);
   }
 
   return {preferences, assessmentTriggers, checkSource, savePreference, restorePreferences};

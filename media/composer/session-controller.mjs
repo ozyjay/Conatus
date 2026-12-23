@@ -36,6 +36,11 @@ export function createSessionController({ composer, settings, post, invalidateRe
     composer.configureAssessment(trigger);
   }
 
+  function refreshPreferences() {
+    composer.restorePreferredEffort(preferences[effortKey(composer.mode, composer.baseModel)] ?? composer.baseModel.defaultEffort);
+    composer.configureAssessment(assessmentTriggers[checkSource(assessment)], assessment.enabled ? 1000 : 450);
+  }
+
   function selectModel(mode, id) {
     if (mode === 'chat') changingChatModel = true;
     else changingCodexModel = true;
@@ -116,6 +121,6 @@ export function createSessionController({ composer, settings, post, invalidateRe
     get assessment() { return assessment; },
     get changingChatModel() { return changingChatModel; },
     get changingCodexModel() { return changingCodexModel; },
-    useMode, selectEffort, selectTrigger, selectModel, chatModelSelected, updateAssessment, updateCodex, updateChat,
+    useMode, selectEffort, selectTrigger, refreshPreferences, selectModel, chatModelSelected, updateAssessment, updateCodex, updateChat,
   };
 }

@@ -2,53 +2,28 @@ const {restore} = require('./workflow-transitions.cjs');
 
 const key = 'guide.workflow';
 
-// Keep the original flat workspace record, including inline plans from older versions.
 function progress(workflow) {
-  if (!workflow) return;
-  const {authorised,runUntilComplete,commitMilestones,git,controller,recovery,...saved} = workflow;
-  if (saved.project) {
-    delete saved.goal;
-    delete saved.plan;
-  }
-  return saved;
+  if (!workflow || workflow.project || workflow.plan) return;
+  const {id,chat,codex,task,goal,adaptive,effort,count,counted,stage,reason,review,link} = workflow;
+  return {id,chat,codex,task,goal,adaptive,effort,count,counted,stage,reason,review,link};
 }
 
 class WorkflowStore {
   /** @type {Promise<void>} */ tail = Promise.resolve();
 
-  constructor(storage, plans, warn) {
+  constructor(storage, warn) {
     this.storage = storage;
-    this.plans = plans;
     this.warn = warn;
   }
 
   load() {
-    const {otherPlans = [],...current} = this.storage.get(key) ?? {};
-    return {
-      state:current.id ? this.read(current,true) : undefined,
-      otherPlans:otherPlans.map(plan => this.read(plan,false)),
-    };
+    const current = this.storage.get(key);
+    const w = current?.id && progress(current);
+    if (w) return Object.assign(w,restore(w));
   }
 
-  read(record, selected) {
-    const w = structuredClone(progress(record));
-    if (w.project) {
-      try {
-        const {project,goal,plan} = this.plans.read(w.project.name);
-        Object.assign(w,structuredClone({project,goal,plan}),{unavailable:false});
-      } catch {
-        w.goal = 'Project plan unavailable';
-        w.unavailable = true;
-        this.warn('Could not load ' + w.project.name + '. Use Open plan to locate a renamed file or check its format in docs/plans.');
-      }
-    }
-    return Object.assign(w,restore(w,selected));
-  }
-
-  save(state, otherPlans = []) {
-    const current = progress(state);
-    const snapshot = structuredClone(otherPlans.length
-      ? {...current,otherPlans:otherPlans.map(progress)} : current);
+  save(state) {
+    const snapshot = progress(state);
     // Capture before enqueueing. Callers awaiting a write see its failure, while
     // the queue remains available for later saves and explicit clears.
     const write = this.tail.then(() => this.storage.update(key,snapshot));

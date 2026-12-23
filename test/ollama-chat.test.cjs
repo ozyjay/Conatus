@@ -20,8 +20,7 @@ test('local Chat streams selected effort, restricts tools and rechecks each roun
     requests.push(url);
     if (url.endsWith('/show')) return Response.json(info);
     assert.equal(body.think,'low');
-    assert.match(body.messages[0].content, /Plan title: .*\nGoal: /);
-    assert.ok(body.messages[0].content.includes('"- [ ] M1 - outcome", "- [ ] M2 - outcome"'));
+    assert.doesNotMatch(body.messages[0].content, /Plan title: .*\nGoal: /);
     assert.deepEqual(body.tools.map(tool => tool.function.name), ['local_time']);
     if (!calls++) return Response.json({message:{tool_calls:[{function:{name:'local_time',arguments:{}}}]},done:true,
       prompt_eval_count:20,prompt_eval_cached_count:0,eval_count:4});
@@ -40,23 +39,23 @@ test('local Chat streams selected effort, restricts tools and rechecks each roun
   assert.deepEqual(requests,['show','show','chat','show','chat'].map(path=>'http://127.0.0.1:11434/api/'+path));
 });
 
-test('an invalid local milestone review gets only one structured retry', async t => {
+test('an invalid local goal review gets only one structured retry', async t => {
   const {reviewReply} = require('../src/workflow/workflow-review.cjs');
-  const review = reviewReply({pending:['M1 - First','M2 - Second']},false);
-  const invalid = JSON.stringify({decision:'propose',review:'Ready.',milestoneMet:true,evidence:'',documentation:'None.'});
+  const review = reviewReply();
+  const invalid = JSON.stringify({decision:'propose',review:'Ready.',instructions:''});
   let replies = 0;
   t.mock.method(globalThis,'fetch',async (url, options) => {
     if (url.endsWith('/show')) return Response.json(info);
     const body = JSON.parse(options.body);
     assert.deepEqual(body.format,review.format);
     assert.deepEqual(body.tools,[]);
-    if (++replies === 2) assert.match(body.messages.at(-1).content,/evidence must be a non-empty string/);
+    if (++replies === 2) assert.match(body.messages.at(-1).content,/Instructions are required for this decision/);
     return Response.json({message:{content:invalid},done:true});
   });
   const signal = new AbortController().signal;
   assert.equal(await replyLocal({tag},[],'low',signal,()=>{},undefined,'balanced',undefined,review),invalid);
   assert.equal(replies,2);
-  assert.match(review.issue(invalid),/evidence must be a non-empty string/);
+  assert.match(review.issue(invalid),/Instructions are required for this decision/);
 });
 
 test('a tag redirected to cloud blocks Chat and Codex before dispatch', async t => {

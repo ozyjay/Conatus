@@ -24,19 +24,10 @@ function difference(before, after) {
 
 // Construct records from an allowlist. No request, activity, response or error objects are saved.
 class Metrics {
-  /** @type {(() => Promise<unknown>) | undefined} */
-  readAllowance;
-  /** @type {(() => string) | undefined} */
-  readRevision;
-
-  /** @param {Partial<Pick<Metrics, 'readAllowance'|'readRevision'>>} [options] */
-  constructor(storage, notify, warn, options = {}) {
-    const { readAllowance, readRevision } = options;
+  constructor(storage, notify, warn) {
     this.storage = storage;
     this.notify = data => { try { notify(data); } catch { warn(); } };
     this.warn = warn;
-    this.readAllowance = readAllowance;
-    this.readRevision = readRevision;
     this.tail = Promise.resolve();
     this.session = randomUUID();
     const saved = storage.get(key);
@@ -88,24 +79,6 @@ class Metrics {
     return this.save();
   }
 
-  completedPlan(turn) {
-    const row = this.rows.find(r => r.kind === 'chat' && r.turn === turn && r.step);
-    if (!row) return;
-    row.planComplete = true;
-    this.update();
-  }
-
-  async sample(row, request) {
-    try {
-      const window = await request;
-      if (!this.rows.includes(row) || window?.windowDurationMins !== 10080 ||
-          !Number.isFinite(window.usedPercent) || window.usedPercent < 0 || window.usedPercent > 100 ||
-          !count(window.resetsAt) || window.resetsAt * 1000 <= row.start) return;
-      row.weekly = {used:window.usedPercent, reset:window.resetsAt};
-      this.update();
-    } catch { /* Optional account telemetry cannot affect execution. */ }
-  }
-
   resolveTask(task,entry) {
     const row = this.rows.find(r => r.task === task && r.status === 'unknown');
     if (!row) return;
@@ -116,22 +89,17 @@ class Metrics {
     this.update();
   }
 
-  observation(workflow, kind, key, value) {
-    return this.rows.findLast(row => row.session === this.session && row.workflow === workflow &&
-      row.kind === kind && row[key] === value);
-  }
-
   /**
    * @param {string} kind
    * @param {{start?:number, checkId?:number|string, model?:string, provider?:string, effort?:string,
    *   recommendation?:string, recommendedModel?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
    *   turn?:string, task?:string, correction?:string, chars?:number, commands?:number,
-   *   depth?:string, localReview?:boolean, revision?:string, step?:number, allowance?:Promise<unknown>, workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number, toolCalls?:number,
-   *   verification?:string, allocationPolicy?:number, allocationReason?:string}} data
+   *   workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number, toolCalls?:number,
+   *   verification?:string}} data
    */
   record(kind, {start, checkId, model, provider, effort, recommendation, recommendedModel, status, usage = [], origin, turn, task,
-      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback, step, allowance, revision, depth, localReview,
-      toolCalls, verification, allocationPolicy, allocationReason}) {
+      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback,
+      toolCalls, verification}) {
     const end = Date.now();
     const row = {id:randomUUID(), session:this.session, kind, start:count(start) ? Math.min(start,end) : end, end,
       model:typeof model === 'string' && /^[\w.:/-]{1,100}$/.test(model) ? model : undefined,
@@ -146,10 +114,6 @@ class Metrics {
       ?? origin ?? turn ?? row.id;
     for (const [name,value] of Object.entries({chars,commands,failures,changes,toolCalls})) if (count(value)) row[name] = value;
     if (kind === 'codex' && ['observed','reported','failed','unknown'].includes(verification ?? '')) row.verification = verification;
-    if (kind === 'codex' && allocationPolicy === 1 && ['escalated','de-escalated','retained'].includes(allocationReason ?? '')) {
-      row.allocationPolicy = allocationPolicy;
-      row.allocationReason = allocationReason;
-    }
     for (const field of tokenFields) {
       if (usage.length && usage.every(u => count(u?.[field]))) row[field] = usage.reduce((n,u) => n+(u?.[field] ?? 0),0);
     }
@@ -167,16 +131,7 @@ class Metrics {
         }
       }
     }
-    if (workflow && count(step) && step > 0 && step <= 30) row.step = step;
-    if (row.step && kind === 'chat' && automatic && ['focused','full'].includes(depth ?? '')) {
-      row.depth = depth;
-      if (localReview) row.localReview = true;
-    }
-    if (row.step && kind === 'codex' && revision && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision))
-      row.revision = revision;
     this.rows.push(row);
-    if (row.step && kind === 'codex' && allowance) void this.sample(row,allowance);
-    if (row.step && kind === 'chat' && automatic) void this.sample(row,this.readAllowance?.());
     this.update();
   }
 }

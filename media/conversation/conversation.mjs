@@ -137,7 +137,7 @@ export function createConversation({composer, handover, research, draftField, pe
       }
     }
 
-    const latestProposal = chat.entries.findLastIndex(entry => entry.proposal && entry.status === 'completed');
+    const latestProposal = chat.entries.findLastIndex(entry => entry.proposal && !entry.project && entry.status === 'completed');
     const existing = new Map([...turns.children].map(item => [/** @type {HTMLElement} */ (item).dataset.turnId, item]));
     for (const [position, {entry, index, work}] of entries.entries()) {
       const id = entry.id ?? (work ? 'work/' : 'guide/') + index;

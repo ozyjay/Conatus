@@ -1,8 +1,7 @@
-const { asError } = require('../errors.cjs');
 const { submit } = require('../conversations/submission.cjs');
 
 function createConversationHandlers({
-  sessions, connection, conversation, handover, assessment, workflow, plans, tasks,
+  sessions, connection, conversation, handover, assessment, workflow, tasks,
   post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
   isCurrent, vscode, openFile,
 }) {
@@ -23,58 +22,6 @@ function createConversationHandlers({
         picked.id === conversation.id('chat')) return;
     const group = conversation.groups(local).find(item => item.id === picked.id);
     if (group) conversation.open(group);
-  }
-
-  async function projectPlan(openCurrent) {
-    try {
-      const revision = handover.revision();
-      const root = chat.workspace?.();
-      const current = workflow?.state;
-      const saved = openCurrent && current?.project?.name;
-      const missing = saved && current.stage === 'paused' && !plans.locate(saved);
-      const reconnect = missing || (saved && current.unavailable);
-      const choices = missing ? plans.list(false) : openCurrent ? [] : plans.list();
-      if (missing && !choices.length) throw Error('Could not find ' + saved + '. Restore the plan in docs/plans and choose Open plan again.');
-      if (!openCurrent && !choices.length) {
-        void vscode.window.showInformationMessage('No plans with unchecked milestones are available in docs/plans. Start one in Guide with Review task → Automate → Milestones.');
-        return;
-      }
-      const name = openCurrent && !missing ? saved : await vscode.window.showQuickPick(choices, {
-        title:missing ? 'Plan not found · ' + saved : 'Project plans · docs/plans',
-        placeHolder:missing ? 'Choose the renamed plan to preview' : 'Choose a plan to preview and continue in Guide',
-      });
-      if (!name || root !== chat.workspace?.()) return;
-      const doc = plans.preview(name);
-      const file = await vscode.workspace.openTextDocument(vscode.Uri.file(doc.file));
-      await vscode.window.showTextDocument(file,{preview:false,preserveFocus:true});
-      if ((openCurrent && !reconnect) || !doc.plan.pending.length) return;
-      if (doc.previewOnly) {
-        void vscode.window.showInformationMessage('Shorten Decisions and dependencies to 2,000 characters or fewer to continue in Guide.');
-        return;
-      }
-      const action = reconnect ? 'Reconnect plan' : 'Continue in Guide';
-      const choice = await vscode.window.showInformationMessage(reconnect ? 'Reconnect this workflow to ' + name + '?' : 'Add the next milestone to Guide for review?',{
-        modal:true, detail:doc.plan.pending[0] + (reconnect ? '\n\nChoose only the original plan. The linked conversations will be kept and automation will stay paused.' : '\n\nThe title enters Guide history. You approve each Work run.'),
-      },action);
-      if (choice !== action || !isCurrent()) return;
-      if (root !== chat.workspace?.() || revision !== handover.revision())
-        throw Error('Conversation changed. Choose the plan again.');
-      if (reconnect) return await workflow.reconnect(current,doc.project);
-      conversation?.ensure();
-      workflow?.offer(doc.project);
-      handover.post?.({type:'handoverOpen',mode:'chat'});
-    } catch (error) {
-      void vscode.window.showWarningMessage(asError(error).message);
-    }
-  }
-
-  async function exportPlan(id) {
-    const content = workflow?.exportPlan(id);
-    if (!content) return;
-    try {
-      const document = await vscode.workspace.openTextDocument({language:'markdown',content});
-      await vscode.window.showTextDocument(document,{preview:false});
-    } catch { void vscode.window.showWarningMessage('Could not open a Markdown copy of this plan.'); }
   }
 
   function send(message) {
@@ -123,8 +70,6 @@ function createConversationHandlers({
     },
     conversationHistory: openHistory,
     workflow(message) {
-      if (message.action === 'plans' || message.action === 'openPlan') return projectPlan(message.action === 'openPlan');
-      if (message.action === 'export') return exportPlan(message.id);
       return workflow?.handle(message);
     },
     task: message => tasks.handle(message),

@@ -12,9 +12,8 @@ Work mode uses a direct JSON-RPC connection from the Node extension host to the 
 | Provider routing, tools and access | [Mode routing](#mode-routing), [Automatic Ollama routing](#automatic-ollama-routing) |
 | Conversation history, handover and task timeline | [Conversation history](#conversation-history), [Linked conversations](#linked-conversations), [Unified timeline and routing](#unified-timeline-and-routing) |
 | Thinking effort and advisory checks | [Draft assessment](#draft-assessment) |
-| Task execution, recovery and review | [Workflow coordination](#workflow-coordination), [Workflow safeguards and coverage](#workflow-safeguards-and-coverage) |
-| Plan persistence and Git | [Milestone plans](#milestone-plans), [Milestone commits](#milestone-commits) |
-| Usage, quality and plan benchmarks | [Local usage and quality](#local-usage-and-quality), [Plan usage and comparisons](#plan-usage-and-comparisons) |
+| Task execution, recovery and review | [Workflow coordination](#workflow-coordination), [Supervised automation](#supervised-automation) |
+| Usage and quality | [Local usage and quality](#local-usage-and-quality) |
 
 ## Source layout
 
@@ -30,7 +29,7 @@ The extension builds from `src/extension.cjs` and the sidebar from `media/view.m
 | Effort Check and benchmarks | `src/assessment/` | `media/assessment/` |
 | Workspace access and guidance | `src/workspace/` | |
 | Reviewed context and briefs | `src/handover/` | `media/handover/` |
-| Tasks, plans and automation | `src/workflow/` | `media/workflow/` |
+| Tasks and automation | `src/workflow/` | `media/workflow/` |
 | Metrics and task evidence | `src/usage/` | `media/usage/` |
 
 ### Dependency boundaries
@@ -59,7 +58,7 @@ The handlers receive their dependencies at registration so tests can exercise th
 `media/view.mjs` binds controls, renders state and coordinates webview messages, persistence and focus. Two controllers run independently of the DOM.
 
 - `media/composer/session-controller.mjs` tracks Guide, Work and assessment provider state. It restores effort preferences by destination, tracks model changes and invalidates advice when the active model, permissions or completed history change. Background session updates leave the active draft alone.
-- `media/composer/draft-controller.mjs` uses the shared draft context for the milestone display, Effort Check and Send. It routes Guide to `chatSend` and Work to `codexSend`. Send uses the selected effort even during a check. Only a matching acknowledgement can finish a pending submission, and acceptance consumes only the submitted attachment if it is still current.
+- `media/composer/draft-controller.mjs` uses the shared draft context for Effort Check and Send. It routes Guide to `chatSend` and Work to `codexSend`. Send uses the selected effort even during a check. Only a matching acknowledgement can finish a pending submission, and acceptance consumes only the submitted attachment if it is still current.
 
 The composer owns the correction selection and tracks draft and effort revisions separately. The assessment controller handles provider requests and cancellation.
 
@@ -134,9 +133,9 @@ Concurrent refreshes share a reconciliation pass. Terminal results are idempoten
 
 ## Draft assessment
 
-`media/composer/draft-context.mjs` derives the milestone shown above the draft, the text for Effort Check and the submission snapshot from the same draft, pending milestone and attachment. An explicit next-step request uses the first pending milestone of an active plan awaiting approval. Effort Check assesses the milestone alone. Send keeps the original wording and appends the milestone. An attachment takes precedence and keeps the draft unchanged.
+`media/composer/draft-context.mjs` uses the same draft and attachment for Effort Check and Send.
 
-Workflow updates invalidate advice only when the effective milestone changes. The sidebar looks up the latest eligible completed reply only when a check starts without an attachment. The composer retains ownership of effort selection and submission revisions.
+The sidebar looks up the latest eligible completed reply only when a check starts without an attachment. The composer retains ownership of effort selection and submission revisions.
 
 On Apple silicon with macOS 26 or later, the extension can launch a bundled Swift helper from the extension directory. The helper checks system model availability and uses a fresh Foundation Models session with guided generation. The host passes inputs through stdin, validates the result against the target model and terminates the process on cancellation. Apple checks have their own timing preference and use local classification hints.
 
@@ -160,15 +159,11 @@ The composer stores the applied model with the draft and snapshots the pair at S
 
 ## Workflow coordination
 
-Both the VS Code extension and [Cona CLI](cli.md) dispatch through `WorkflowApplication` in `src/workflow/application.cjs`. Its factory supplies WorkflowCoordinator with WorkflowStore, GuideReview, task history, project plans and the structured verification function. The application combines a validated proposal with workflow settings and rechecks approval after asynchronous Git setup. One preparation step supplies the workflow ID and plan for dispatch and acceptance. Only a successful Work send returns an `accepted` outcome. The application then updates workflow progress. Cancelling a preview invalidates the pending proposal. Stopping an accepted task goes through CodexSession.
+The VS Code extension and [Cona CLI](cli.md) dispatch through `WorkflowApplication`. It validates the reviewed task, checks the destination and combines it with goal automation settings. After Work accepts the dispatch, the application updates the workflow. Cancelling a preview invalidates its proposal. Stopping accepted work goes through CodexSession.
 
-The terminal and sidebar supply their own input and storage adapters. Both use the same review checker, draft assessment and Codex request decisions. The terminal projects approved plan settings from command flags. Its optional Work check passes the preview through the same assessment controller and host checks before a user applies an exact model and effort pair. Milestone commits and context sharing keep their separate opt-ins.
+The terminal and sidebar use separate storage and input adapters. Each CLI workspace and goal pair gets a private, locked state file. Both entry points use the same Work task journal, Guide review and Effort Check.
 
-The CLI composes these services in `src/cli/`. It supplies local workspace, terminal approval, provider sign-in and storage adapters. Each workspace and plan pair gets a separate, locked state file. The CLI exports the shared plan benchmark format and leaves milestone commits to the workspace's Git workflow.
-
-TaskCoordinator reports `finished`, `unresolved` and `recovered` outcomes with detached task facts. Raw completion checkpoints and link snapshots stay in the journal. The application passes the result and recovery status to WorkflowCoordinator. WorkflowCoordinator can look up a task and await a journal save through a narrow history interface. Neither coordinator holds the other.
-
-After a verified review, WorkflowCoordinator can request continuation by workflow, task and review ID. The application checks live approval and the current task before combining the next checklist title with the linked Work session. TaskCoordinator checks the latest Guide entry, thread, model and workspace. Approved continuations use the same dispatch path as manually approved tasks and never inherit guidance approval.
+TaskCoordinator reports `finished`, `unresolved` and `recovered` outcomes with detached task facts. WorkflowCoordinator gets task results through the application and reads task history through a narrow interface.
 
 TaskCoordinator binds each inline task to a reviewed handover selection and one CodexSession. It persists the workspace journal in `codex.taskJournal` before dispatch, records the thread before turn submission and supplies a unique client message ID. On restart, a dispatch interrupted before the thread checkpoint releases the proposal for manual review unless a completion is already pending.
 
@@ -185,93 +180,19 @@ If a write fails, the task stays unresolved and live automation pauses. On activ
 
 ### Supervised automation
 
-WorkflowStore owns the `guide.workflow` workspace record. It preserves the existing flat format for the selected workflow and the optional `otherPlans` list. Each save captures a detached snapshot before joining the write queue. A failed write warns the user and rejects the individual save without blocking later writes. Restart reads the last stored progress and requires fresh consent. Live execution and Git permissions stay in memory.
+WorkflowStore owns the `guide.workflow` workspace record. Each save captures progress before joining the write queue. A failed write rejects that save and leaves the queue usable. Restart places unfinished goal workflows in a paused state. Legacy plan records are skipped.
 
-Review entries carry the Work task ID so resuming skips completed reviews unless a plan needs reconciliation.
+`workflow-transitions.cjs` decides when to ignore an event, pause, start a Guide review or wait for approval. WorkflowCoordinator checks the conversation pair, links, settings and live consent. A waiting review also requires idle sessions and no pending context review. Recovered Work can update task counts. It requires a separate Resume action before Guide starts a review.
 
-`src/workflow/workflow-transitions.cjs` contains pure lifecycle decisions. Given the current stage, task and relevant facts about consent, conversations and results, the functions decide whether to ignore an event, pause or proceed. WorkflowCoordinator gathers those facts, applies decisions, requests saves and publishes changes. It checks cancellation, consent and workflow identity after asynchronous operations. When Work completes, the evidence marker and updated task count share one workspace snapshot.
+Snapshot requests publish detached state. Changes to sessions, permissions or handover state trigger reconciliation. If a change invalidates an in-progress review, the coordinator pauses and cancels it.
 
-Recovered Work can contribute evidence and counts without starting a review. Resume checks the original conversation pair and task before counting a completed result, then checks any shared follow-up summaries. A waiting review needs live consent, idle sessions and no pending handover or preview. A late Effort Check cannot restart a paused review. The transition tests exercise these rules without a workspace, provider or session.
-
-`snapshot()` returns a detached copy of the currently selected workflow for the active conversation pair, its settings and any follow-up summaries. `sync()` publishes that copy on request. Sidebar requests for Guide, Work, assessment and handover state do not schedule workflow execution. Reading state never changes the settings version, selects another plan, revokes consent or initiates a model request.
-
-The conversation handler schedules workflow reconciliation and execution only when `Handover.handle()` reports a lifecycle change. Viewing shared context (`shared`) and refreshing link status (`sync`) are read-only. Opening a sharing preview (`share`) blocks a waiting review until the preview is cleared. Cancelling an existing preview or attachment notifies the workflow so it can check whether the review may proceed.
-
-`reconcile()` checks settings, conversation identity, links and review revisions, selects saved plans when permitted and publishes changes. It can pause automation but cannot start a review. Entering the waiting stage or receiving an actual session, provider or handover change calls `onChange()`, which reconciles first and starts a waiting review only with live consent and idle sessions. The coordinator records review initiation before calling Guide.
-
-`workflow-review.cjs` builds the Guide review prompt from the approved instructions, shared result and optional plan context. It removes the quoted result from recent plan activity to avoid repeating it. For planned reviews, Guide receives the review prompt without replaying the conversation or earlier task summaries. Goal-only workflows keep conversation history. The interpreter validates the decision (`propose`, `correct`, `blocked` or `complete`) and the milestone evidence. After a verified proposal, the checklist supplies the next task when Guide omits its instructions. Corrections and proposals without verified progress require actionable instructions. Recovery validates the ordered prefix before recording progress. Only a fully validated reply updates the review fields.
-
-Automated reviews use dedicated Guide instructions on both ChatGPT and Ollama. The review role focuses on approved criteria, evidence and the requested review format. Conversational Guide keeps its own prose, plan and diagram instructions. See the [Guide and Work redesign plan](plans/guide-work-redesign.md) for the proposed execution policy.
-
-Ollama milestone reviews use a JSON schema when requesting a tool-free reply. If the first reply fails validation, the local adapter makes one schema-constrained repair request with the evidence already gathered and workspace tools disabled for that request. Both responses count towards the same Guide turn. If validation still fails, the workflow pauses with the specific error and retains the reply. Automatic advancement uses the saved checklist and live consent after verification.
-
-`workflow-effort.cjs` builds the Effort Check draft and local rules input, checks model support and selects effort for one review. Fixed effort skips assessment. Adaptive reviews use the confirmed effort if advice is unavailable or unsupported. A clarification takes precedence over a recommendation and the workflow pauses. GuideReview runs the selected checker or local rules, records check usage and starts Guide with the validated review policy. WorkflowCoordinator owns the cancellation signal and decides when each operation can proceed. TaskCoordinator owns Work dispatch for both reviewed tasks and authorised milestone continuations. Workflow identifiers associate Work runs, Guide reviews and checks for usage reporting.
-
-## Workflow safeguards and coverage
-
-Conatus remains a modular monolith. The application coordinates Work and Guide in one process, launched by VS Code or the CLI. The following checks cover the original design concerns and the limits of each safeguard.
-
-| Concern | Safeguard and regression coverage | Remaining exposure |
-| --- | --- | --- |
-| Temporal coupling | [Task completion](#task-completion) uses a journal checkpoint. `test/handover.test.cjs` interrupts each write and refreshes during a later Work turn. `test/workflow-store.test.cjs` covers queued saves, rejected writes and legacy records. | The Markdown activity log and workflow metadata can diverge across a restart. |
-| Excessive Git authority | `MilestoneGit` verifies successive patches, plan modes and the staged tree. `test/handover.test.cjs` exercises unrelated edits, hooks and filters in temporary repositories. | Plan verification, staging and branch updates are separate operations. A Git error can leave staged changes or a completed commit. |
-| Hidden side effects | `test/extension-messages.test.cjs` and `test/handover.test.cjs` distinguish repeated status and shared-context reads from lifecycle notifications that can release a waiting review. | New message handlers must preserve that distinction. |
-| Concentrated responsibilities | WorkflowCoordinator sequences saves, cancellation and reviews. `test/workflow-transitions.test.cjs`, `test/workflow-policies.test.cjs` and `test/workflow-coordinator.test.cjs` check decisions and execution order separately. | Changes to asynchronous operations still need tests for consent withdrawal while awaiting a result. |
-| Decisions based on display text | `test/verification.test.cjs` changes summary wording and filenames while holding structured evidence fixed. | Only recognised commands and reports supply evidence. Model-based reviewers still interpret bounded text. |
-| Circular runtime dependencies | `WorkflowApplication` routes detached task outcomes and continuation requests by ID. `test/handover.test.cjs` exercises each coordinator without the other, then tests cancellation and continuation together. | Shared sessions and task history still require identity and revision checks across awaits. |
-| Architectural erosion | [Dependency checks](#dependency-boundaries) reject prohibited one-way imports as well as cycles. | Static imports alone cannot establish runtime independence. |
-
-### Recovery between plan and workspace writes
-
-`ProjectPlans.recordWork()` writes a Markdown comment containing the SHA-256 digest of the task ID alongside the Work summary. If the host stops before `WorkflowStore.save()` persists the count and `logged` ID, Resume reloads the plan and checks for that exact comment line in Activity before appending. The coordinator can then persist the missing workspace progress. Legacy entries and entries with removed markers cannot be matched safely by summary text.
-
-`test/handover.test.cjs` restores the preceding workspace record while retaining the updated Markdown and checks for one Work entry, one counted task and no new submission. `test/project-plans.test.cjs` checks that distinct tasks with identical summaries retain separate entries.
-
-## Milestone plans
-
-Both Guide providers request a plain `Plan title:` and `Goal:` in the planning reply. The sidebar reads those lines before the checklist for a new plan and lets the user edit both fields before approval. This uses no separate model call or Effort Check request. A saved plan keeps its filename and heading.
-
-Guide requests consecutive milestone titles such as `- [ ] M1 - Add tests` and `- [ ] M2 - Verify recovery`. The prefix is part of the title and counts towards its 300-character limit. Keep it when ticking the box, recording activity or copying the first pending title to **Next action**. Review evidence matches the full title. Existing unnumbered plans remain readable.
-
-ProjectPlans owns the Markdown record under `docs/plans/` in one trusted local workspace. ProjectPlans archives finished records in `docs/plans/completed/` on final review or when listing plans. It resolves saved filenames in the active directory first, then the archive.
-
-WorkflowStore saves the filename and content hash alongside workflow metadata. On activation it reads the goal, ordered checklist, notes and evidence through ProjectPlans. Markdown and workspace writes are separate. If a referenced document changed before the workspace write finished, the restart transition uses the current checklist to determine whether the plan is complete or paused. Loading does not write progress or start Work.
-
-If the saved filename is missing in both directories, Open plan lets the user select and confirm a replacement for the paused workflow. Reconnection rechecks the conversation, original path and selected file hash before saving the link. Legacy inline plans migrate on confirmed Resume or task approval. Goal-only workflows retain their objective in workspace state. A fresh conversation can select a file and create a local proposal without restoring execution authority.
-
-The document uses a title and five ordered second-level headings. Goal and Decisions and dependencies are editable text. Milestones is an ordered sequence of Markdown checkboxes with completed items first. Next action mirrors the first unchecked item or completion. Activity preserves prior entries and records Work results and Guide decisions. Reading is limited to 512 KiB per file. The store checks directory and file types, unsaved buffers and content hashes before replacing a file. A conflict pauses coordination. End and history clearing leave these files intact.
-
-### Milestone review and continuation
-
-The Work entry records the observation time and Git HEAD when available. HEAD at recording does not establish that the working tree was clean. A planned review receives the goal, current and next titles, counts, notes and up to 5,000 characters of recent activity as untrusted evidence. An ordinary positive review advances one outcome. Workspace reads during planned reviews return up to 80 lines with follow-up reads available under the usual permissions and limits. Resume receives the full checklist and validates a consecutive prefix with evidence and documentation for each item, stopping at the first outstanding milestone. Review each task is the default. Run until complete grants in-memory consent for one milestone plan. After a verified advance and a proposal, the coordinator saves progress and rechecks the linked sessions, model, workspace and plan. The next checklist title supplies the request and Guide instructions travel as background. The task journal records a new ID with no guidance approval. Work reuses the previous effort unless the user has enabled adaptive Work effort. Corrections and proposals without progress require review. Conversation switching and restart never restore live authority.
-
-A reviewed task can move a saved plan to a fresh Work thread. The application offers this option only on a current linked proposal. It checks the workflow, prior task, plan hash, evidence and destination again at dispatch. The attachment includes bounded plan context. The workflow ID and completed run count span threads. The old conversation remains in history and the link changes after a successful reply.
-
-An approved continuation can also carry a live `WorkBudget`. The coordinator samples each Work, assessment and Guide review record by its task, check or turn ID within the same usage session and workflow. It saves Work evidence before pausing for exhausted limits or unavailable measurements. The application selects effort from the next checklist title, previous verification, the current Work catalogue and the approved maximum. Only an observed clean pass permits an automatic decrease. If the request needs a decision or effort outside the approved range, the application pauses. A new approval starts a fresh budget. Budget state and automatic continuation permission are excluded from saved workflow state.
-
-## Milestone commits
-
-When the user opts in, WorkflowApplication opens a MilestoneGit session before creating a plan. MilestoneGit checks the trusted workspace, requires a clean repository root on a local branch and binds the live permission to its branch and HEAD. Each dispatch starts a fresh in-memory change set for the Work task ID and plan filename. CodexSession passes successful `fileChange` items directly to the task. Repeated item IDs cannot refresh the recorded contents. Command text, display labels and Guide replies confer no file permissions.
-
-MilestoneGit uses the [pinned App Server patch format](https://github.com/openai/codex/blob/rust-v0.137.0/codex-rs/app-server-protocol/src/protocol/item_builders.rs). An addition requires an absent path and exact new contents. A deletion requires the previous contents. For an update, `patch-content.cjs` reverses the reported unified diff against the observed UTF-8 file, checking line positions, counts, context and inserted text. This reconstructs the complete previous file, including untouched lines. A move also requires a matching destination and an absent target. Only paths, modes and hashes are retained for verification.
-
-Each successive patch must start from the preceding result for that path. Before staging, a literal `git ls-tree` lookup checks the first required versions against the authorised HEAD. Missing or malformed evidence, an unobserved intermediate version or a mismatch anywhere in the file invalidates the task’s commit permission. This includes unrelated edits made before the first completion or between two separate patches. Work and Guide can finish, but Conatus leaves the edits for inspection and stops automatic continuation.
-
-The project plan module saves verified evidence before applying it to live progress. WorkflowCoordinator waits for the committing stage to be saved before requesting a commit. MilestoneGit rechecks the live session through the coordinator’s guard, the plan content hash against ProjectPlans and the mode against the active plan path at the authorised HEAD. A new plan requires Git mode `100644`. An archive destination must be new and inherits the active plan’s expected mode, including `100755` for an already executable plan. A mismatch stops the commit before staging without changing permissions.
-
-MilestoneGit includes the old path’s deletion when archiving a tracked plan. It requires the complete set of Git changes to match, stages only literal paths, then compares the staged tree against the recorded paths, modes and blob IDs. Unexpected paths, staged edits, conflicts and content changes stop the commit.
-
-Git runs without a shell. The pre-commit and message hooks run via `git hook run` with a private index built from the verified tree. A hook that changes that tree stops the commit. `git commit-tree` uses the verified tree, original parent, hook-reviewed message and configured signing preference. After rechecking the index, workspace and consent, `git update-ref` advances the authorised branch only if it still has the expected parent. The post-commit hook runs before the final clean-tree check. An interruption can leave staged changes or a commit to inspect. Conatus never resets user edits. The next Work run waits for success and a clean working tree. Pause and restart revoke permission. Resume never grants it.
-
-If a commit fails with milestones outstanding, `afterReview()` pauses the workflow. If Guide has already verified the final milestone, the workflow keeps the complete stage and displays the Git error as its reason. The checklist records verified progress independently of Git history.
+`workflow-review.cjs` builds the review from the goal, approved instructions and shared Work result. The interpreter accepts `propose`, `correct`, `blocked` or `complete`. Proposals and corrections need actionable instructions and a new Work approval. Ollama can make one schema-constrained repair attempt when the review fails validation.
 
 ## Verification evidence
 
 `src/usage/verification.cjs` derives structured evidence from saved Work activities and recognised lines in completed replies. Existing journals need no migration. The latest standalone result for each recognised command stays separate from reported test counts. An unresolved failure from either source takes precedence. Only a successful rerun of the same command clears an observed failure. Unrelated command failures remain in the audit totals.
 
-The outcome is `failed`, `observed` for a recognised successful command, `reported` for a reported pass alone, or `unknown` without a conclusive result. These describe available evidence, not milestone acceptance. Unknown evidence can go to Guide for review. Automatic continuation and milestone commits stop before review on a recognised failure or missing Work exchange. Local Effort Check uses the structured report and command counts. Neither rule parses the summary rendered by `task-result.cjs`. Guide and model-based checkers still receive the bounded summary.
-
-Review depth depends on observed checks and the scope of the recorded edits. Focused reviews retain up to 1,000 recent activity characters. Full reviews retain up to 5,000. A local check is eligible only with explicit live consent and authorised workspace access. It rechecks file contents after inference and accepts a supporting quotation only if present verbatim. It cannot set instructions or complete the plan. The regular Guide path handles uncertain evidence. No local review consent is persisted.
+The outcome is `failed`, `observed` for a recognised successful command, `reported` for a reported pass alone, or `unknown` without conclusive evidence. Guide considers these results alongside the goal and approved instructions. Local Effort Check uses structured verification and command counts independently of the rendered summary.
 
 ## Local usage and quality
 
@@ -279,16 +200,10 @@ The Usage dashboard and expanded usage settings share one metrics subscription. 
 
 The metrics service receives numeric usage, identifiers and classifications. Responses usage is aggregated over completed rounds. Codex cumulative thread totals are differenced within a continuously observed thread. A new thread starts at zero. Restoring an existing thread discards the baseline until a new total is observed. Missing or decreasing counters give unavailable usage. Cached input and reasoning output are subsets and are never added to the reported total.
 
-Work usage includes the observed tool and file activity count, structured verification outcome and any bounded allocation decision. Guide usage records research calls and includes local review inference when the checker reports its tokens. Ollama brief and assessment usage comes from completed packets. Unknown usage remains separate from provider totals and from live token estimates.
+Work usage includes the observed tool and file activity count and structured verification outcome. Guide usage records research calls. Ollama brief and assessment usage comes from completed packets. Unknown usage remains separate from provider totals and from live token estimates.
 
 Each sidebar Effort Check gets a fresh UUID (`checkId`). The numeric `requestId` restarts when the sidebar reloads. Model results and cancellations must match both identifiers. A Guide message, Work message or reviewed task carries the check ID only when it has a current recommendation. Usage matches that ID within the extension host session when the turn finishes. A linked correction can change the displayed recommendation without changing the check ID or selected effort. Automatic reviews retain their separate numeric IDs.
 
 Explicit links, task origins and continuation IDs group workflow requests. Overlap is counted once using the earliest start and latest finish. A recovered task indicates that only the time to disconnect was measured. Acceptance is developer-rated. A linked correction adds a local advisory factor and can move the recommendation up one supported level towards High. Neither access errors nor command exit codes change recommendations independently.
 
 See [Product evaluation](product-evaluation.md) for the reproducible comparison and outstanding live checks.
-
-## Plan usage and comparisons
-
-ChatGPT-backed milestone runs request `account/rateLimits/read` before dispatch and after Guide finishes. Only the weekly Codex window contributes to the display. Sample failure or timeout leaves the workflow running. Metrics attach the readings to individual requests and record completion after the plan save. The Workflows report uses the first Work reading and last Guide reading in each visible group. Shared allowance deltas cannot isolate concurrent devices.
-
-The benchmark export matches saved Work and Guide timestamps against retained metadata and checks coverage before omitting the record identifiers. The portable script streams dedicated Work rollouts in chronological order, resetting cumulative counters at thread boundaries. It checks distinct response IDs against turn counters, recovers a compaction discrepancy when a recorded response accounts for it and isolates mirrored approval reviews. When response records are unavailable it uses the counter difference. The first Work thread determines the starting revision. The comparison requires matching starting revisions, objective hashes and Work models. It never dispatches a task or executes a plan.

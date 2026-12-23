@@ -23,7 +23,7 @@ function createSidebarState() {
 
 function createSidebarProvider(context, sidebar, log, services, account) {
   const { chat, session, tasks, handover, conversation, codexStore, assessment, metrics, sessions,
-    connection, workflow, plans, application, publish, publishAssessment, workflowChanged, accessKey, providers } = services;
+    connection, workflow, application, publish, publishAssessment, workflowChanged, accessKey, providers } = services;
   const { signInCodex, connectChatGPT, manageUsage, isSigningOut } = account;
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   return {
@@ -40,7 +40,7 @@ function createSidebarProvider(context, sidebar, log, services, account) {
       const isCurrent = () => sidebar.view === view;
       const { globalState, workspaceState } = context;
       const conversations = createConversationHandlers({
-        sessions, connection, conversation, handover, assessment, workflow, plans, tasks:application,
+        sessions, connection, conversation, handover, assessment, workflow, tasks:application,
         post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
         isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
       });

@@ -59,16 +59,10 @@ const allowed = new Map([
 // Inside workflow, only the application composes the independent coordinators.
 // Policy modules stay independent of session, storage and execution code.
 const workflowImports = new Map([
-  ['application.cjs', ['src/workflow','src/usage/verification.cjs']],
+  ['application.cjs', ['src/workflow']],
   ['tasks.cjs', ['src/usage/task-result.cjs']],
-  ['workflow.cjs', ['src/usage/task-result.cjs','workflow-transitions.cjs','workflow-plan.cjs',
-    'project-plans.cjs','workflow-review.cjs','work-allocation.cjs']],
-  ['guide-review.cjs', ['src/assessment/assessment-history.cjs',rules,'workflow-effort.cjs','workflow-review.cjs']],
-  ['milestone-git.cjs', ['patch-content.cjs']],
-  ['project-plans.cjs', ['workflow-plan.cjs']],
-  ['workflow-plan.cjs', ['workflow-effort.cjs','work-allocation.cjs']],
-  ['work-allocation.cjs', ['workflow-effort.cjs']],
-  ['workflow-review.cjs', ['workflow-plan.cjs']],
+  ['workflow.cjs', ['workflow-transitions.cjs','workflow-effort.cjs']],
+  ['guide-review.cjs', ['src/assessment/assessment-history.cjs','src/usage/verification.cjs',rules,'workflow-effort.cjs','workflow-review.cjs']],
   ['workflow-store.cjs', ['workflow-transitions.cjs']],
 ]);
 
@@ -183,7 +177,7 @@ test('one-way boundary violations identify both modules without needing a cycle'
     ['src/workflow/tasks.cjs','src/workflow/workflow.cjs'],
     ['src/workflow/workflow.cjs','src/workflow/tasks.cjs'],
     ['src/workflow/workflow-transitions.cjs','src/workflow/workflow-store.cjs'],
-    ['src/workflow/workflow.cjs','src/workflow/milestone-git.cjs'],
+    ['src/workflow/workflow.cjs','src/workflow/guide-review.cjs'],
     ['src/workflow/tasks.cjs','src/codex/codex-session.cjs'],
     ['src/usage/nested/result.cjs','src/workflow/application.cjs'],
     ['src/providers/model.cjs','src/extension.cjs'],

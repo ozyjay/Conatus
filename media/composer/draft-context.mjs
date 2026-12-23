@@ -1,22 +1,6 @@
-const nextStep = /^(?:please )?(?:continue with |proceed (?:to|with) |do |start )?(?:the )?next (?:step|milestone)[.!?]?$/i;
-
-/** @param {{active?:boolean, workflow?:{stage:string, plan?:{pending:string[]}}}} state */
-export function approvalMilestone({ active, workflow }) {
-  return active && workflow?.stage === 'approval' ? workflow.plan?.pending[0] ?? '' : '';
-}
-
-/** @param {string} draft @param {string} pending @param {{id:string}} [attachment] */
-export function draftContext(draft, pending, attachment) {
-  const milestone = pending && !attachment && nextStep.test(draft.trim()) ? pending : '';
-  return {
-    milestone,
-    attachment,
-    assessmentDraft: milestone || draft,
-    submission: {
-      draft: milestone ? draft + '\n\nCurrent milestone · ' + milestone : draft,
-      attachmentId: attachment?.id,
-    },
-  };
+/** @param {string} draft @param {{id:string}} [attachment] */
+export function draftContext(draft, attachment) {
+  return {attachment, assessmentDraft:draft, submission:{draft,attachmentId:attachment?.id}};
 }
 
 /** Only look up conversation history when a check actually starts.

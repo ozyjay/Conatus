@@ -190,14 +190,11 @@ class ChatSession {
 
     const entryForReview = entry.reviewTask;
     const tasks = this.tasks?.() ?? [];
-    // A milestone prompt already carries the approved goal, decisions and current
-    // evidence. Replaying old reviews here repeats them on every research round.
-    const planned = options.reviewPrompt && options.step;
     const rows = this.conversationRows?.() ?? this.entries.map((entry, index) => ({entry, index, mode:'chat'}));
     const workTasks = new Set(rows.filter(({mode, entry}) => mode === 'codex' && entry.status === 'completed').map(({entry}) => entry.taskId));
     const shared = tasks.filter(task => task.id !== entryForReview && task.share !== false && task.summary);
     const taskResult = task => ({role:'assistant', content:'Codex task result · ' + task.summary});
-    const history = planned ? [] : rows.flatMap(({entry, index, mode}) => {
+    const history = rows.flatMap(({entry, index, mode}) => {
       if (entry.status !== 'completed') return [];
       if (mode === 'codex' && entry.taskId) return shared.filter(task => task.id === entry.taskId).map(taskResult);
       if (!entry.reply?.trim()) return [];
@@ -218,8 +215,7 @@ class ChatSession {
       this.entries.push(entry);
     }
     if (tag) entry.ollama = tag;
-    Object.assign(entry, { modelId:options.localModel ?? model.id, effort, status: 'inProgress', error: '' });
-    if (options.localReview) entry.localReview = true;
+    Object.assign(entry, { modelId:model.id, effort, status: 'inProgress', error: '' });
     if (route?.reviewWithSearch) {
       entry.searchNotice = 'This review skips web search. Send a separate public request starting with “Search the web” to look it up.';
     }
@@ -253,7 +249,7 @@ class ChatSession {
     const attempt = this.attempt;
     const started = Date.now();
     const usage = [];
-    let toolCalls = 0, localReview = false;
+    let toolCalls = 0;
     /** @type {Research | undefined} */
     let research;
     const searchDecision = local && localSearchDecision(route, continuationRevision !== undefined, entry.attachment, this.access.web);
@@ -275,7 +271,7 @@ class ChatSession {
         }, (tool, outcome) => {
           toolCalls++;
           this.log('Chat research tool', {attempt, tool, outcome});
-        }, !!(options.reviewPrompt && options.step));
+        });
       if (research && publicSearch) research.localSearchDraft = entry.draft;
       if (searchDecision === 'attachment') {
         entry.searchNotice = 'Web search was skipped for this attachment. Send a separate public request to look it up.';
@@ -287,21 +283,8 @@ class ChatSession {
         continuation:continuationRevision !== undefined,
         ...(local && {profile:diagnosticProfile(entry.ollama), searchDecision}),
         tools:research ? ['local_time', ...(web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
-      let verified;
-      if (options.localReview && research) {
-        try { verified = await options.localReview(research,signal,u => usage.push(u)); }
-        catch { /* Unavailable or invalid local evidence requires independent Guide review. */ }
-        signal.throwIfAborted();
-        research.check(signal);
-        localReview = !!verified;
-      }
-      if (entry.localReview && !localReview) {
-        delete entry.localReview;
-        entry.modelId = model.id;
-        this.onChange();
-      }
       const review = options.reviewPrompt ? options.reviewReply ?? {} : undefined;
-      const reply = verified || await this.connection.reply(model, history, entry.effort, signal, delta => {
+      const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted || this.active !== controller) return;
         entry.reply += delta;
         this.#scheduleStreamUpdate();
@@ -354,8 +337,7 @@ class ChatSession {
     } finally {
       this.#cancelStreamUpdate();
       this.metrics?.record('chat', {...options, start:started,
-        model:localReview ? options.localModel : model.id, effort:localReview ? undefined : entry.effort,
-        provider:localReview ? options.localProvider : undefined, localReview, toolCalls,
+        model:model.id, effort:entry.effort, toolCalls,
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
         status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started,

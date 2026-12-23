@@ -36,8 +36,7 @@ class Research {
   publicSearchDispatched = false;
 
   /** @param {(name:string, outcome:string) => void} [logTool] */
-  constructor(access, root, authorised, report, logTool = () => {}, plannedReview = false) {
-    this.plannedReview = plannedReview;
+  constructor(access, root, authorised, report, logTool = () => {}) {
     this.access = access;
     this.root = root;
     this.authorised = authorised;
@@ -81,17 +80,6 @@ class Research {
     }
     if (await fs.realpath(target) !== target) throw Error(blocked);
     return target;
-  }
-
-  async reviewFile(file, signal) {
-    if (!this.access.files || !this.plannedReview) return;
-    this.check(signal);
-    const lines = await this.text(file,signal);
-    this.check(signal);
-    const text = lines.join('\n');
-    if (text.length > 5000) return;
-    this.report({file,line:1,end:lines.length});
-    return text;
   }
 
   async text(relative, signal) {
@@ -148,15 +136,10 @@ class Research {
       const start = args.line;
       if (!Number.isSafeInteger(start) || start < 1) throw Error(blocked);
       const lines = await this.text(relative, signal);
-      const size = this.plannedReview ? 80 : 199;
-      const chunk = lines.slice(start - 1, start - 1 + size).join('\n').slice(0, limit);
+      const chunk = lines.slice(start - 1, start - 1 + 199).join('\n').slice(0, limit);
       const excerpt = Buffer.from(chunk).subarray(0, Math.max(0, Math.min(this.remaining, limit) - 64)).toString();
       const end = start + excerpt.split('\n').length - 1;
       this.report({file:relative, line:start, end});
-      if (this.plannedReview && (excerpt.length < chunk.length || chunk.length === limit))
-        return excerpt + '\n[Byte limit reached on line ' + end + '.]';
-      if (this.plannedReview && end < lines.length)
-        return excerpt + '\n[Excerpt ends here. Continue at line ' + (end + 1) + ' if needed.]';
       return excerpt;
     }
     const search = name === 'search';

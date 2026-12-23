@@ -102,36 +102,31 @@ class TaskCoordinator {
     return this.save();
   }
 
-  /** @param {object} [project]
-   * @param {{workflow:string,task:string,hash:string,text:string}} [checkpoint] */
-  review(index, project, checkpoint) {
+  review(index) {
     const entry = this.chat.entries[index];
-    if (!Number.isSafeInteger(index) || !entry?.proposal ||
+    if (!Number.isSafeInteger(index) || !entry?.proposal || entry.project ||
         entry.status !== 'completed' || this.tasks.some(t => t.chat === this.handover.stores.chat.activeId && t.index === index))
       throw Error('Choose an available Guide reply.');
     if (!this.codex.model || this.codex.needsLogin) throw Error('Connect to Codex and sign in first.');
     if (this.handover.pending) throw Error('Remove the attached context first.');
-    this.handover.review('chat', 'act', index, undefined, undefined, project, checkpoint);
+    this.handover.review('chat', 'act', index);
   }
 
   prepare(message) {
     const h = this.handover;
     const selection = h.selection(message);
     const {option, sourceId, items, text, index, inline} = selection;
-    const checkpoint = option.value === 'checkpoint' ? selection.checkpoint : undefined;
-    if (checkpoint && message.replace !== true) throw Error('Confirm the new conversation first.');
     if (!inline || (option.replace && !message.replace)) throw Error('Review this proposal again.');
     const brief = message.format === 'brief';
     if (brief && (typeof message.brief !== 'string' || !message.brief.trim())) throw Error('Enter a brief.');
     const attachment = {id:randomUUID(), source:'chat', sourceId, destinationId:option.id,
       format:brief ? 'brief' : 'original', text:brief ? message.brief : text,
       indices:items.map(e => e.index), position:items.at(-1).index+1};
-    if (checkpoint) attachment.text += '\n\nSaved plan background (reference only)\n' + checkpoint.text;
     const {model, cwd} = this.codex;
     if (!this.chat.entries[index]?.proposal || this.tasks.some(t => t.chat === sourceId && t.index === index))
       throw Error('This proposal is no longer available.');
     if (!model || !this.codex.canUseWorkspace(cwd)) throw Error('Codex is unavailable.');
-    this.preview = {id:randomUUID(), checkpoint, token:message.token, index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
+    this.preview = {id:randomUUID(), token:message.token, index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
     h.post({type:'taskPreview', id:this.preview.id, attachment, model, candidateModels:this.codex.draftModels?.(), cwd, destination:option.label, threadId:this.preview.threadId,
       token:message.token, selectionId:message.selectionId, draft:this.chat.entries[index].instructions ?? this.chat.entries[index].reply});
   }
@@ -160,29 +155,6 @@ class TaskCoordinator {
     this.handover.clear();
   }
 
-  continuation({chat,codex,draft,reviewId}, previous) {
-    const h = this.handover;
-    h.idle();
-    const index = this.chat.entries.length - 1;
-    const review = this.chat.entries[index];
-    const {model:base, cwd, threadId} = this.codex;
-    const model = previous.baseModelId ? this.codex.draftModel?.(previous.model) : base;
-    if (!review || review.id !== reviewId || review.dismissed ||
-        review.reviewTask !== previous.id || this.tasks.some(t => t.origin === review.id) ||
-        h.pending || h.preview || h.link('chat')?.codex !== codex ||
-        !threadId || threadId !== previous.threadId || cwd !== previous.cwd ||
-        !model || model.id !== previous.model || (previous.baseModelId && previous.baseModelId !== base?.id) ||
-        this.codex.needsLogin || !this.codex.canUseWorkspace(cwd))
-      throw Error('Check the linked Work session.');
-    // Only the approved checklist supplies the request. Guide's suggestion is background.
-    const attachment = {id:randomUUID(),source:'chat',sourceId:chat,destinationId:codex,
-      format:'original',text:review.instructions === draft ? review.milestone?.evidence : review.instructions,
-      indices:[index],position:index+1};
-    return {preview:{index,attachment,model,cwd,threadId,destination:'Linked Work thread'},
-      request:{id:randomUUID(),draft,effort:previous.effort,guidance:false,share:true,
-        ...(previous.baseModelId && {modelId:model.id,baseModelId:previous.baseModelId})}};
-  }
-
   destination(p) {
     const target = this.handover.stores.codex.records.get(p.attachment.destinationId);
     if (target?.threadId !== p.threadId) throw Error('Destination changed. Review the task again.');
@@ -190,8 +162,8 @@ class TaskCoordinator {
     return target;
   }
 
-  dispatch({preview:p,request}, {planFile,milestone,recordPatch,workflow,step = undefined}) {
-    const {id,draft,effort,guidance,share,recommendation,applied,checkId,modelId,allocationPolicy,allocationReason} = request;
+  dispatch({preview:p,request}, {workflow}) {
+    const {id,draft,effort,guidance,share,recommendation,applied,checkId,modelId} = request;
     const model = modelId === undefined ? p.model : this.codex.draftModel?.(modelId);
     if (!model || !(model.efforts.length ? model.efforts.includes(effort) : effort === ''))
       throw Error('The selected model and effort are unavailable. Review the selection and try again.');
@@ -199,14 +171,13 @@ class TaskCoordinator {
     const origin = this.chat.entries[p.index];
     const record = {id, chat, codex, index:p.index, origin:origin.id, state:'dispatching', cwd:p.cwd,
       links:this.handover.linkSnapshot(chat,codex), share, guidance, model:model.id, effort, destination:p.destination,
-      ...(modelId && {baseModelId:request.baseModelId ?? p.model.id})};
+      ...(modelId && {baseModelId:p.model.id})};
     const store = this.handover.stores.codex;
     const target = this.destination(p);
     this.tasks.push(record);
     const task = {
-      id, guidance, commitMilestones:!!recordPatch, planFile, milestone, origin:record.origin, recommendation, applied, checkId,
-      allocationPolicy, allocationReason,
-      step, recordPatch, workflow, correction:workflow && origin.decision === 'correct' ? origin.reviewTask : undefined,
+      id, guidance, origin:record.origin, recommendation, applied, checkId,
+      workflow, correction:workflow && origin.decision === 'correct' ? origin.reviewTask : undefined,
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;

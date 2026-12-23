@@ -25,7 +25,7 @@ Guide and Work can run at the same time. Each busy mode shows **Active**. Both r
 - [Install Conatus](docs/installation.md) and choose a build.
 - [Set up providers](docs/providers.md) for Guide, Work and Effort Check.
 - [Run benchmarks](docs/benchmarks.md) for Effort Check or a completed plan.
-- [Run a saved plan in the terminal](docs/cli.md) with Cona CLI.
+- [Run a goal in the terminal](docs/cli.md) with Cona CLI.
 
 1. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open the suggestion beside your draft to see Cona’s reasoning. For example, if you see **Suggest High**, choose **Use High** to apply it or press Escape to keep your current setting.
 2. To see the effort selector at all times, open **Settings**, expand **Effort Check** and choose **Manual** under **Effort selection**.
@@ -51,7 +51,7 @@ Open **Usage** beside Guide and Work. **Overall tokens** sums all available prov
 
 Use **Requests** to inspect individual records. Under **Work tasks**, mark whether a task met its acceptance criteria independently of completion. **Workflows** groups linked requests and checks in the selected period, counting overlapping time once.
 
-In **Usage → Workflows**, expand a plan to see tokens by milestone and the change in weekly Codex usage between Work and Guide review. These percentage points cover the whole account, including other devices. Only visible records contribute. Missing readings, a weekly reset or an unsupported provider can prevent comparison. Enable history before starting to keep measurements across reloads.
+In **Usage → Workflows**, expand a workflow to see linked Work, Guide and Effort Check usage.
 
 Measurements last for the extension host session by default. **Usage settings** lets you opt in to keeping up to 2,000 records locally for 30 days or clear the records.
 
@@ -59,95 +59,29 @@ Measurements last for the extension host session by default. **Usage settings** 
 
 Live speed uses roughly four characters per token. Accuracy varies with the model, language and code. Input, hidden reasoning and command output are excluded. These estimates stay in the sidebar and are separate from provider usage reports.
 
-See [benchmarks](docs/benchmarks.md#compare-a-plan-with-a-standalone-codex-goal) to compare a completed plan with an equivalent standalone Codex goal.
-
 ## Project guidance
 
 With **Settings → Guide → Workspace files** enabled, Guide can discover AGENTS.md, README, changelog, Markdown docs and plans, then read relevant excerpts. To include `.agents/skills/*/SKILL.md`, enable **Repository skills** separately. This setting is off by default. Guide treats retrieved material as reference information. Choose only files you can share with your Guide provider.
 
 Work uses Codex’s project guidance and checks whether the change affects user or developer documentation. In a delegated task, review any proposed AGENTS.md or skill edits in **Instructions** and tick the separate approval for that run. Otherwise Work is instructed to recommend those changes separately. This instruction does not change Codex filesystem permissions.
 
-## Automate reviews and milestone plans
+## Automate reviews
 
-In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish, such as “Extract history selection and verify that reopening a conversation preserves the provider”. Confirm the Guide effort and research permissions before starting Work.
+In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish. Confirm the Guide effort and research permissions before starting Work.
 
-**Guide review depth** depends on the evidence. A single routine documentation or test update with successful observed checks can receive a focused review. Risky changes, corrections, incomplete evidence, recovery and final sign-off receive full review. Inspect the route under **Usage → Requests**.
+After each approved task, Guide reviews the shared result against the goal. It proposes a next task or correction, asks a question or reports completion. Open **Review task** and approve each new Work run. For terminal use, run a goal with the [Cona CLI](docs/cli.md).
 
-For optional local verification, enable workspace files and select Apple Foundation Models or a local Ollama checker under Effort Check. In task review, tick **Verify routine docs locally**. The checker must cite an exact passage in the changed document. Uncertain, invalid or unavailable results go to Guide with its usual permissions. Only the approved checklist supplies the next step. This choice expires when automation stops.
+Pause, edit the goal, resume or end the workflow from either mode. Pausing leaves an approved Work task running. After a restart, unfinished goal workflows wait for **Resume**. If a review failed, choose **Retry review**.
 
-For milestone reviews, Guide uses the goal, task instructions, shared evidence, decisions, recent plan activity and current and next steps. It can read targeted excerpts under your existing permissions. Resume includes the full checklist. Put lasting constraints in **Decisions and dependencies** because these reviews omit the earlier conversation.
+The automation status shows who is working. In Guide, expand **Latest Work** to see the shared result summary and the next action. Sending a direct Work message during an automatic review pauses automation.
 
-After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Review each task** is the default. You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. After a restart, Conatus reloads saved project checklists and keeps unfinished workflows paused. Resume only after checking the settings. If the review failed, use **Retry review**.
-
-To continue a long saved plan in a fresh Work thread, open **Review task** on the latest Guide proposal and select **Destination → New conversation · keep plan**. Confirm the link change and check **Preview outgoing context**. Conatus includes the goal, decisions, progress, latest evidence and any outstanding finding alongside the selected Guide context. The original Work thread remains in history. Review settings apply only after you approve the run. If there are later direct Work results, use **Resume** to review them first.
-
-Keeping the current thread is the default. A fresh thread limits how much history Work receives but may require extra workspace reads. Provider cache reuse varies.
-
-Watch the automation status in either mode. Refreshing the status only reads progress. It cannot start a review, change automation permissions or advance the plan. When Guide is reviewing Work’s results, you can read both conversations without sending a prompt. Starting another Work task during that review interrupts it and pauses automation. The Work composer warns you before sending. To continue after an interruption, choose **Resume** and confirm the review settings.
-
-For workflows without a project file, **Latest Work** in Guide shows the most recent automated task’s status and shared summary. For project plans, **Open plan** shows the accumulated evidence.
-
-### Track a multi-step plan
-
-See the [project plan index](docs/plans/README.md) for work on Conatus itself.
-
-Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milestones**. A reply with two or more unchecked Markdown items pre-fills the list. You can also type outcomes or paste a checklist. Number each plan from `M1 - ` and keep the number when you tick a milestone. Use one verifiable outcome per line.
-
-- [ ] M1 - Extract history selection and pass the unit tests.
-- [ ] M2 - Verify that switching providers preserves each conversation.
-- [ ] M3 - Update the documented history behaviour and run the full suite.
-
-Edit the first task’s instructions before running. Add any decisions and dependencies. Leave milestones empty for a goal-only workflow. Plans support up to 30 outcomes of 300 characters each.
-
-To let Cona finish the checklist, choose **Work approvals → Run until complete** in task review. Check the remaining milestones, then choose **Run in Codex**. Each time Guide verifies a milestone, Work starts the next one in the same thread with the same model. Effort stays fixed by default. **Adapt later Work effort** lets local rules select Low, Medium or High from the approved checklist for subsequent runs. The original effort is the fallback when the title is unclear or the model lacks the chosen level. Each run shares its summary and can consume usage. Codex permissions still apply. Approval for agent instruction or skill edits applies only to the first task.
-
-For bounded allocation, also select **Require observed usage and set allocation limits**. Choose a maximum Work effort and limits for provider tokens, elapsed time and recorded tool activities. Conatus checks the limits between requests and pauses when a limit is reached, usage is unavailable or the next effort would fall outside the approved range. A running request can cross a limit before the provider reports usage. View Work effort decisions and verification evidence in **Usage → Requests**.
-
-Choosing **Run until complete** automatically ticks **Commit each verified milestone locally, including the plan**. Clear it before starting if you want automatic progress without Git commits. With commits enabled, Conatus waits for a successful commit before starting the next milestone. With **Review each task**, select the checkbox for each task you want committed.
-
-Codex can review eligible permission requests automatically when its configured approval reviewer supports it. The Work approval setting in Conatus controls milestone dispatch. Check the task review dialog for the Work approval choice, context sharing and local commits before dispatch. **Resume** restores Guide review authority. Check the next task review to grant automatic Work continuation again. [Codex sandbox and approvals](https://learn.chatgpt.com/docs/sandboxing)
-
-Guide saves its findings before Conatus attempts the commit. If the final commit fails, the checklist can still show **All milestones complete**. Check the automation message, Git status and history to confirm whether the final changes and plan were committed.
-
-Open the repository root on a local branch with an existing commit. Save your files and commit or stash existing changes first. Use Git with `git hook run` support. Conatus uses your Git identity, signing settings and commit hooks and never pushes.
-
-**Each commit covers only the current task’s verified Work patches and the updated plan.** Conatus checks the first patch to each file against the commit at the start of the milestone. Each later patch must follow from the preceding verified contents. An unrelated edit in the same file, even outside the lines Work changed, stops the automatic commit.
-
-New plans must be non-executable. Tracked plans must keep their original Git executable bit, including when archived. A mismatch stops the commit and leaves the changed permissions in place for inspection.
-
-Missing or unsupported patch evidence, an unexpected tracked edit, a new non-ignored file outside the patches, a shell-only change or an edit during Guide review stops the commit. Git filters that change the recorded contents and hooks that change the proposed tree also stop it. Check the saved plan, Git history, working tree and index before continuing. Conatus leaves your edits in place and some files may already be staged. Pause or restart clears commit permission. A Git command already in progress may finish.
-
-Work summaries distinguish checks Conatus observed from results Codex reported. A successful standalone rerun clears an earlier failure of the same check. A different check, an incomplete retry or a reported pass cannot clear an observed failure. Unknown results still need Guide review.
-
-Corrections and unverified milestones need your review. A blocker, recognised unresolved verification failure or changed plan stops automatic progress. Pause and restart clear permission to start further tasks. Select **Run until complete** again in task review to opt back in.
-
-When you ask Guide for a multi-step plan, the selected ChatGPT or local Ollama model suggests a title and goal alongside the checklist. In **Review task**, select **Automate** to review or edit **Goal** and **Milestones → Plan title** before approving the first task. If Guide omits either suggestion, you can fill it in yourself.
-
-A title of “Workflow refactoring” creates `workflow-refactoring.md`. A blank title uses the goal for the filename. Conatus adds `-2`, `-3` and so on when a name is already in use by an active or completed plan.
-
-When you approve the first task, Conatus creates a Markdown file in `docs/plans/`. It records shared Work results, recognised checks and exit codes, reported test results, Guide findings and proposed corrections. The sidebar shows progress and the next milestone. **Open plan** opens the file in VS Code. A finished Work run leaves the milestone open until Guide verifies it.
-
-If you renamed a plan and the paused workflow cannot find it, choose **Open plan** and select the renamed file. Check the goal and next milestone before choosing **Reconnect plan**. This keeps the linked conversations and leaves automation paused. Choose **Resume** when ready.
-
-To continue in a fresh conversation or after clearing history, choose **Plans**, select the file and choose **Continue in Guide**. Review the proposed milestone, keep **Automate** selected and choose **Run in Codex**. **Plans** lists only plans with unchecked milestones. When Guide verifies the last milestone, Conatus moves the file to `docs/plans/completed/`. Opening **Plans** also moves previously completed plans and plans you finished by hand. If the move fails or a file with the same name already exists, the completed plan stays in place and remains hidden from the list. Conatus never runs a task just because you opened a file.
-
-If a review was interrupted or you continued directly in Work, choose **Resume** on the paused plan. Leave the milestone list intact. Guide checks the remaining milestones in order using shared results and permitted workspace reads. You can preview and optionally share summaries of up to five recent direct turns in the linked Work conversation. Guide records evidence and documentation findings for each consecutive milestone it verifies. It stops at the first outstanding step and proposes a task, asks for clarification or reports that the plan is complete. Choose the approval mode again when reviewing the next task.
-
-Conatus adds a hidden task marker to each new Work entry under **Activity**. Keep these markers when editing the plan so **Resume** can recognise results already saved before an interruption. Older entries without markers may still repeat. Use **Open in Work** to check the actual turns before retrying a task.
-
-While awaiting approval, **Use next step** fills an empty draft. For a short request such as “Continue with the next step”, the composer displays the current milestone it will use for Effort Check and Send. To keep the automatic review cycle going, approve the proposed task through **Review task**. Direct Work sends remain independent.
-
-To edit a project plan, save changes to the goal, checklist or decisions in Markdown, then reopen it from **Plans**. Keep the section headings, put checked items first and leave **Next action** to Conatus. Add your own findings under **Activity**. If a file changes during a run, Conatus pauses before overwriting it. A checked item without review evidence appears as manually completed.
-
-**End** and **Clear Workspace Conversation History** leave Markdown plans on disk. Review these files before sharing or committing them. Earlier workspace-only plans move into `docs/plans/` when you resume or approve their next automated task. Goal-only workflows stay local.
-
-**Let Effort Check choose Guide review effort** is a separate opt-in. It uses your current checker for each automatic review, even if ordinary draft checks are on demand. The effort you confirm is the fallback. Clarification pauses the workflow. Neither selection changes your next draft. Guide reviews and remote checks can consume plan usage.
+**Let Effort Check choose Guide review effort** uses the current checker for each review, even if ordinary draft checks are on demand. The confirmed effort is the fallback. An unresolved question pauses automation. Guide review effort is independent of the composer selection.
 
 ## Effort Check
 
 See [provider setup](docs/providers.md#chatgpt-effort-check) to enable model-based draft checks.
 
-Applying a suggestion changes the effort for that draft. Choose **Manual** and select an effort directly to remember it across windows in the same VS Code profile. Guide has its own preference and Codex remembers one per task model. If a model cannot use the saved effort, it uses its default. The selector setting and check timing also follow your profile. Each new window starts with local checks.
+Applying a suggestion changes the effort for that draft. Choose **Manual** and select an effort directly to remember it across windows in the same VS Code profile. Guide has its own preference and Codex remembers one per task model. If a model cannot use the saved effort, it uses its default. The selector setting, check timing, local Effort Check provider, appearance and live usage display follow your profile. Enable ChatGPT Effort Check for the current session when you want to use it.
 
 Expand the activity summary under a Codex task to follow commands and affected files. **Conversation history** reopens the whole conversation from either mode. **New conversation** starts both routes afresh and leaves the previous conversation in history. Reopened conversations retain completed messages and resume the saved Codex thread when you send to Work.
 

@@ -1,16 +1,8 @@
-import { approvalMilestone, assessmentInputs, draftContext } from './draft-context.mjs';
+import { assessmentInputs, draftContext } from './draft-context.mjs';
 
 export function createDraftController({ composer, sessions, checks, handover, nextRequestId, post }) {
-  let nextMilestone = '';
-
   function currentDraft(draft = composer.draft) {
-    return draftContext(draft, nextMilestone, handover.attachment);
-  }
-
-  function updateWorkflow(data) {
-    const previous = currentDraft().milestone;
-    nextMilestone = approvalMilestone(data);
-    if (previous !== currentDraft().milestone) composer.scheduleAssessment();
+    return draftContext(draft, handover.attachment);
   }
 
   function assess(context, signal) {
@@ -66,5 +58,5 @@ export function createDraftController({ composer, sessions, checks, handover, ne
     return true;
   }
 
-  return { get milestone() { return currentDraft().milestone; }, updateWorkflow, assess, linkCorrection, canSend, send, acknowledge };
+  return { assess, linkCorrection, canSend, send, acknowledge };
 }

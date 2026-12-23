@@ -169,7 +169,7 @@ class Handover {
     }));
   }
 
-  review(mode, action, index, taskSource, returnTask, project, checkpoint) {
+  review(mode, action, index, taskSource, returnTask) {
     const guided = !!returnTask;
     this.idle();
     const incoming = action === 'bring' || action === 'taskReturn' || action === 'updates' || action === 'retry';
@@ -216,17 +216,15 @@ class Handover {
       const reuse = target && target.threadId && (!target.cwd || target.cwd === this.sessions.codex.cwd);
       const preferred = reuse ? (linked[dest] === to.activeId ? 'current' : 'linked') : 'new';
       options.sort((a,b) => Number(a.value !== preferred) - Number(b.value !== preferred));
-      if (checkpoint && reuse && linked[dest] === to.activeId)
-        add('checkpoint', undefined, 'New conversation · keep plan');
       // The assistant's proposal is already in the editable instructions.
       const origin = items.find(item => item.index === index);
       if (origin) origin.text = 'User\n' + record.entries[index].draft;
     }
     this.clear();
     const token = randomUUID();
-    this.preview = { local: /** @type {LocalCatalogue | undefined} */ (undefined), checkpoint, inline, guided, index, token, source, sourceId, dest, items, options, revision: this.revision(),
+    this.preview = { local: /** @type {LocalCatalogue | undefined} */ (undefined), inline, guided, index, token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post?.({ type: 'handoverPreview', guided, taskSummary:returnTask?.summary, ...(inline && {inline, index, project, instructions:record.entries[index].instructions ?? record.entries[index].reply}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
+    this.post?.({ type: 'handoverPreview', guided, taskSummary:returnTask?.summary, ...(inline && {inline, index, instructions:record.entries[index].instructions ?? record.entries[index].reply}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
   }
 
   selection(message) {

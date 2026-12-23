@@ -364,21 +364,3 @@ test('Guide skill permission requires existing file access and resets on folder 
   chat.resetAccess('changed');
   assert.ok(!chat.access.skills);
 });
-
-test('planned reviews can follow short reads without losing access checks or changing ordinary Guide reads',async t => {
-  const root = await fixture(t);
-  const lines = Array.from({length:210},(_,i)=>'line '+(i+1));
-  await fs.writeFile(path.join(root,'main.js'),lines.join('\n'));
-  let allowed = true;
-  const review = new Research({files:true},root,()=>allowed,()=>{},undefined,true);
-  const ordinary = new Research({files:true},root,()=>allowed,()=>{});
-  const request = read('main.js');
-  const excerpt = await review.execute(request,signal);
-  assert.match(excerpt,/line 80\n\[Excerpt ends here. Continue at line 81/);
-  assert.doesNotMatch(excerpt,/\nline 81/);
-  assert.equal(await ordinary.execute(request,signal),lines.slice(0,199).join('\n'));
-  request.arguments = JSON.stringify({path:'main.js',line:81});
-  assert.match(await review.execute(request,signal),/^line 81\n/);
-  allowed = false;
-  await assert.rejects(review.execute(request,signal),/permissions changed/);
-});

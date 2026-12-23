@@ -29,27 +29,17 @@ Changing a research permission invalidates advice. Repository skills requires au
 
 ### Supervised automation
 
-**Automate** requires sharing the result and confirming a goal and Guide effort. With **Review each task** (the default), **Run in Codex** approves one task. When it finishes, Guide can review with existing research permissions. It proposes one next action, asks for input or reports completion. Pause cancels automatic coordination independently of execution. Resume after a restart requires fresh consent.
+**Automate** requires sharing the result and confirming a goal and Guide effort. **Run in Codex** approves one Work task. When it finishes, Guide reviews the shared result using the approved research permissions. It proposes one next task or correction, asks for input or reports completion. Approve any follow-up through task review. Pause cancels automatic coordination independently of execution. Resume after a restart requires fresh consent.
 
-For a milestone plan, **Run until complete** also authorises the remaining checklist in order. The Work model stays fixed. Subsequent runs keep the approved effort unless the user selects **Adapt later Work effort**. Local rules use the approved milestone title and supported levels. The first run and composer stay unchanged. Selecting this option ticks the local commit checkbox. You can clear it before starting. Guide must verify progress before Work continues. When commits are enabled, Conatus commits the verified Work patches and plan locally before starting the next step. Corrections require review. Pausing or restarting clears this choice. The composer draft and selected effort stay independent.
+Both modes show the active stage. While Guide prepares or performs an automatic review, a non-empty Work draft shows an interruption warning. Typing and switching modes leave the review running.
 
-The status in both modes names the active stage and shows milestone progress when available. While Guide prepares or performs an automatic review, a non-empty Work draft shows an interruption warning. Typing and switching modes leave the review running. Sending remains available.
-
-The optional adaptive policy authorises the selected Effort Check provider to assess each automatic review independently. A supported recommendation applies to that review alone. Unavailable advice uses the confirmed fallback, labelled in the timeline. A question pauses the review. Manual sends and reviewed Work tasks keep their independent effort and trigger settings.
-
-### Plan context
-
-**Plans** lists saved Markdown plans with at least one unchecked milestone. **Continue in Guide** offers the next unchecked title as an editable proposal. The task review and Resume dialogs show the current step, with the full checklist and evidence available through **Open plan**. Selecting a plan leaves the composer draft and effort unchanged.
-
-**Milestones** accepts an optional ordered list of verifiable outcomes and notes for Guide. Reviewed Work and its task assessment include the first outstanding milestone. Automatic review checks use that milestone with the goal, instructions and result. Guide reviews evidence and documentation impact before advancing. On Resume, Guide can verify several consecutive milestones in one review. A correction or blocker keeps the first outstanding milestone open. Approval uses the updated first outstanding milestone. Optional direct Work summaries go to Guide for that review only.
-
-When the plan is awaiting approval and no context is attached, an explicit next-step phrase such as “Continue with the next step” shows the milestone above the draft. Effort Check assesses that outcome and Send includes it with the phrase. Changing the effective milestone invalidates pending advice and leaves selected effort alone. **Use next step** fills only an empty draft. Neither action starts Work automatically.
+The optional adaptive policy uses the selected Effort Check provider for each automatic review independently. A supported recommendation applies to that review alone. Unavailable advice uses the confirmed fallback, labelled in the timeline. A question pauses the review. Manual sends and reviewed Work tasks keep their independent effort and trigger settings.
 
 ## Composer
 
 Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Guide access remain visible in the sidebar. Opening **Usage** keeps the current send destination, draft, effort and pending check. Escape or selecting the current mode returns to the conversation. Choosing the other mode still invalidates stale advice. Settings includes the active mode’s options, Effort Check, live usage display and local retention controls.
 
-The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
+The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Conatus restores the supported manual selection for Guide and for each Work model. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 
 The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. Conatus remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
 
@@ -69,9 +59,9 @@ After **Clarify goal**, edit the draft to discard the previous question. In on-d
 
 When an on-demand local rules check finds no supported suggestion, a visible message replaces the button. Editing the draft brings back **Check draft**. Send remains available with the selected effort.
 
-**Choose Ollama model…** opens a picker for installed local models. Ollama checks use the same draft, history and attachment as ChatGPT checks. They start on demand and remember their timing separately. Switching providers or models clears pending advice. Each new window starts with rules.
+**Choose Ollama model…** opens a picker for installed local models. Ollama checks use the same draft, history and attachment as ChatGPT checks. They start on demand and remember their timing separately. Switching providers or models clears pending advice. The selected Ollama model is restored from your VS Code profile. Choose **Reset** to return to local rules.
 
-On supported Macs, **Use Apple Foundation Models** checks system availability before enabling on-device assessment. It starts on demand and remembers its own timing. The helper uses the same context as other model checks, with local rules as a classification hint.
+On supported Macs, **Use Apple Foundation Models** checks system availability before enabling on-device assessment. It starts on demand and remembers its own timing and provider choice. The helper uses the same context as other model checks, with local rules as a classification hint.
 
 Model checks skip drafts over 32,000 characters. The composer explains the limit and keeps Send available. The Apple model can reach its context limit earlier. Shortening the draft allows another check. Local rules have no such limit.
 

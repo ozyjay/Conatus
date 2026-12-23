@@ -172,22 +172,6 @@ test('a stale picker cannot change the checker and local mode requires a local c
   assert.deepEqual(cancelled, ['Ollama model changed', 'assessment disabled']);
 });
 
-test('Plans opens long notes for reading without offering a task', async () => {
-  const opened = [], notices = [];
-  const {receive} = fixture({
-    handover:{revision:()=>1},
-    plans:{list:()=>['proposal.md'],preview:name=>({file:name,previewOnly:true,plan:{pending:['Start']}})},
-    vscode:{
-      Uri:{file:name=>name},workspace:{openTextDocument:file=>file},
-      window:{showQuickPick:choices=>choices[0],showTextDocument:file=>opened.push(file),
-        showInformationMessage:message=>notices.push(message),showWarningMessage:assert.fail},
-    },
-  });
-  await receive({type:'workflow',action:'plans'});
-  assert.deepEqual(opened,['proposal.md']);
-  assert.deepEqual(notices,['Shorten Decisions and dependencies to 2,000 characters or fewer to continue in Guide.']);
-});
-
 test('selecting automatic Qwen4 saves the Guide profile and connects Work with the code profile', async () => {
   const models = Object.values(qwenProfiles);
   let opened = 0;
@@ -211,4 +195,29 @@ test('selecting automatic Qwen4 saves the Guide profile and connects Work with t
   assert.deepEqual(f.workspaceState.get('ollama.workspaceModel'), {
     tag:qwenProfiles.guide, id:'ollama/' + qwenProfiles.guide, efforts:[], automatic:true,
   });
+});
+
+test('local Effort Check provider and model restore from the profile and Reset clears them', async () => {
+  const {restoreLocalChecker,localCheckerKey} = require('../src/messages/provider-handlers.cjs');
+  const {receive,globalState,posted} = fixture({
+    window:{showQuickPick:async () => 'local-checker',showWarningMessage:assert.fail},
+    listLocalModels:async () => ['local-checker'],
+  });
+  await receive({type:'chooseOllama'});
+  const saved = globalState.get(localCheckerKey);
+  assert.deepEqual(saved,{provider:'ollama',model:'local-checker'});
+  const inputs = {draft:'Explain the result'};
+  const signal = new AbortController().signal;
+  const checker = restoreLocalChecker(saved,{},(model,input,abortSignal) => {
+    assert.equal(model,'local-checker');
+    assert.equal(input,inputs);
+    assert.equal(abortSignal,signal);
+    return 'checked';
+  });
+  assert.ok(checker);
+  assert.equal(checker.assess(inputs,signal),'checked');
+  assert.equal(restoreLocalChecker({provider:'apple'},{supported:false},assert.fail),undefined);
+  await receive({type:'assessmentDisable'});
+  assert.equal(globalState.get(localCheckerKey),undefined);
+  assert.deepEqual(posted,['assessment state','assessment state']);
 });

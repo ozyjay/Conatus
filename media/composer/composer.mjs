@@ -89,6 +89,13 @@ export class Composer {
   }
 
   /** @param {string} effort */
+  restorePreferredEffort(effort) {
+    const preferred = this.baseModel.efforts.includes(effort) ? effort : this.baseModel.defaultEffort;
+    if (!this.draftModel && !this.applied && this.effort === this.preferredEffort) this.effort = preferred;
+    this.preferredEffort = preferred;
+  }
+
+  /** @param {string} effort */
   select(effort) {
     if (!this.model.efforts.includes(effort)) return;
     this.applied = false;

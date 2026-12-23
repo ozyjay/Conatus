@@ -287,7 +287,7 @@ body {
   border: none;
 }
 .mode label { flex: 1; min-width: 0; }
-#show-usage, #project-plans { flex: 1; min-height: 0; }
+#show-usage { flex: 1; min-height: 0; }
 .header:has(#show-usage[aria-pressed="true"]) :is(#conversation-history,#new-conversation) {
   visibility: hidden;
 }
@@ -300,7 +300,7 @@ body {
   clip-path: inset(50%);
 }
 
-.mode span, #show-usage, #project-plans {
+.mode span, #show-usage {
   background: transparent;
   overflow-wrap: anywhere;
   display: block;
@@ -313,7 +313,7 @@ body {
   cursor: pointer;
 }
 
-.mode label:hover span, #show-usage:hover, #project-plans:hover { background: var(--hover); }
+.mode label:hover span, #show-usage:hover { background: var(--hover); }
 
 .destinations:not(:has([aria-pressed="true"])) .mode input:checked + span, #show-usage[aria-pressed="true"] {
   border-color: var(--selected-border, var(--accent-line));
@@ -952,7 +952,7 @@ select {
 #fidelity button { white-space: normal; }
 #unlink-correction { margin: 4px; }
 @media (max-width: 360px) {
-  .mode span, #show-usage, #project-plans { padding-inline: 2px; }
+  .mode span, #show-usage { padding-inline: 2px; }
   .header { gap: 5px; }
 }
 
@@ -963,7 +963,7 @@ select {
   & .header { padding-block: 4px; gap: 4px; }
   & .header-actions { gap: 3px; }
   & .destinations { padding: 2px; }
-  & .mode span, & #show-usage, #project-plans { padding: 2px; }
+  & .mode span, & #show-usage { padding: 2px; }
   & #route, & .codex-status { padding-top: 3px; }
   & main { padding-block: 6px; }
   & .welcome { margin-top: min(4vh, 28px); }
@@ -1037,25 +1037,9 @@ select {
 .rate-row polyline { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .rate-row polyline + polyline { stroke: var(--muted); stroke-dasharray: 4 3; }
 
-#plan { margin-top: 4px; overflow-wrap: anywhere; }
-#plan summary, #plan-editor summary { cursor: pointer; font-weight: 600; }
-#plan-summary span { font-weight: 400; }
-#plan-summary { max-height: 3em; overflow: auto; }
-#plan-progress { width: 100%; height: 7px; accent-color: var(--accent); }
-#plan-items { padding-inline-start: 1.8em; margin: 5px 0; }
-#plan-items li + li { margin-top: 6px; }
-#plan-items [aria-current] { font-weight: 600; color: var(--accent); }
-#plan p { white-space: pre-wrap; font-weight: 400; color: var(--muted); }
-#plan-editor { margin: 8px 0; }
 #flow-fields textarea:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
-#plan-title { width: 100%; box-sizing: border-box; background: var(--vscode-input-background); color: inherit; font: inherit; border: 1px solid var(--line); padding: 6px; }
-#plan-editor textarea { resize: vertical; border: 1px solid var(--line); padding: 6px; }
-#plan-count { color: var(--muted); font-weight: 400; }
-#plan-editor #plan-warning { color: var(--vscode-errorForeground, var(--text)); }
 #flow-result { margin-top: 4px; overflow-wrap: anywhere; }
 #flow-details summary { cursor: pointer; }
 #flow-summary { margin: 4px 0; white-space: pre-wrap; }
 .flow-row { flex-wrap: wrap; }
 #flow-title { min-width: min(6em,100%); }
-
-#plan-context { font-size: .92em; color: var(--accent); padding: 4px; overflow-wrap: anywhere; }

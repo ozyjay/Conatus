@@ -1,8 +1,6 @@
 const vscode = require('vscode');
-const { basename } = require('node:path');
 const { asError } = require('../errors.cjs');
 const { consentKey } = require('../messages/provider-handlers.cjs');
-const { planBenchmark } = require('../usage/plan-benchmark.cjs');
 
 function createAccountActions(context, { auth, providers, assessment, session, chat, workflow, handover, publish },
     cancelCheck) {
@@ -112,11 +110,11 @@ function createAccountActions(context, { auth, providers, assessment, session, c
   return { signInCodex, signOut, disconnect, connectChatGPT, manageUsage, isSigningOut: () => signingOut };
 }
 
-function createWorkspaceActions({ chat, session, workflow, handover, conversation, tasks, metrics, plans }, cancelCheck) {
+function createWorkspaceActions({ chat, session, workflow, handover, conversation, tasks, metrics }, cancelCheck) {
   async function clearHistory() {
     const choice = await vscode.window.showWarningMessage('Clear Conatus history for this workspace?', {
       modal: true,
-      detail: 'This permanently removes local Guide and Work conversations, workflow progress, links, metrics and attachments. Markdown plans in docs/plans remain on disk. Codex CLI threads are stored separately.',
+      detail: 'This permanently removes local Guide and Work conversations, workflow progress, links, metrics and attachments. Codex CLI threads are stored separately.',
     }, 'Clear history');
     if (choice !== 'Clear history') return;
     if (chat.active || session.active) {
@@ -134,13 +132,7 @@ function createWorkspaceActions({ chat, session, workflow, handover, conversatio
     }
   }
 
-  function benchmarkPlan(file) {
-    const doc = plans.read(basename(file));
-    if (doc.file !== file) throw Error('Choose a saved plan in this workspace.');
-    metrics.prune();
-    return planBenchmark(doc,metrics.rows);
-  }
-  return { clearHistory, benchmarkPlan };
+  return { clearHistory };
 }
 
 module.exports = { createAccountActions, createWorkspaceActions };

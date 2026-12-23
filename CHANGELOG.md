@@ -5,20 +5,9 @@
 ### Added
 
 - Added automatic local Qwen4 routing for Guide, Work, research and reviews, with optional public search through SearXNG.
-- Added a fresh Work conversation option that keeps a saved plan, its progress and recent evidence.
-- Added focused Guide reviews for narrow changes and optional Apple or Ollama verification for routine documentation.
-- Added optional adaptive Work effort for later milestones under Run until complete.
-- Added opt-in Work allocation limits, observed verification and token accounting for Ollama assessments and briefs.
-- Added Guide response details and benchmark checks for compaction, approval reviews and plans spanning multiple Work threads.
-- Added account-wide weekly usage changes by plan and milestone in Usage → Workflows.
-- Added a completed plan export and a portable benchmark for comparing equivalent standalone Codex goals.
-- Guide suggests an editable title and goal for new milestone plans with ChatGPT or local Ollama. Plan filenames use the title when available and add a number for duplicates.
-- Added **Run until complete** for milestone plans. Cona can start the next verified step automatically while keeping **Review each task** as the default.
-- Added living Markdown plans in `docs/plans/`, a Plans picker and a shorter milestone review dialog. Project evidence survives conversation clearing and distinguishes recognised command exits from reported test results.
 - Added live activity on both modes and a shared automation status. Work warns when sending would interrupt Guide’s automatic review.
 - Added the latest automated Work outcome and a next-step hint to Guide.
 - Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
-- Added persistent milestone plans to Automate, with evidence, documentation review, Markdown export and milestone-aware Effort Check.
 - Added Usage beside Guide and Work with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
 - Added six colour palettes and a Subtle intensity option for all nine palettes. Mermaid diagrams follow appearance changes.
 - Added optional text and graph displays for estimated Guide and Work output speed, with a rolling 10-second average.
@@ -31,27 +20,21 @@
 
 ### Changed
 
+- Goal-based automation requires approval for each Work task in VS Code and the CLI.
+
 - Guide and Work now share a conversation timeline, context and history picker. The extension clears previous sidebar histories on upgrade.
-- Guide now requests numbered milestones (`M1 - `, `M2 - `, …) in new plans.
-- Reduced repeated Guide context in milestone reviews and added shorter workspace excerpts with follow-up reads.
 - Clarified how to check Git history when a verified plan finishes with a commit error.
 - Extended dependency checks to reject prohibited cross-feature imports and direct dependencies between the task and workflow coordinators, even when no cycle exists.
 - Simplified workflow coordination by separating Guide review execution, plan preparation and Git checks. Completion now saves the Work evidence marker and task count together.
-- Separated task dispatch and recovery from workflow coordination. The application now routes task outcomes and checks approval before continuing a milestone plan.
 - Automation and local Effort Check now use structured verification evidence independently of summary wording. Conflicting reports favour failures, and incomplete retries cannot clear failed checks.
 - Centralised workflow saving and restoration. Added tests for interrupted and failed writes, legacy plans and renewed consent after restart.
 - Separated Guide review prompts, reply validation and automatic review effort selection from workflow coordination. Added isolated tests for recovery evidence, fallback effort and clarification.
-- Separated workflow transition decisions from execution and added isolated tests for consent changes, interrupted reviews, recovery and milestone continuation.
 - Made workflow status requests read-only. Refreshing the sidebar or viewing shared context no longer starts waiting reviews or Effort Checks, switches plans or changes automation consent.
-- Choosing **Run until complete** now selects local milestone commits by default. Progress summaries render inline Markdown.
 - Guide and Work follow replies independently. Scroll up to pause and use **Resume auto-scroll** to catch up.
 - Usage now shows overall reported tokens across retained records and a separate estimate for each live reply.
-- Restricted optional milestone commits to verified Work patches and the updated project plan. Conatus now checks each file against the starting commit and successive patches, rejecting unrelated same-file edits and incomplete patch evidence before staging.
 - Grouped host and sidebar modules by feature and added a test for circular dependencies between modules and feature directories.
 - Separated sidebar message handling from extension activation so conversation, provider and preference behaviour can be tested independently.
 - Separated sidebar session and draft decisions from control binding and rendering, preserving Guide and Work routing and effort selection.
-- Centralised how Effort Check, the milestone display and Send interpret next-step requests and attached context.
-- Resume can reconcile interrupted reviews and later direct Work, recording verified milestones in order before proposing the next task. Direct Work summaries are optional and previewed.
 - Moved Guide and Work message dispatch into the submission module. Handover supplies reviewed context only when requested.
 - Replaced Guided, Chat and Codex tabs with Guide and Work. Switch instantly and bring context across explicitly.
 - Combined task review, context and effort in one dialog, defaulting to the linked Work thread.
@@ -60,10 +43,10 @@
 
 ### Fixed
 
+- Restore saved effort and Effort Check timing even when model state arrives before profile settings. The selected local checker also survives a reload.
+
 - Fixed Resume repeating newly recorded Work summaries in project plans after an interrupted workspace save.
 - Fixed interrupted saves leaving a finished task in Guide with an incomplete Work exchange. Refreshing a result during a later Work turn now preserves both replies across restarts. Recovery never reruns Work or starts a Guide review.
-- Fixed automatic milestone commits accepting unrelated executable-bit changes to new, tracked and archived project plans.
-- Fixed milestone reviews missing `npm run bundle` results and flagging earlier failures after a successful rerun.
 - Fixed Usage linking a turn to a different Effort Check when the sidebar reloaded before the turn finished.
 - Fixed a delayed Send acknowledgement clearing a correction linked for the next message.
 

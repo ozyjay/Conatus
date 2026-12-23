@@ -68,7 +68,7 @@ test('automation and local review effort are independent of summary wording and 
     const verification = verificationEvidence(entry);
     const record = {id:'task',state:'completed',share:true,summary:display};
     const next = afterWork({stage:'working',task:'task'},record,{authorised:true,recovered:false,
-      verificationRequired:true,verification:verification.outcome,linkId:'link'});
+      linkId:'link'});
     const input = {...scope,verification,summary:display};
     return [next?.stage,assessReview(input)?.effort];
   };
@@ -77,7 +77,7 @@ test('automation and local review effort are independent of summary wording and 
   const incomplete = result('Tests passed',command('npm test',null));
   for (const display of [summary(passed),summary(failed),'Codex reported · Tests passed','New display format']) {
     assert.deepEqual(decisions(passed,display),['waiting','low']);
-    assert.deepEqual(decisions(failed,display),['paused','medium']);
+    assert.deepEqual(decisions(failed,display),['waiting','medium']);
     assert.deepEqual(decisions(incomplete,display),['waiting','medium']);
     assert.deepEqual(decisions(result(''),display),['waiting','medium']);
   }

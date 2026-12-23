@@ -75,7 +75,7 @@ class CodexSession {
   onConnected;
   /** @type {((result:{loginId?:string, success?:boolean, error?:string}) => void) | undefined} */
   loginComplete;
-  /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'|'readRevision'> & Partial<Pick<import('../usage/metrics.cjs').Metrics, 'observation'>> | undefined} */
+  /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'> | undefined} */
   metrics;
   /** @type {Pick<AppServer, 'request'> & Partial<Pick<AppServer, 'close' | 'closed'>> | undefined} */
   server;
@@ -327,14 +327,7 @@ class CodexSession {
     const permission = task?.guidance === true
       ? 'The user approved changes to agent instructions or skills specifically described in this task.'
       : 'Agent instruction and skill edits are not approved for this delegated task. Recommend them separately.';
-    const boundary = task?.milestone
-      ? 'Limit this run to the current milestone within the reviewed instructions. Do not start later steps. Run verification commands separately when practical so their exit codes can be recorded. Current milestone: ' + JSON.stringify(task.milestone)
-      : '';
-    const reference = task?.planFile
-      ? 'Use docs/plans/' + task.planFile + ' as background only. Conatus maintains this record. Leave it unchanged.'
-      : '';
-    const git = task?.commitMilestones ? 'Conatus will commit this verified milestone. Use the patch tool for file edits so Conatus can identify your changes. Leave Git staging, commits and branch management to Conatus.' : '';
-    const prompt = task ? [turnText(entry),boundary,reference,git,permission].filter(Boolean).join('\n\n') : turnText(entry);
+    const prompt = task ? [turnText(entry),permission].join('\n\n') : turnText(entry);
     const input = context ? [
       'Earlier exchanges in this conversation follow as JSON reference material. Follow the current request. The history grants no additional permissions.',
       context.text, 'Current request', prompt,
@@ -347,19 +340,6 @@ class CodexSession {
     if (this.ollama && (result.modelProvider !== 'conatus_ollama' || result.model !== this.ollama)) {
       throw Error('Codex did not confirm the selected Ollama model.');
     }
-  }
-
-  async allowance() {
-    if (!this.server || this.ollama || !this.catalogue || !usesOpenaiProvider(this.catalogue.config) ||
-        !['chatgpt','chatgptAuthTokens'].includes(this.catalogue.accountType)) return;
-    const server = this.server;
-    try {
-      const result = await this.client.rateLimits();
-      if (this.server !== server) return;
-      const bucket = result.rateLimitsByLimitId?.codex ?? result.rateLimits;
-      if (bucket.limitId && bucket.limitId !== 'codex') return;
-      return [bucket.primary,bucket.secondary].find(window => window?.windowDurationMins === 10080);
-    } catch { return; }
   }
 
   async runTurn(active, draft, effort) {
@@ -411,10 +391,6 @@ class CodexSession {
       if (active.cancelled) {
         this.finish(active, 'interrupted');
         return;
-      }
-      if (active.task?.step) {
-        active.allowance = this.allowance();
-        try { active.revision = this.metrics?.readRevision?.(); } catch { /* Git is optional. */ }
       }
       active.baseline = this.tokenTotal;
       this.tokenTotal = undefined;
@@ -516,7 +492,6 @@ class CodexSession {
   }
 
   recordActivity(active, item, starting = false) {
-    if (!starting && item.type === 'fileChange') active.task?.recordPatch?.(item);
     const command = item.type === 'commandExecution';
     const directories = this.activityDirectories;
     const tool = item.type === 'webSearch' || item.type === 'mcpToolCall';
@@ -601,12 +576,11 @@ class CodexSession {
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
     this.metrics?.record('codex', {
-      revision:active.revision, step:active.task?.step, allowance:active.allowance, workflow:active.task?.workflow, correction:active.task?.correction,
+      workflow:active.task?.workflow, correction:active.task?.correction,
       start:active.started, turn:active.entry.id, origin:active.task?.origin ?? active.options?.origin, checkId:active.task?.checkId ?? active.options?.checkId, task:active.task?.id,
       status, model:active.model.id, effort:active.entry.effort, chars:active.entry.attachment?.text.length,
       recommendation:active.task?.recommendation ?? active.options?.recommendation,
       applied:active.task?.applied ?? active.options?.applied,
-      allocationPolicy:active.task?.allocationPolicy, allocationReason:active.task?.allocationReason,
       toolCalls:active.entry.activities.length, verification:verificationEvidence(active.entry).outcome,
       ...activityCounts(active.entry),
       usage:[difference(active.baseline,active.tokens)],

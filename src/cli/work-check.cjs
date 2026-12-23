@@ -1,7 +1,7 @@
 const {createAssessments} = require('../assessment/assessment-host.cjs');
 const {write} = require('./terminal.cjs');
 
-async function checkWork({tasks,codex,chat,codexStore,handover}, checker, terminal, draft, milestone, signal) {
+async function checkWork({tasks,codex,chat,codexStore,handover}, checker, terminal, draft, signal) {
   const {preview} = tasks;
   const provider = checker();
   const {AssessmentController} = await import('../../media/assessment/assessment-controller.mjs');
@@ -18,7 +18,7 @@ async function checkWork({tasks,codex,chat,codexStore,handover}, checker, termin
   const {attachment,model} = preview;
   const capabilities = JSON.stringify(codex.draftModels());
   const advice = await controller.assess({
-    draft: milestone && milestone !== draft.trim() ? draft + '\n\nCurrent milestone · ' + milestone : draft,
+    draft,
     mode:'codex', model, candidateModels:codex.draftModels(),
   },signal,'manual',!!provider,attachment,provider?.provider,provider?.model);
   if (!tasks.valid(preview)) throw Error('Proposal changed. Review the task again.');
