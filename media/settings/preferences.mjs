@@ -37,7 +37,15 @@ export function createPreferences(saved, post) {
 
 export function renderRoute({modeInputs, correction, composer, chat, codex}) {
   const isCodex = composer.mode === 'codex';
-  for (const input of modeInputs) input.checked = input.value === composer.mode;
+  const running = {chat: !!chat.busy, codex: !!codex.busy};
+  for (const input of modeInputs) {
+    const active = running[input.value] ?? false;
+    const label = input.closest('label');
+    input.checked = input.value === composer.mode;
+    input.setAttribute('aria-busy', String(active));
+    label?.classList.toggle('is-running', active);
+    if (label) label.title = active ? `${input.value === 'codex' ? 'Work' : 'Guide'} is running` : input.value === 'codex' ? 'Work' : 'Guide';
+  }
   byId('unlink-correction').hidden = !correction;
   const interaction = composer.advice?.interaction;
   const guidedLabel = { discuss: 'Discussion suggested', inspect: 'Research suggested', execute: 'Codex task suggested' };

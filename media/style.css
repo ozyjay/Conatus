@@ -288,6 +288,7 @@ body {
 }
 
 .mode span {
+  position: relative;
   background: transparent;
   overflow-wrap: anywhere;
   display: block;
@@ -315,6 +316,26 @@ body {
   border-color: var(--selected-border, var(--accent-line));
   background: var(--accent-surface);
   color: var(--accent);
+}
+
+.mode label.is-running span::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: '';
+  animation: mode-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mode-pulse {
+  50% { opacity: .35; transform: scale(.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode label.is-running span::after { animation: none; }
 }
 
 :focus-visible, .mode input:focus-visible + span {

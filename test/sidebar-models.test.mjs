@@ -122,6 +122,31 @@ test('pasted images preview, survive rejection and go only to the selected send 
   assert.equal(preview.querySelectorAll('img').length, 1);
 });
 
+test('an automatic Guide check names the reply model when it recommends keeping it', async t => {
+  const { messages, receive, element, edit, astra, state } = await openSidebar(t, { chatgptTrigger: 'automatic' });
+  const luna = { id: 'gpt-6-luna', name: 'GPT-6 Luna' };
+  receive({ ...state, modelId: luna.id, model: luna.name });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  edit('Summarise these notes in two sentences.');
+  t.mock.timers.tick(1000);
+  const check = messages.at(-1);
+  assert.equal(check.type, 'assessmentRequest');
+  assert.equal(check.trigger, 'automatic');
+  receive({ type: 'assessmentResult', requestId: check.requestId, result: {
+    requestedModel: luna, responseModel: luna.id,
+    advice: { modelId: astra.id, effort: 'low', purpose: 'Summarise the notes.',
+      work: 'Condense the main points.', reason: 'A short summary needs little reasoning.' },
+  } });
+  await Promise.resolve();
+  const chip = element('effort-check');
+  assert.equal(chip.textContent, 'Suggest Low');
+  assert.equal(chip.getAttribute('aria-label'), 'Suggest ' + astra.name + ' · Low.');
+  chip.click();
+  assert.equal(element('effort-title').textContent, 'Cona suggests ' + astra.name + ' · Low');
+  assert.equal(element('effort-model-used').textContent, 'Checked by ' + luna.name);
+  assert.equal(element('apply-effort').textContent, 'Use ' + astra.name + ' · Low');
+});
+
 test('Guide sends the recommended reply model and effort only after applying them', async t => {
   const {messages, receive, element, edit, astra, sol, mini, state} = await openSidebar(t);
   receive({...state, modelPreference:sol.id, modelId:sol.id, model:sol.name});
@@ -978,7 +1003,7 @@ test('Cona introduces both modes while keeping providers, effort and send destin
     result:{advice:{effort:'high'},requestedModel:astra,responseModel:astra.id}});
   await Promise.resolve();
   chip.click();
-  assert.equal(element('effort-title').textContent, 'Cona suggests High');
+  assert.equal(element('effort-title').textContent, 'Cona suggests ' + astra.name + ' · High');
   assert.equal(element('effort').value, 'medium');
   chip.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
   assert.equal(element('effort-details').hidden,true);
@@ -1336,6 +1361,14 @@ test('one transcript shows both live sessions in send order and retains turns wh
     {id:'work',startedAt:1,draft:'Implement',status:'inProgress',reply}]});
   guide('Checking docs');
   work('Running tests');
+  const guideMode = /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=chat]'));
+  const workMode = /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]'));
+  const guideLabel = /** @type {HTMLLabelElement} */ (guideMode.parentElement);
+  const workLabel = /** @type {HTMLLabelElement} */ (workMode.parentElement);
+  assert.equal(guideMode.getAttribute('aria-busy'),'true');
+  assert.equal(workMode.getAttribute('aria-busy'),'true');
+  assert.ok(guideLabel.classList.contains('is-running'));
+  assert.ok(workLabel.classList.contains('is-running'));
   const turns = element('turns');
   assert.deepEqual([...turns.querySelectorAll('.turn-draft')].map(e => e.textContent), ['Implement','Research']);
   const first = turns.firstElementChild;
@@ -1348,6 +1381,12 @@ test('one transcript shows both live sessions in send order and retains turns wh
   assert.match(turns.textContent,/Guide[\s\S]*Found docs/);
   assert.equal(element('draft').value,'Keep this draft');
   assert.ok(!messages.some(m => ['chatSend','codexSend'].includes(m.type)));
+  receive({type:'chatState',streamId:'shared',busy:false,entries:[]});
+  receive({type:'codexState',streamId:'shared',model:astra,busy:false,entries:[]});
+  assert.equal(guideMode.getAttribute('aria-busy'),'false');
+  assert.equal(workMode.getAttribute('aria-busy'),'false');
+  assert.ok(!guideLabel.classList.contains('is-running'));
+  assert.ok(!workLabel.classList.contains('is-running'));
 });
 
 test('contextual help keeps the underlying dialog, draft and effort intact', async t => {

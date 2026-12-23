@@ -18,7 +18,7 @@ Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appeara
 - **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.
 - The **Usage** icon beside **Settings** shows local activity while Guide and Work keep running. Press Escape or select Usage again to return to your draft.
 
-Guide and Work can run at the same time. Each busy mode shows **Active**. Both routes stream into one conversation. Below the draft, select the speech bubble for Guide or the briefcase for Work. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
+Guide and Work can run at the same time. Each busy mode gets a subtle running indicator while both routes stream into one conversation. Below the draft, select the speech bubble for Guide or the briefcase for Work. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
 
 Paste a screenshot into the message field in either mode. You can preview or remove it before sending and add text if you like. The selected model must support images. Cona accepts up to four PNG, JPEG or WebP images totalling 5 MiB per message.
 

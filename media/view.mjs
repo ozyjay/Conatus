@@ -357,7 +357,8 @@ function renderAdvice() {
     if (advice.question) text = 'Clarify goal';
     else if (modelChange) text = 'Suggest model';
     else text = advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
-    announcement = modelChange ? 'Suggest ' + recommended.name + ' · ' + label + '.' : text + '.';
+    const showPair = recommended && (modelChange || (composer.mode === 'chat' && sessions.assessment.enabled && advice.effort));
+    announcement = showPair ? 'Suggest ' + recommended.name + ' · ' + label + '.' : text + '.';
   } else if (checking) {
     text = 'Checking…';
     announcement = 'Checking draft.';
@@ -394,7 +395,9 @@ function openDetails() {
   openAdvice = composer.advice;
   if (!openAdvice) return;
   const model = composer.recommendedModel(openAdvice);
-  const recommendation = [model?.id !== composer.model.id && model?.name, effortLabels[openAdvice.effort]].filter(Boolean).join(' · ');
+  const modelChange = model && model.id !== composer.model.id;
+  const showPair = model && (modelChange || (composer.mode === 'chat' && sessions.assessment.enabled));
+  const recommendation = [showPair && model.name, effortLabels[openAdvice.effort]].filter(Boolean).join(' · ');
   byId('effort-title').textContent = openAdvice.effort
     ? 'Cona suggests ' + recommendation : 'Cona has a question';
   summary.replaceChildren();
@@ -408,7 +411,6 @@ function openDetails() {
     ? 'Edit your draft, then select Check draft again.'
     : 'Edit your draft to check it again.';
   if (openAdvice.effort) {
-    const modelChange = model && model.id !== composer.model.id;
     const factors = openAdvice.factors ?? [];
     const reasons = modelChange ? [...new Set([openAdvice.reason, ...factors])] : factors;
     for (const [name, value] of [

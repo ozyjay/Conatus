@@ -8,6 +8,7 @@
 
 - Added automatic local Qwen4 routing for Guide, Work, research and reviews, with optional public search through SearXNG.
 - Added live activity in both modes.
+- Added a compact running indicator to Guide and Work mode controls.
 - Added the latest automated Work outcome and a next-step hint to Guide.
 - Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
 - Added Usage with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
