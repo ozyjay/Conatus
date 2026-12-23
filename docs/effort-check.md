@@ -79,7 +79,7 @@ For debugging, choose **Conatus** in the VS Code **Output** panel. The log recor
 Codex shows live task status below the task model, including waiting for a response, automatic retries, thinking, writing, tool activity and approval requests. Status clears when the task ends. Stop remains available during automatic retries.
 
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the Send control and the effort selector when visible. Purpose and work are visible on demand.
-- The active mode is visible and determines where Send goes. Guide sends a conversational request. Work sends a workspace agent request. A running Guide or Work session adds a compact visual indicator to its mode control without adding text.
+- The selected mode is highlighted and determines where Send goes. Guide sends a conversational request. Work sends a workspace agent request. A running session adds a dot to its mode icon and includes “running” in the control’s accessible name.
 - A changed draft, mode, model or completed conversation history makes older advice ineligible for application. Empty drafts hide the chip.
 - Applying advice updates the effort selector. Keeping the current selection or sending while advice is pending are both valid.
 - Use the same rubric in both modes. A clear task gets the lowest suitable effort supported by the selected reply or task model, with a brief rationale. If its supported levels are unknown, show no effort recommendation. Material ambiguity gets one useful question.

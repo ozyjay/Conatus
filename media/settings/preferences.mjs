@@ -40,11 +40,12 @@ export function renderRoute({modeInputs, correction, composer, chat, codex}) {
   const running = {chat: !!chat.busy, codex: !!codex.busy};
   for (const input of modeInputs) {
     const active = running[input.value] ?? false;
+    const name = input.value === 'codex' ? 'Work' : 'Guide';
     const label = input.closest('label');
     input.checked = input.value === composer.mode;
-    input.setAttribute('aria-busy', String(active));
+    input.setAttribute('aria-label', active ? `${name} — running` : name);
     label?.classList.toggle('is-running', active);
-    if (label) label.title = active ? `${input.value === 'codex' ? 'Work' : 'Guide'} is running` : input.value === 'codex' ? 'Work' : 'Guide';
+    if (label) label.title = active ? `${name} is running` : name;
   }
   byId('unlink-correction').hidden = !correction;
   const interaction = composer.advice?.interaction;

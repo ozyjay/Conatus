@@ -220,7 +220,7 @@ export function usagePanel(post) {
   }
   function activity(guide,work) {
     const running = el('running');
-    const text = [guide && 'Guide active',work && 'Work running'].filter(Boolean).join(' · ');
+    const text = [guide && 'Guide running',work && 'Work running'].filter(Boolean).join(' · ');
     if (running.textContent !== text) running.textContent = text;
     running.hidden = !text;
   }
