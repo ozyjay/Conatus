@@ -660,6 +660,33 @@ pre, code { font-family: inherit; }
 
 #composer:focus-within { border-color: var(--focus); }
 
+#pasted-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 3px 0;
+  padding: 0;
+  list-style: none;
+}
+
+#pasted-images li { position: relative; }
+#pasted-images img {
+  display: block;
+  width: 54px;
+  height: 44px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#pasted-images button {
+  position: absolute;
+  inset: 2px 2px auto auto;
+  min-height: 22px;
+  min-width: 22px;
+  padding: 0;
+}
+#image-notice, .turn-images { color: var(--muted); font-size: 0.9em; }
+
 textarea {
   display: block;
   width: 100%;

@@ -50,6 +50,8 @@ interface SidebarElements {
   'attachment': HTMLElementTagNameMap['div'];
   'review-context': HTMLElementTagNameMap['button'];
   'remove-context': HTMLElementTagNameMap['button'];
+  'pasted-images': HTMLElementTagNameMap['ul'];
+  'image-notice': HTMLElementTagNameMap['p'];
   'draft': HTMLElementTagNameMap['textarea'];
   'guide-live': HTMLElementTagNameMap['small'];
   'work-live': HTMLElementTagNameMap['small'];

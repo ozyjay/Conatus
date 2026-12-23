@@ -92,9 +92,9 @@ export function createConversation({composer, handover, research, draftField, pe
 
   function updateControls() {
     for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (turns.querySelectorAll('.restore-draft:not([hidden])'))) {
-      button.disabled = !!composer.draft.trim() || !!isPending();
+      button.disabled = !!composer.draft.trim() || !!composer.images.length || !!isPending();
     }
-    starters.hidden = !!composer.draft.trim();
+    starters.hidden = !!composer.draft.trim() || !!composer.images.length;
   }
 
   function renderConversation({chat, codex}) {
@@ -151,6 +151,11 @@ export function createConversation({composer, handover, research, draftField, pe
       const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
       const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
       if (draft.textContent !== display) draft.textContent = display;
+      draft.hidden = !display;
+      const images = /** @type {HTMLElement} */ (item.querySelector('.turn-images'));
+      images.hidden = !entry.imageCount;
+      const imageLabel = entry.imageCount === 1 ? '1 pasted image' : entry.imageCount + ' pasted images';
+      if (!images.hidden && images.textContent !== imageLabel) images.textContent = imageLabel;
       item.dataset.status = entry.status ?? '';
       const provider = entry.localReview ? 'Local review' : entry.ollama ? 'Ollama' : work ? 'Codex' : 'ChatGPT';
       const phase = entry.status === 'completed' ? provider : turnPhases[entry.status] ?? 'Saved locally';
@@ -166,10 +171,11 @@ export function createConversation({composer, handover, research, draftField, pe
       if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
       error.hidden = !entry.error;
       const restore = /** @type {HTMLButtonElement} */ (item.querySelector('.restore-draft'));
-      restore.hidden = !work || entry.status !== 'failed';
-      restore.disabled = !!composer.draft.trim() || !!isPending();
+      restore.hidden = !work || entry.status !== 'failed' || !entry.draft.trim();
+      restore.disabled = !!composer.draft.trim() || !!composer.images.length || !!isPending();
+      restore.title = entry.imageCount ? 'Paste the images again after restoring the draft' : '';
       restore.onclick = restore.hidden ? null : () => {
-        if (composer.draft.trim() || isPending()) return;
+        if (composer.draft.trim() || composer.images.length || isPending()) return;
         if (composer.mode !== 'codex') switchMode('codex');
         draftField.value = entry.draft;
         draftField.focus();

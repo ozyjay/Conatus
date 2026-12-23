@@ -68,7 +68,7 @@ function createConversationHandlers({
   function send(message) {
     if (message.type === 'codexSend' && typeof message.baseModelId === 'string' &&
         typeof message.modelId === 'string' && typeof message.effort === 'string' &&
-        Number.isSafeInteger(message.requestId) && typeof message.draft === 'string' && message.draft.trim())
+        Number.isSafeInteger(message.requestId) && typeof message.draft === 'string' && (message.draft.trim() || message.images !== undefined))
       return sendSelectedWorkModel(message);
     sendMessage(message);
   }

@@ -4,6 +4,8 @@
 
 export class Composer {
   draft = '';
+  /** @type {{url:string, size:number}[]} */
+  images = [];
   /** @type {Advice | null} */
   advice = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -14,7 +16,7 @@ export class Composer {
   /** @type {{id:string} | undefined} */
   correction;
   /** @type {{requestId:number, turn:{mode:string, draft:string, effort:string, modelId?:string, baseModelId?:string},
-   *   attachmentId?:string, correction?:{id:string}, revision:number, effortRevision:number} | undefined} */
+   *   images:{url:string, size:number}[], attachmentId?:string, correction?:{id:string}, revision:number, effortRevision:number} | undefined} */
   pendingSubmission;
 
   /**
@@ -128,13 +130,19 @@ export class Composer {
     this.scheduleAssessment();
   }
 
+  /** @param {{url:string, size:number}[]} images */
+  setImages(images) {
+    this.images = images;
+    this.scheduleAssessment();
+  }
+
   /** @param {number} requestId @param {{draft:string, attachmentId?:string}} [submission] */
   prepareSubmission(requestId, { draft, attachmentId } = { draft: this.draft }) {
-    if (this.pendingSubmission || !this.draft.trim()) return null;
+    if (this.pendingSubmission || (!this.draft.trim() && !this.images.length)) return null;
     const turn = { mode: this.mode, draft, effort: this.effort, ...(this.model.id !== undefined && {modelId:this.model.id}),
       ...(this.draftModel && {baseModelId:this.baseModel.id}) };
     this.pendingSubmission = {
-      requestId, turn, attachmentId, correction: this.correction,
+      requestId, turn, attachmentId, images: this.images, correction: this.correction,
       revision: this.revision, effortRevision: this.effortRevision,
     };
     return this.pendingSubmission;
@@ -147,6 +155,7 @@ export class Composer {
     if (!submission || !accepted) return;
 
     const { revision, effortRevision, correction } = submission;
+    this.images = this.images.filter(image => !submission.images.includes(image));
     const correctionConsumed = !!correction && correction === this.correction;
     if (correctionConsumed) this.correction = undefined;
     const restoreModel = !!this.draftModel && effortRevision === this.effortRevision;
@@ -167,14 +176,14 @@ export class Composer {
     this.applied = false;
     this.advice = null;
     this.assessmentState = 'idle';
-    if (this.assessmentTrigger === 'automatic' && this.draft.trim()) {
+    if (this.assessmentTrigger === 'automatic' && this.draft.trim() && !this.images.length) {
       this.pendingAssessment = setTimeout(() => void this.checkDraft(), this.delay);
     }
     this.onChange();
   }
 
   async checkDraft() {
-    if (!this.draft.trim() || this.assessmentState === 'checking' || this.advice) return;
+    if (!this.draft.trim() || this.images.length || this.assessmentState === 'checking' || this.advice) return;
     clearTimeout(this.pendingAssessment);
     this.pendingAssessment = undefined;
     const controller = new AbortController();

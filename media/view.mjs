@@ -8,6 +8,7 @@ import { effortLabels } from './assessment/assessment.mjs';
 import { createDraftController } from './composer/draft-controller.mjs';
 import { createSessionController, disconnectedModel } from './composer/session-controller.mjs';
 import { Composer } from './composer/composer.mjs';
+import { bindPastedImages } from './composer/pasted-images.mjs';
 import { createConversation } from './conversation/conversation.mjs';
 import { createPreferences, renderRoute } from './settings/preferences.mjs';
 
@@ -169,6 +170,9 @@ const sessions = createSessionController({
 const drafts = createDraftController({
   composer, sessions, checks, handover, post, nextRequestId: () => ++nextRequestId,
 });
+const pastedImages = bindPastedImages({
+  draft:draftField, preview:byId('pasted-images'), notice:byId('image-notice'), composer, render,
+});
 const timeline = createConversation({composer, handover, research, draftField, persist, switchMode,
   isPending:() => !!composer.pendingSubmission, post:message => vscode.postMessage(message)});
 function renderConversation() {
@@ -213,7 +217,8 @@ function render() {
     ? 'Uses the default for this model'
     : 'Thinking effort';
   draftField.placeholder = isCodex ? 'Give Cona a workspace task…' : 'Ask Cona…';
-  send.disabled = !drafts.canSend();
+  pastedImages.render();
+  send.disabled = pastedImages.reading || !drafts.canSend();
   send.hidden = session.busy;
   const local = assessment.ollama;
   const destination = isCodex ? 'Codex' : local ? 'Ollama' : 'ChatGPT';
@@ -336,7 +341,7 @@ function persist() {
 
 function renderAdvice() {
   const { advice } = composer;
-  const manual = composer.assessmentTrigger === 'manual' && !!composer.draft.trim();
+  const manual = composer.assessmentTrigger === 'manual' && !!composer.draft.trim() && !composer.images.length;
   const checking = composer.assessmentState === 'checking';
   const checked = composer.assessmentState === 'noAdvice';
   const failure = checked ? assessmentMessages[checks.error] : '';
@@ -594,10 +599,11 @@ document.addEventListener('linkCorrection', event => {
 });
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
-  if (!usage.visible && drafts.send()) render();
+  if (!usage.visible && !pastedImages.reading && drafts.send()) render();
 });
 newConversation.addEventListener('click', () => {
   handover.remove();
+  pastedImages.clear();
   vscode.postMessage({ type: 'conversationNew' });
   draftField.value = '';
   sessions.useMode(composer.mode);

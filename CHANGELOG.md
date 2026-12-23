@@ -4,6 +4,8 @@
 
 ### Added
 
+- Paste images into the Guide and Work composer, with a preview and an individual remove control before sending.
+
 - Added automatic local Qwen4 routing for Guide, Work, research and reviews, with optional public search through SearXNG.
 - Added live activity in both modes.
 - Added the latest automated Work outcome and a next-step hint to Guide.

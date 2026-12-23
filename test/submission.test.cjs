@@ -22,6 +22,22 @@ test('ordinary Guide and Work messages dispatch directly without handover', () =
   }
 });
 
+test('image-only sends validate attachments at the host boundary', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAarVyFEAAAAASUVORK5CYII=';
+  const message = {...request, draft:''};
+  for (const images of [[], [png, png, png, png, png], ['https://example.test/photo.png'],
+    [png.replace('image/png', 'image/jpeg')], ['data:image/png;base64,' + 'A'.repeat(7 * 1024 * 1024)]]) {
+    assert.equal(submit({...message, images}, chat, codex, never), false);
+  }
+  const sessions = {...never, chat:{send(draft, effort, context, task, options) {
+    assert.equal(draft, '');
+    assert.equal(effort, 'low');
+    assert.deepEqual(options.images, [png]);
+    return true;
+  }}};
+  assert.equal(submit({...message, images:[png]}, chat, codex, sessions), true);
+});
+
 test('reviewed context carries its origin and is restored only on rejection', () => {
   const message = { ...request, attachmentId: 'reviewed', correction: 'task', checkId: 8,
     recommendation: 'low', applied: true };

@@ -37,7 +37,7 @@ class ConversationStream {
         const firstAt = firstTime(record);
         if (firstAt < group.firstAt) {
           group.firstAt = firstAt;
-          group.label = first.draft.trim().replace(/\s+/g, ' ').slice(0, 80);
+          group.label = first.draft.trim().replace(/\s+/g, ' ').slice(0, 80) || (first.imageCount ? 'Pasted image' : '');
         }
         groups.set(id, group);
       }

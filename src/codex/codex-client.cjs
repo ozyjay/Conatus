@@ -120,9 +120,13 @@ class CodexClient {
   read(threadId) { return this.call('thread/read', {threadId, includeTurns:true}, r =>
     object(r.thread) && r.thread.id === threadId && Array.isArray(r.thread.turns) && r.thread.turns.every(/** @param {unknown} t */ t => object(t) && validTurn(t) && Array.isArray(t.items))); }
   /** @param {string} threadId @param {string} model @param {string} text
-   * @param {import('codex-protocol/ReasoningEffort').ReasoningEffort|''} effort @param {string} [clientUserMessageId] */
-  turn(threadId, model, text, effort, clientUserMessageId) {
-    return this.call('turn/start', {threadId, model, input:[{type:'text', text, text_elements:[]}],
+   * @param {import('codex-protocol/ReasoningEffort').ReasoningEffort|''} effort @param {string} [clientUserMessageId]
+   * @param {string[]} [images] */
+  turn(threadId, model, text, effort, clientUserMessageId, images = []) {
+    /** @type {import('codex-protocol/v2/UserInput').UserInput[]} */
+    const input = text.trim() || !images.length ? [{type:'text', text, text_elements:[]}] : [];
+    for (const url of images) input.push({type:'image', url});
+    return this.call('turn/start', {threadId, model, input,
       ...(effort && {effort}), ...(clientUserMessageId && {clientUserMessageId})}, r => validTurn(r.turn));
   }
   /** @param {string} threadId @param {string} turnId */

@@ -12,7 +12,7 @@ async function localChatModel(tag, signal) {
   const efforts = levels.filter(value => values.includes(value));
   return {id:'ollama/' + tag, tag, name:tag, efforts,
     defaultEffort:efforts.includes(info.thinking?.default) ? info.thinking.default : efforts[0] ?? '',
-    tools:info.capabilities.includes('tools')};
+    tools:info.capabilities.includes('tools'), vision:info.capabilities.includes('vision')};
 }
 
 async function checkLocalChatModel(tag, effort, signal, requireTools) {
@@ -37,7 +37,12 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
     guideInstructions(research?.access, !!research?.editFile),
     diagramInstructions,
   ];
-  const messages = [{role:'system',content:instructions.join('\n')}, ...history];
+  const hasImages = history.some(message => message.imageUrls?.length);
+  const messages = [{role:'system',content:instructions.join('\n')}, ...history.map(message => {
+    if (!message.imageUrls) return message;
+    const {imageUrls, ...fields} = message;
+    return {...fields, images:imageUrls.map(url => url.slice(url.indexOf(',') + 1))};
+  })];
   const functions = new Map();
   for (const group of research?.tools ?? []) {
     if (!['workspace','conatus_clock'].includes(group.name)) continue;
@@ -49,6 +54,7 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
   for (let round = 0; round <= maxResearchRounds + 1; round++) {
     const searching = !!search && round === 0;
     const current = await checkLocalChatModel(model.tag, effort, signal, searching);
+    if (hasImages && !current.vision) throw localModelError(model.tag, 'ollama_no_vision');
     const finalRound = round === maxResearchRounds;
     if (finalRound && !repairing) messages.push({role:'user', content:
       'The tool limit has been reached. Answer my original request now using the evidence gathered. State any gaps or uncertainty.'});

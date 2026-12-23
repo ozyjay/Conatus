@@ -21,7 +21,7 @@ export function createDraftController({ composer, sessions, checks, handover, ne
   }
 
   function canSend() {
-    if (!composer.draft.trim() || composer.pendingSubmission) return false;
+    if ((!composer.draft.trim() && !composer.images.length) || composer.pendingSubmission) return false;
     const { chat, codex, assessment, changingChatModel, changingCodexModel } = sessions;
     return composer.mode === 'codex'
       ? !!codex.model && !codex.busy && !codex.needsLogin && !changingCodexModel
@@ -32,10 +32,11 @@ export function createDraftController({ composer, sessions, checks, handover, ne
     if (!canSend()) return false;
     const submission = composer.prepareSubmission(nextRequestId(), currentDraft().submission);
     if (!submission) return false;
-    const { turn, requestId, attachmentId, correction } = submission;
+    const { turn, requestId, attachmentId, correction, images } = submission;
     post({
       type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
       ...(attachmentId && { attachmentId }),
+      ...(images.length && { images:images.map(image => image.url) }),
       modelId: turn.modelId,
       ...(turn.baseModelId !== undefined && {baseModelId:turn.baseModelId}),
       requestId,

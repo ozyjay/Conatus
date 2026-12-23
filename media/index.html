@@ -113,6 +113,8 @@
       <button type="button" id="review-context"></button>
       <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
     </div>
+    <ul id="pasted-images" aria-label="Pasted images" hidden></ul>
+    <p id="image-notice" role="status" hidden></p>
     <textarea id="draft" aria-label="Message Cona" rows="3"></textarea>
     <div class="toolbar">
       <fieldset class="mode" aria-label="Conversation mode">
@@ -163,6 +165,7 @@
     <li class="turn">
       <div class="turn-user">
         <p class="turn-text turn-draft"></p>
+        <p class="turn-images" hidden></p>
         <details class="turn-context" hidden><summary></summary><p></p></details>
       </div>
       <div class="turn-output">

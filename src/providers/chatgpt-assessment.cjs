@@ -246,8 +246,16 @@ class ChatGptConnection {
 
   async reply(model, history, effort, signal, onDelta, research, onUsage, review) {
     return this.withClient(signal, 120000, async (client, deadline, refresh) => {
+      const input = history.map(message => {
+        if (!message.imageUrls) return message;
+        const {role, content, imageUrls} = message;
+        return {role, content:[
+          ...(content.trim() ? [{type:'input_text', text:content}] : []),
+          ...imageUrls.map(image_url => ({type:'input_image', image_url, detail:'auto'})),
+        ]};
+      });
       const params = {
-        model: model.id, input: history,
+        model: model.id, input,
         instructions: review ? guideReviewInstructions : [
           'You are a conversational assistant in Conatus. Use Australian English.',
           guideInstructions(research?.access, !!research?.editFile),

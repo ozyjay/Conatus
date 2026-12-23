@@ -52,7 +52,9 @@ function resolveModel(config, models, accountType) {
   const modelDefault = documentedEfforts ? 'medium' : selected?.defaultReasoningEffort;
   const defaultEffort = [config.model_reasoning_effort, modelDefault, efforts[0]]
     .find(effort => efforts.includes(effort)) ?? '';
-  return { id, name: selected?.displayName ?? id, efforts, defaultEffort, ...(unavailableModel ? { unavailableModel } : {}) };
+  return { id, name: selected?.displayName ?? id, efforts, defaultEffort,
+    ...(selected?.inputModalities && {vision:selected.inputModalities.includes('image')}),
+    ...(unavailableModel ? { unavailableModel } : {}) };
 }
 
 function modelRejected(message) {
@@ -315,7 +317,8 @@ class CodexSession {
       return false;
     }
     const startedAt = this.nextConversationTurn?.() ?? Date.now();
-    const entry = { id:randomUUID(), startedAt, ...(this.ollama && {ollama:this.ollama}), draft, modelId:model.id, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
+    const entry = { id:randomUUID(), startedAt, ...(this.ollama && {ollama:this.ollama}), draft, modelId:model.id, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [],
+      ...(options.images?.length && {imageCount:options.images.length}) };
     const context = task ? undefined : this.conversationContext?.();
     if (context) entry.streamThrough = context.through;
     const active = { entry, task, options, started:Date.now(), model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
@@ -367,9 +370,13 @@ class CodexSession {
       }
       if (this.ollama) {
         const {checkLocalChatModel} = require('../providers/ollama-chat.cjs');
-        await checkLocalChatModel(this.ollama, effort, AbortSignal.timeout(5000), true);
+        const local = await checkLocalChatModel(this.ollama, effort, AbortSignal.timeout(5000), true);
         if (this.active !== active) return;
         if (active.cancelled) return this.finish(active, 'interrupted');
+        if (active.entry.imageCount && !local.vision)
+          return this.finish(active, 'failed', 'This Ollama model cannot read images. Select a vision-capable model and paste the image again.');
+      } else if (active.entry.imageCount && active.model.vision === false) {
+        return this.finish(active, 'failed', 'This Codex model cannot read images. Select a vision-capable model and paste the image again.');
       }
       if (!this.threadId) {
         const result = await client.start(this.cwd, active.model.id, this.developerInstructions ?? workInstructions);
@@ -395,7 +402,7 @@ class CodexSession {
       active.baseline = this.tokenTotal;
       this.tokenTotal = undefined;
       active.dispatched = true;
-      const { turn } = await client.turn(this.threadId, active.model.id, draft, effort, active.task?.id);
+      const { turn } = await client.turn(this.threadId, active.model.id, draft, effort, active.task?.id, active.options?.images);
       if (this.active === active && turn.status === 'inProgress') {
         active.turnId = turn.id;
         active.task?.running(active.turnId);

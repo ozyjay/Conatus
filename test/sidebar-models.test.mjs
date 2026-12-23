@@ -70,6 +70,58 @@ async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) 
   return { messages, receive, element, change, edit, astra, sol, mini, state };
 }
 
+test('pasted images preview, survive rejection and go only to the selected send route', async t => {
+  const {messages, receive, element, edit} = await openSidebar(t);
+  receive({ type:'codexState', model:{id:'work', name:'Work model', efforts:['high'], defaultEffort:'high'}, entries:[] });
+  const draft = element('draft');
+  const preview = element('pasted-images');
+  const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAarVyFEAAAAASUVORK5CYII=', 'base64'));
+  async function pasteImage() {
+    const event = new window.Event('paste', {cancelable:true});
+    Object.defineProperty(event, 'clipboardData', {value:{files:[new window.File([png], 'screenshot.png', {type:'image/png'})]}});
+    assert.equal(draft.dispatchEvent(event), false);
+    await new Promise(resolve => {
+      const observer = new window.MutationObserver(() => {
+        observer.disconnect();
+        resolve(undefined);
+      });
+      observer.observe(preview, {childList:true});
+    });
+  }
+  edit('What is wrong here?');
+  element('effort-check').click();
+  const check = messages.findLast(message => message.type === 'assessmentRequest');
+  assert.ok(check);
+  await pasteImage();
+  receive({type:'assessmentResult', requestId:check.requestId, result:{advice:{effort:'low', purpose:'Explain'}}});
+  await Promise.resolve();
+  assert.equal(element('effort-check').hidden, true);
+  assert.equal(draft.value, 'What is wrong here?');
+  const image = preview.querySelector('img')?.src;
+  assert.match(image ?? '', /^data:image\/png;base64,/);
+  element('composer').dispatchEvent(new window.Event('submit'));
+  const guide = messages.findLast(message => message.type === 'chatSend');
+  assert.deepEqual(guide?.images, [image]);
+  assert.equal(guide?.effort, 'medium');
+  receive({type:'submission', requestId:guide?.requestId, accepted:false});
+  assert.equal(preview.querySelectorAll('img').length, 1);
+  preview.querySelector('button')?.click();
+  assert.equal(preview.hidden, true);
+  assert.equal(draft.value, 'What is wrong here?');
+
+  edit('');
+  await pasteImage();
+  /** @type {HTMLInputElement | null} */ (document.querySelector('[name="mode"][value="codex"]'))?.click();
+  element('composer').dispatchEvent(new window.Event('submit'));
+  const work = messages.findLast(message => message.type === 'codexSend');
+  assert.deepEqual(work?.images, [image]);
+  assert.equal(work?.draft, '');
+  assert.equal(work?.effort, 'high');
+  await pasteImage();
+  receive({type:'submission', requestId:work?.requestId, accepted:true});
+  assert.equal(preview.querySelectorAll('img').length, 1);
+});
+
 test('Guide sends the recommended reply model and effort only after applying them', async t => {
   const {messages, receive, element, edit, astra, sol, mini, state} = await openSidebar(t);
   receive({...state, modelPreference:sol.id, modelId:sol.id, model:sol.name});

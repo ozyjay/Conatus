@@ -1,3 +1,5 @@
+const { validImages } = require('./images.cjs');
+
 /** @typedef {{id: string} | null | undefined} SubmissionModel */
 
 /** @typedef {{draftModel?:(id:string)=>SubmissionModel,
@@ -17,8 +19,10 @@
  */
 function submit(message, chatModel, codexModel, sessions, handover, beforeSend) {
   if (message?.type !== 'chatSend' && message?.type !== 'codexSend') return;
-  if (typeof message.draft !== 'string' || !message.draft.trim() ||
+  if (typeof message.draft !== 'string' || (!message.draft.trim() && message.images === undefined) ||
       typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
+  const { images } = message;
+  if (images !== undefined && !validImages(images)) return false;
 
   const mode = message.type === 'chatSend' ? 'chat' : 'codex';
   const model = mode === 'chat' ? chatModel : codexModel;
@@ -35,6 +39,7 @@ function submit(message, chatModel, codexModel, sessions, handover, beforeSend) 
   const linked = mode === 'chat' && correction &&
     sessions.chat.tasks?.().some(task => task.id === correction && task.summary);
   const options = { recommendation, applied, checkId, origin: context?.origin, ...(linked ? { correction } : {}),
+    ...(images && { images }),
     ...(override && {modelId:message.modelId}) };
   const accepted = sessions[mode].send(message.draft, message.effort, context?.attachment, undefined, options);
   if (!accepted) context?.restore();

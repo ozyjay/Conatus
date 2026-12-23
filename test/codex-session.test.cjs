@@ -55,6 +55,26 @@ test('listed models still use their advertised effort options', () => {
   assert.equal(resolveModel({ model_reasoning_effort: 'medium' }, catalogue).defaultEffort, 'low');
 });
 
+test('Work sends pasted images on turn/start and saves only their count', async () => {
+  const calls = [];
+  const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});
+  session.configureModels({model:'listed'}, [{...catalogue[0], inputModalities:['text', 'image']}]);
+  session.cwd = process.cwd();
+  session.server = {async request(method, params) {
+    calls.push({method, params});
+    if (method === 'thread/start') return {thread:{id:'thread'}};
+    return {turn:{id:'turn', status:'inProgress'}};
+  }};
+  const url = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal(session.send('', 'high', undefined, undefined, {images:[url]}), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.at(-1), {method:'turn/start', params:{
+    threadId:'thread', model:'listed', effort:'high', input:[{type:'image', url}],
+  }});
+  assert.equal(session.snapshot().entries[0].imageCount, 1);
+  assert.equal(JSON.stringify(session.snapshot()).includes(url), false);
+});
+
 test('an unlisted OpenAI model uses documented efforts with API key authentication', () => {
   const model = 'gpt-6.2-sol';
   const config = { model, model_provider: 'openai', model_reasoning_effort: 'high' };

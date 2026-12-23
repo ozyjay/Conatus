@@ -492,3 +492,16 @@ test('Chat response length guides prose independently of reasoning effort', asyn
   assert.doesNotMatch(body.instructions,/Plan title:|in depth|fenced mermaid block/);
   assert.equal(body.reasoning.effort,'high');
 });
+
+test('Guide passes pasted images as Responses API image inputs', async () => {
+  const service = new ChatGptConnection({}, () => {});
+  const image_url = 'data:image/png;base64,iVBORw0KGgo=';
+  service.withClient = (signal, timeout, run) => run({responses:{async *create(params) {
+    assert.deepEqual(params.input, [
+      {role:'user', content:[{type:'input_text', text:'Explain this'}, {type:'input_image', image_url, detail:'auto'}]},
+    ]);
+    yield {type:'response.completed',response:{output:[]}};
+  }}}, signal);
+  await service.reply({id:'fixture'}, [{role:'user', content:'Explain this', imageUrls:[image_url]}],
+    'high', new AbortController().signal);
+});

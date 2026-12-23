@@ -66,6 +66,7 @@ const modelRecovery = {
   ollama_non_local: 'Choose a local completion model or restore this tag to a local completion model.',
   ollama_model_unavailable: 'Check that Ollama is running on 127.0.0.1:11434, then retry.',
   ollama_no_tools: 'This model lacks tool support. Restore the profile or select a tool-capable local model. In Guide, you can turn off Web search to use local evidence.',
+  ollama_no_vision: 'This model cannot read images. Select a vision-capable model and paste the image again.',
   ollama_unsupported_effort: 'The selected thinking effort is unavailable. Choose a supported effort or restore the profile.',
 };
 

@@ -36,6 +36,7 @@ const diagnosticCodes = new Set([
   'ollama_unavailable', 'ollama_stream_error', 'ollama_length', 'ollama_interrupted',
   'ollama_round_limit', 'ollama_batch_limit', 'ollama_tools_disabled', 'ollama_unknown_tool',
   'ollama_missing_model', 'ollama_non_local', 'ollama_model_unavailable', 'ollama_no_tools', 'ollama_unsupported_effort',
+  'ollama_no_vision',
   'searxng_unavailable', 'ollama_search_permission',
 ]);
 
@@ -70,6 +71,8 @@ function localSearchDecision(route, continuing, attachment, web) {
 class ChatSession {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   #streamTimer;
+  /** @type {{entryId:string, modelId:string, urls:string[]} | undefined} */
+  #recentImages;
 
   /** @type {(() => string | false | undefined) | undefined} */
   workspace;
@@ -139,6 +142,7 @@ class ChatSession {
 
   get continuationId() {
     const entry = this.entries.at(-1);
+    if (entry?.imageCount && this.#recentImages?.entryId !== entry.id) return;
     if (!this.active && !entry?.reviewTask && ['failed', 'interrupted'].includes(entry?.status) && entry.reply?.trim()) {
       return this.attempt;
     }
@@ -189,6 +193,11 @@ class ChatSession {
     const route = local?.automatic ? guideRoute(entry.draft, entry.reviewTask || options.reviewPrompt) : undefined;
     const tag = (route && continuing && entry.ollama) || route?.tag || local?.tag;
     const model = tag && tag !== selected.tag ? {...selected, id:'ollama/' + tag, tag, name:tag} : selected;
+    const images = options.images ?? (continuing && this.#recentImages?.entryId === entry.id ? this.#recentImages?.urls : undefined);
+    const recent = this.#recentImages;
+    function userMessage(content, imageUrls) {
+      return {role:'user', content, ...(imageUrls && {imageUrls})};
+    }
 
     const entryForReview = entry.reviewTask;
     const tasks = this.tasks?.() ?? [];
@@ -200,19 +209,26 @@ class ChatSession {
       if (entry.status !== 'completed') return [];
       if (mode === 'codex' && entry.taskId) return shared.filter(task => task.id === entry.taskId).map(taskResult);
       if (!entry.reply?.trim()) return [];
+      const imageUrls = !images && !options.reviewPrompt && mode === 'chat' && recent &&
+        recent.entryId === entry.id && recent.modelId === model.id ? recent.urls : undefined;
+      const content = mode === 'chat' ? turnText(entry) : entry.draft;
       return [
-        {role:'user', content:mode === 'chat' ? turnText(entry) : entry.draft},
+        userMessage(content || (entry.imageCount && !imageUrls ? '[Pasted image]' : ''), imageUrls),
         {role:'assistant', content:entry.reply},
         ...shared.filter(task => mode === 'chat' && task.index === index && !workTasks.has(task.id)).map(taskResult),
       ];
     });
-    history.push({ role: 'user', content: options.reviewPrompt ?? turnText(entry) });
+    history.push(userMessage(options.reviewPrompt ?? turnText(entry), images));
     if (continuing) {
       history.push({ role: 'assistant', content: entry.reply }, {
         role: 'user',
         content: 'Continue your interrupted answer exactly where it stopped. Return only the remaining text, including any necessary leading whitespace. Do not repeat or introduce the continuation.',
       });
     } else {
+      if (images) {
+        entry.imageCount = images.length;
+        this.#recentImages = {entryId:entry.id, modelId:model.id, urls:images};
+      }
       entry.startedAt = this.nextConversationTurn?.() ?? Date.now();
       this.entries.push(entry);
     }
@@ -254,7 +270,7 @@ class ChatSession {
     let toolCalls = 0;
     /** @type {Research | undefined} */
     let research;
-    const searchDecision = local && localSearchDecision(route, continuationRevision !== undefined, entry.attachment, this.access.web);
+    const searchDecision = local && localSearchDecision(route, continuationRevision !== undefined, entry.attachment || entry.imageCount, this.access.web);
     try {
       const access = this.access;
       const root = this.workspace?.();
@@ -370,6 +386,7 @@ class ChatSession {
     if (this.active) return;
     this.resetAccess(record ? 'conversation restored' : 'new conversation');
     this.entries = record?.entries ?? [];
+    this.#recentImages = undefined;
     this.historyRevision++;
     this.attempt++;
     this.conversationRevision++;

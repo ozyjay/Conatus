@@ -9,6 +9,23 @@ const {qwenProfiles} = require('../src/providers/local-routing.cjs');
 const tag = 'example:local';
 const info = {capabilities:['completion','tools'], thinking:{values:[false,'low','high'],default:'high'}};
 
+test('Ollama Guide requires vision and sends image bytes to its local model', async t => {
+  const signal = new AbortController().signal;
+  let vision = false;
+  t.mock.method(global, 'fetch', async (url, options) => {
+    if (url.endsWith('/show')) return Response.json(vision ? {...info, capabilities:[...info.capabilities, 'vision']} : info);
+    assert.ok(vision);
+    assert.deepEqual(JSON.parse(options.body).messages.at(-1), {role:'user', content:'', images:['iVBORw0KGgo=']});
+    return Response.json({message:{content:'A screenshot'}, done:true});
+  });
+  const model = await localChatModel(tag, signal);
+  const history = [{role:'user', content:'', imageUrls:['data:image/png;base64,iVBORw0KGgo=']}];
+  const reply = () => replyLocal(model, history, 'low', signal, () => {}, undefined, 'balanced');
+  await assert.rejects(reply, {code:'ollama_no_vision'});
+  vision = true;
+  assert.equal(await reply(), 'A screenshot');
+});
+
 test('local Chat streams selected effort, restricts tools and rechecks each round', async t => {
   const signal = new AbortController().signal;
   const requests = [];

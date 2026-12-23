@@ -233,6 +233,31 @@ test('Chat sends the selected effort and completed Chat history, discarding stop
   assert.equal(chat.snapshot().historyRevision, 3);
 });
 
+test('Guide reuses the latest pasted images in memory and restores text-only history', async () => {
+  const histories = [];
+  const connection = {
+    chatModel:{id:'vision', efforts:['low']},
+    async reply(model, history) {
+      histories.push(history);
+      return 'Image reply';
+    },
+  };
+  const chat = new ChatSession(connection, () => {});
+  const image = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal(chat.send('', 'low', undefined, undefined, {images:[image]}), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(histories[0], [{role:'user', content:'', imageUrls:[image]}]);
+  assert.equal(chat.snapshot().entries[0].imageCount, 1);
+  assert.equal(JSON.stringify(chat.snapshot()).includes(image), false);
+  assert.equal(chat.send('What else is visible?', 'low'), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(histories[1][0].imageUrls, [image]);
+  chat.restoreConversation({entries:structuredClone(chat.snapshot().entries)});
+  assert.equal(chat.send('Summarise the conversation', 'low'), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(histories[2][0], {role:'user', content:'[Pasted image]'});
+});
+
 test('Continue restores a partial turn, preserves streamed progress and rejects stale requests', async () => {
   const calls = [];
   const failures = [];
