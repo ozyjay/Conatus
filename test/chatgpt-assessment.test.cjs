@@ -24,6 +24,30 @@ test('a checker can name an alternate only with effort supported by that exact m
 });
 const { resolveModel } = require('../src/codex/codex-session.cjs');
 
+test('Guide asks the checker to weigh model fit for a repository-wide review', async () => {
+  const luna = { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', efforts: ['medium', 'high'] };
+  const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', efforts: ['medium', 'high'] };
+  const input = { draft: 'Review the entire repository for architecture and design smells.',
+    mode: 'chat', allowedEfforts: luna.efforts, targetModel: luna.id, candidateModels: [luna, astra] };
+  const reason = 'Astra suits cross-component code analysis, and High allows time to trace dependencies and verify findings.';
+  const client = { responses: { async *create({ model, instructions, input: messages }) {
+    assert.equal(model, 'gpt-6-luna');
+    assert.deepEqual(JSON.parse(messages[0].content), { ...input, history: [] });
+    assert.match(instructions, /whole-repository architecture review/);
+    assert.match(instructions, /compare the available reply or task models for this draft before choosing effort/);
+    assert.match(instructions, /explain why its capabilities fit this draft and why the effort level fits the work, even when retaining targetModel/);
+    const text = JSON.stringify({ kind: 'recommend', modelId: astra.id, effort: 'high',
+      purpose: 'Identify repository-wide design smells.', work: 'Trace dependencies and verify findings against code and tests.', reason });
+    yield { type: 'response.completed', response: {
+      output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
+    } };
+  } } };
+  const { advice } = await requestAdvice(client, 'gpt-6-luna', input, new AbortController().signal);
+  assert.equal(advice.modelId, astra.id);
+  assert.equal(advice.effort, 'high');
+  assert.equal(advice.reason, reason);
+});
+
 test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {
   const { exportJWK, generateKeyPair, SignJWT } = await import('jose');
   const { publicKey, privateKey } = await generateKeyPair('RS256');

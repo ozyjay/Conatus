@@ -412,13 +412,14 @@ function openDetails() {
     : 'Edit your draft to check it again.';
   if (openAdvice.effort) {
     const factors = openAdvice.factors ?? [];
-    const reasons = modelChange ? [...new Set([openAdvice.reason, ...factors])] : factors;
+    const explainsModelChoice = showPair && composer.candidateModels.some(candidate => candidate.id !== composer.model.id);
+    const reasons = explainsModelChoice ? [...new Set([openAdvice.reason, ...factors])] : factors;
     for (const [name, value] of [
       ['Current effort', effortLabels[composer.effort] ?? 'Default'],
       ['Purpose', openAdvice.purpose],
       ['Suggested action', openAdvice.interaction],
       ['Work', openAdvice.work],
-      [modelChange ? 'Why this model and effort' : 'Why ' + effortLabels[openAdvice.effort],
+      [explainsModelChoice ? 'Why this model and effort' : 'Why ' + effortLabels[openAdvice.effort],
         reasons.filter(Boolean).join(' • ') || openAdvice.reason],
     ]) {
       const term = document.createElement('dt');

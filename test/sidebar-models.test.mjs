@@ -135,7 +135,8 @@ test('an automatic Guide check names the reply model when it recommends keeping 
   receive({ type: 'assessmentResult', requestId: check.requestId, result: {
     requestedModel: luna, responseModel: luna.id,
     advice: { modelId: astra.id, effort: 'low', purpose: 'Summarise the notes.',
-      work: 'Condense the main points.', reason: 'A short summary needs little reasoning.' },
+      work: 'Condense the main points.', factors: ['Two sentences from supplied notes'],
+      reason: 'Astra can summarise the supplied notes, and Low is enough for a two-sentence reply.' },
   } });
   await Promise.resolve();
   const chip = element('effort-check');
@@ -145,6 +146,8 @@ test('an automatic Guide check names the reply model when it recommends keeping 
   assert.equal(element('effort-title').textContent, 'Cona suggests ' + astra.name + ' · Low');
   assert.equal(element('effort-model-used').textContent, 'Checked by ' + luna.name);
   assert.equal(element('apply-effort').textContent, 'Use ' + astra.name + ' · Low');
+  assert.match(element('effort-summary').textContent, /Why this model and effortAstra can summarise the supplied notes, and Low is enough for a two-sentence reply\./);
+  assert.match(element('effort-summary').textContent, /Two sentences from supplied notes/);
 });
 
 test('Guide sends the recommended reply model and effort only after applying them', async t => {

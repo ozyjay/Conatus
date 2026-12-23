@@ -11,7 +11,14 @@ const instructions = [
   'Classify interaction independently as discuss (conversation), inspect (research) or execute (workspace changes). Give one to three observable factors. For advice, return {"kind":"recommend","interaction":"discuss|inspect|execute","factors":["observable factor"],"effort":"one supported value","purpose":"outcome","work":"work involved","reason":"why the recommendation fits"}. Return only a JSON object.',
 ].join('\n');
 
-const allocationInstructions = '\nWhen candidateModels are supplied, choose the model first, then the lowest suitable effort supported by that model. Keep targetModel when it fits. Only choose another model when its known capabilities, expected latency or usage materially suit the work better. For another model, include its exact ID in modelId, use its own efforts and explain why the model and effort fit. The target model’s allowedEfforts only applies to effort-only advice. Omit modelId or use an empty string for that advice. Return {"kind":"none"} if no supported pair fits. Do not infer task fit from the effort label alone.';
+const allocationInstructions = '\n' + [
+  'When candidateModels are supplied, compare the available reply or task models for this draft before choosing effort.',
+  'For a short rewrite or summary, consider a lighter model. For a whole-repository architecture review or a cross-component diagnosis, consider whether a model with known strengths in code analysis and synthesis would materially improve the result over raising effort on the current model.',
+  'Use known capabilities, expected latency and usage to judge fit. When the available models are similarly suitable or their differences are uncertain, retain targetModel if it fits. Do not infer capabilities from the effort labels or favour the model running this check.',
+  'Choose the lowest suitable effort supported by the chosen model. In reason, name the chosen model and explain why its capabilities fit this draft and why the effort level fits the work, even when retaining targetModel.',
+  'Use the exact candidate ID in modelId for an alternate and choose from that candidate’s efforts. For targetModel, use its ID if listed or omit modelId and choose from allowedEfforts.',
+  'Return {"kind":"none"} if no supported pair fits.',
+].join('\n');
 
 function parseAdvice(output, efforts, candidateModels = []) {
   const invalid = () => Object.assign(new Error('The model returned an invalid assessment.'), { code: 'invalid-assessment' });
