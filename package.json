@@ -2,7 +2,7 @@
   "name": "conatus",
   "displayName": "Conatus",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Get a suggested thinking effort based on your draft.",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "publisher": "crunchycodes",
   "license": "Apache-2.0",
   "private": true,
