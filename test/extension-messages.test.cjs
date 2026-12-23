@@ -98,7 +98,7 @@ test('composer sync exposes only validated composer updates and keeps response l
 test('model preferences persist separately and declined selections republish state', () => {
   const { receive, globalState, cancelled, posted } = fixture({
     sessions: { chat: {}, codex: { selectModel: id => id === 'work' } },
-    assessment: { selectChatModel: id => id === 'reply', selectAssessmentModel: id => id === 'checker' },
+    assessment: { selectChatModel: id => id === 'reply' || id === '', selectAssessmentModel: id => id === 'checker' },
   });
   receive({ type: 'chatModel', id: 'reply' });
   receive({ type: 'codexModel', id: 'work' });
@@ -111,6 +111,9 @@ test('model preferences persist separately and declined selections republish sta
   assert.equal(globalState.get('effortCheck.model'), 'checker');
   assert.deepEqual(cancelled, ['reply model changed', 'checking model changed']);
   assert.deepEqual(posted, [{ type: 'chatModelSelected' }, 'assessment state', { type: 'chatModelSelected' }, 'work state']);
+  receive({ type: 'chatModel', id: '' });
+  assert.equal(globalState.get('chat.model'), '');
+  assert.equal(globalState.get('effortCheck.model'), 'checker');
 });
 
 test('Guide access persists only accepted changes and file references must match the saved entry', async () => {

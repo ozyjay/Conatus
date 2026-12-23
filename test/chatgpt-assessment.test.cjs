@@ -178,6 +178,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
   assert.deepEqual(statuses.filter(Boolean), ['Restoring ChatGPT session…', 'Complete ChatGPT sign-in in your browser…',
     'Verifying your ChatGPT sign-in…', 'Loading ChatGPT models…']);
   assert.equal(service.snapshot().model, 'Fixture Mini');
+  assert.equal(service.snapshot().chatModelPreference, '');
   const input = { draft, mode: 'chat', allowedEfforts: ['low', 'high'], history };
   const results = await Promise.all([
     service.assess(input, new AbortController().signal),
@@ -201,10 +202,15 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
   assert.equal(reply, 'Some ideas.');
   assert.equal(service.selectAssessmentModel('fixture-mini'), true);
   assert.equal(service.selectChatModel('gpt-6.2-sol'), true);
+  assert.equal(service.snapshot().chatModelPreference, 'gpt-6.2-sol');
   assert.equal(service.snapshot().modelId, 'fixture-mini');
   const solReply = await service.reply(service.chatModel, [{ role: 'user', content: 'Reply using the selected model.' }],
     'high', new AbortController().signal);
   assert.equal(solReply, 'Some ideas.');
+  assert.equal(service.selectChatModel(''), true);
+  assert.equal(service.snapshot().chatModelPreference, '');
+  assert.equal(service.chatModel.id, 'gpt-6.3-astra');
+  assert.equal(service.snapshot().modelId, 'fixture-mini');
   service.disable();
   assert.equal(await service.assess(input, new AbortController().signal), null);
 });

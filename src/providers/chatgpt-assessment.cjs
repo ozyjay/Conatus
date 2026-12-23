@@ -105,6 +105,7 @@ class ChatGptConnection {
       type: 'assessmentState',
       enabled: this.assessmentEnabled,
       chatModel: this.chatModel,
+      chatModelPreference: this.chatModelPreference,
       model: this.model?.name ?? '',
       modelId: this.model?.id ?? '',
       modelOptions: this.models,
@@ -210,9 +211,9 @@ class ChatGptConnection {
   }
 
   selectChatModel(id) {
-    const selected = this.models.find(model => model.id === id);
+    const selected = id === '' ? this.models[0] : this.models.find(model => model.id === id);
     if (!selected) return false;
-    this.chatModelPreference = selected.id;
+    this.chatModelPreference = id;
     this.chatModel = selected;
     this.onChange();
     return true;

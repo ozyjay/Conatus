@@ -255,7 +255,7 @@ function render() {
   codexModelSelect.value = isCodex && composer.draftModel && codex.modelOptions?.some(option => option.id === composer.model.id)
     ? composer.model.id ?? '' : codex.modelPreference ?? '';
   chatModelSelect.value = !isCodex && composer.draftModel && assessment.modelOptions?.some(option => option.id === composer.model.id)
-    ? composer.model.id ?? '' : assessment.chatModel?.id ?? '';
+    ? composer.model.id ?? '' : assessment.chatModelPreference ?? '';
   for (const [id, mode] of /** @type {const} */ ([['guide-reset-draft-model','chat'],['work-reset-draft-model','codex']])) {
     byId(id).hidden = composer.mode !== mode || !composer.draftModel;
     byId(id).disabled = !!pendingSubmission;
@@ -494,17 +494,28 @@ window.addEventListener('message', ({ data }) => {
     if (data.type === 'handoverAttached') renderConversation();
   } else if (data?.type === 'assessmentState') {
     const { assessment } = sessions;
-    if (data.automaticModel !== assessment.automaticModel ||
-        JSON.stringify(data.modelOptions) !== JSON.stringify(assessment.modelOptions)) {
-      const options = data.modelOptions ?? [];
+    const options = data.modelOptions ?? [];
+    const catalogueChanged = JSON.stringify(data.modelOptions) !== JSON.stringify(assessment.modelOptions);
+    if (data.automaticModel !== assessment.automaticModel || catalogueChanged) {
       assessmentModelSelect.replaceChildren(
         new Option(data.automaticModel ? 'Automatic (' + data.automaticModel + ')' : 'Automatic', ''),
         ...options.map(({ id, name }) => new Option(name, id)),
       );
-      chatModelSelect.replaceChildren(...options.map(({ id, name }) => new Option(name, id)));
+    }
+    if (catalogueChanged || data.chatModelPreference !== assessment.chatModelPreference) {
+      const replyOptions = options.map(({ id, name }) => new Option(name, id));
+      const automatic = options[0];
+      if (automatic && data.chatModelPreference && !options.some(({ id }) => id === data.chatModelPreference)) {
+        const missing = new Option('Saved model unavailable · Using ' + automatic.name, data.chatModelPreference);
+        missing.disabled = true;
+        replyOptions.push(missing);
+      }
+      chatModelSelect.replaceChildren(
+        new Option(automatic ? 'Automatic (' + automatic.name + ')' : 'Automatic', ''),
+        ...replyOptions,
+      );
     }
     assessmentModelSelect.value = data.modelPreference ?? '';
-    chatModelSelect.value = data.chatModel?.id ?? '';
     handover.setAccount(data);
     sessions.updateAssessment(data);
   } else if (data?.type === 'chatModelSelected') {

@@ -47,6 +47,7 @@ async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) 
   const state = {
     type: 'assessmentState', enabled: true, modelOptions: [astra, sol, mini],
     automaticModel: mini.name, modelPreference: astra.id, modelId: astra.id, model: astra.name, chatModel: astra,
+    chatModelPreference: astra.id,
   };
   const receive = data => {
     if (data.type === 'assessmentResult') {
@@ -471,6 +472,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   const replyModel = element('chat-model');
   assert.match(checker.labels[0].textContent, /Effort Check model/);
   assert.match(replyModel.labels[0].textContent, /Guide reply model/);
+  assert.equal(replyModel.options[0].textContent, 'Automatic (' + astra.name + ')');
   assert.equal(replyModel.value, astra.id);
   assert.equal(checker.value, astra.id);
   assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
@@ -524,7 +526,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
 
   change(replyModel, mini.id);
   assert.deepEqual(messages.at(-1), { type: 'chatModel', id: mini.id });
-  receive({ ...switched, chatModel: mini });
+  receive({ ...switched, chatModel: mini, chatModelPreference: mini.id });
   receive({ type: 'chatModelSelected' });
   assert.equal(replyModel.value, mini.id);
   assert.equal(checker.value, sol.id);
@@ -536,7 +538,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   receive({ type: 'codexState', model: sol, entries: [], loading: false, error: '', busy: false });
   assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
   change(checker, astra.id);
-  receive({ ...state, chatModel: mini });
+  receive({ ...state, chatModel: mini, chatModelPreference: mini.id });
   assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
   assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
 
@@ -767,7 +769,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
 });
 
 test('Send and Continue wait for a Chat model change and use the new effort', async t => {
-  const { messages, receive, element, edit, change, state, mini } = await openSidebar(t, { chat: 'high' });
+  const { messages, receive, element, edit, change, state, astra, mini } = await openSidebar(t, { chat: 'high' });
   const replyModel = element('chat-model');
   const send = element('send');
   const continueReply = element('continue-reply');
@@ -792,7 +794,7 @@ test('Send and Continue wait for a Chat model change and use the new effort', as
   chip.click();
   assert.equal(messages.length, messageCount);
   edit('Updated next question');
-  receive({ ...state, chatModel: mini });
+  receive({ ...state, chatModel: mini, chatModelPreference: mini.id });
   assert.equal(send.disabled, true);
   receive({ type: 'chatModelSelected' });
   receive({ type: 'assessmentResult', requestId: check.requestId, result: { advice: { effort: 'high' } } });
@@ -801,12 +803,29 @@ test('Send and Continue wait for a Chat model change and use the new effort', as
   assert.equal(continueReply.disabled, false);
   assert.equal(chip.textContent, 'Check draft');
   assert.deepEqual([...element('effort').options].map(option => option.value), ['low']);
+  const unavailable = { ...state, chatModelPreference: mini.id, modelOptions: [astra] };
+  receive(unavailable);
+  assert.equal(replyModel.selectedOptions[0].disabled, true);
+  assert.match(replyModel.selectedOptions[0].textContent, /Saved model unavailable · Using GPT-6.3 Astra/);
+  receive({ ...state, chatModel: mini, chatModelPreference: mini.id });
+  assert.equal(replyModel.selectedOptions[0].disabled, false);
+  chip.click();
+  const pinnedCheck = messages.at(-1);
+  change(replyModel, '');
+  assert.deepEqual(messages.at(-2), { type: 'assessmentCancel', requestId: pinnedCheck.requestId, checkId: pinnedCheck.checkId });
+  assert.deepEqual(messages.at(-1), { type: 'chatModel', id: '' });
+  receive({ ...state, chatModelPreference: '' });
+  receive({ type: 'chatModelSelected' });
+  receive({ type: 'assessmentResult', requestId: pinnedCheck.requestId, result: { advice: { effort: 'low' } } });
+  await Promise.resolve();
+  assert.equal(replyModel.value, '');
+  assert.equal(chip.textContent, 'Check draft');
   chip.click();
   assert.equal(chip.textContent, 'Checking…');
   send.click();
   assert.deepEqual(messages.at(-1), {
-    type: 'chatSend', modelId: mini.id, requestId: messages.at(-1).requestId,
-    draft: 'Updated next question', effort: 'low',
+    type: 'chatSend', modelId: astra.id, requestId: messages.at(-1).requestId,
+    draft: 'Updated next question', effort: 'high',
   });
   edit('');
 });
