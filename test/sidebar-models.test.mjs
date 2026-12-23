@@ -999,8 +999,11 @@ test('Ollama routing keeps the draft and hides cloud-only controls', async t => 
 test('Codex offers a reviewed return to Guide with follow-ups, draft and Chat effort intact', async t => {
   const {messages, receive, edit, astra} = await openSidebar(t, {chat:'high', selection:'manual'}, {mode:'codex'});
   const entry = {draft:'Implement',reply:'Done',status:'completed'};
-  const task = {id:'task',index:0,state:'completed',summary:'2 files',canShare:true};
+  const task = {id:'task',index:0,state:'completed',summary:'2 files'};
   receive({type:'chatState',entries:[entry],tasks:[task],busy:false});
+  const card = document.querySelector('.task-card');
+  assert.match(card?.textContent ?? '',/2 files/);
+  assert.doesNotMatch(card?.textContent ?? '',/Review Work results/);
   const codex = {type:'codexState',model:astra,entries:[{...entry,taskId:'task'},{...entry,draft:'Verify'}]};
   receive({...codex,busy:true});
   const finish = element('finish-guided');

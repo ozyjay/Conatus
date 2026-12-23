@@ -37,13 +37,13 @@ Guide and Work can run at the same time. Each busy mode shows **Active**. Both r
 
 ## Reviewing Codex tasks in Guide
 
-The Guide timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Include the result summary in Guide** to keep the result Codex only. **Review Work results** opens the specific completed exchange for review. **Link next correction** marks your next Guide request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
+The Guide timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Share result summary with Guide** to keep the result Codex only. **Link next correction** marks your next Guide request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
 
 Choose **Review task →** under a Guide reply. Connect to Codex if prompted. The review opens with editable instructions, the linked Work thread if available (otherwise a new one), the workspace, model and effort. Expand **Customise what to share** to include other exchanges or a brief. The default context includes the originating request. The proposal appears once in the instructions. Confirm any link replacement and choose **Run in Codex**.
 
 Keep chatting while Work runs. **Stop task** interrupts Codex independently. **Open in Work** opens the thread. If saving a result is interrupted, Conatus tries to finish saving it from a local checkpoint when you reopen the workspace. For an unknown outcome, use **Refresh result** and inspect the thread. You can refresh a saved result while a later reply is streaming in the same thread. Recovery never reruns Work or starts a Guide review.
 
-**Review Work results** on a Guide card or **Finish and return to Guide** in Work lets you select additional exchanges. **Attach and continue** leaves the draft editable until you send it.
+Switch to Guide to ask about a shared result in the same conversation. To share additional exchanges, choose **Finish and return to Guide** in Work. **Attach and continue** leaves the draft editable until you send it.
 
 ## Usage
 

@@ -981,7 +981,6 @@ for (const boundary of ['checkpoint','exchange','link','terminal']) {
     assert.equal(warnings.length,1);
     assert.equal(f.tasks.visible()[0].state,'unknown');
     assert.equal(f.tasks.visible()[0].summary,undefined);
-    assert.equal(f.tasks.visible()[0].canShare,false);
     assert.equal(f.workflow.state.stage,'paused');
     assert.equal(f.reviews.length,0);
     assert.equal(f.calls.length,1);

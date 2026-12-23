@@ -84,12 +84,6 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         const link = add('button','Link next correction');
         link.title = 'Mark this result unsuccessful and link the next Guide request. No Codex text is shared.';
         link.onclick = () => document.dispatchEvent(new window.CustomEvent('linkCorrection',{detail:record.id}));
-        if (record.canShare) {
-          const share = add('button', 'Review Work results');
-          share.className = 'primary';
-          share.disabled = chat.busy || codex.busy || !!handover.pending;
-          share.onclick = () => task('finish',{id:record.id});
-        }
       }
       if (record.live) {
         if (activity.length) {

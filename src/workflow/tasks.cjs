@@ -76,7 +76,6 @@ class TaskCoordinator {
     return this.tasks.filter(t => t.chat === id && (!t.origin || positions.has(t.origin))).map(t => ({
       id:t.id, index:t.origin ? positions.get(t.origin) : t.index, state:t.state, summary:t.summary,
       share:t.share !== false, model:t.model, effort:t.effort, destination:t.destination,
-      canShare:t.state === 'completed' && !this.codex.active,
       live:this.codex.active?.task?.id === t.id,
     }));
   }
