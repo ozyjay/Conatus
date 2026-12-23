@@ -20,6 +20,8 @@
 
 ### Changed
 
+- Replaced the Guide and Work labels in the composer with icons and kept the names in tooltips and screen reader labels.
+
 - Removed the sidebar’s task review and goal automation controls and the CLI’s goal runner. Guide and Work use the shared conversation for planning and direct implementation.
 
 - Guide and Work now share a conversation timeline, context and history picker. The extension clears previous sidebar histories on upgrade.

@@ -300,6 +300,15 @@ body {
   cursor: pointer;
 }
 
+.mode svg {
+  display: block;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .mode label:hover span, #show-usage:hover { background: var(--hover); }
 
 .mode input:checked + span, #show-usage[aria-pressed="true"] {

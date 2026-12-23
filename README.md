@@ -18,7 +18,7 @@ Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appeara
 - **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.
 - **Usage** shows local activity while Guide and Work keep running. Press Escape or select Usage again to return to your draft.
 
-Guide and Work can run at the same time. Each busy mode shows **Active**. Both routes stream into one conversation. Select a mode to change where your draft goes. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
+Guide and Work can run at the same time. Each busy mode shows **Active**. Both routes stream into one conversation. Below the draft, select the speech bubble for Guide or the briefcase for Work. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
 
 To create, edit or delete a text file in Guide, enable **Settings → Guide → Workspace files**, then ask Guide for the change. Review the diff in VS Code and approve it to apply the change. Deletion moves the file to Trash.
 

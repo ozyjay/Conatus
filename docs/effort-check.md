@@ -4,7 +4,7 @@ Effort Check helps users refine the purpose of a draft and decide what type and 
 
 ## Conversation modes
 
-New sidebars open in **Guide**. Switch between **Guide** and **Work** in the composer below the message field. The switch changes the send destination immediately, keeps the draft, and invalidates previous advice. Guide supports ordinary conversation, planning, web search where available and authorised workspace reads. Work sends directly to the displayed Codex workspace and thread. The routing line identifies the provider.
+New sidebars open in **Guide**. Switch between **Guide** (speech bubble) and **Work** (briefcase) in the composer below the message field. The switch changes the send destination immediately, keeps the draft, and invalidates previous advice. Guide supports ordinary conversation, planning, web search where available and authorised workspace reads. Work sends directly to the displayed Codex workspace and thread. The routing line identifies the provider.
 
 Guide and Work turns appear in one timeline in send order. Each mode shows its live activity. Switching changes where the draft goes and leaves the timeline and reading position in place.
 
