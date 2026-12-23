@@ -54,8 +54,6 @@ interface SidebarElements {
   'pasted-images': HTMLElementTagNameMap['ul'];
   'image-notice': HTMLElementTagNameMap['p'];
   'draft': HTMLElementTagNameMap['textarea'];
-  'guide-live': HTMLElementTagNameMap['small'];
-  'work-live': HTMLElementTagNameMap['small'];
   'effort': HTMLElementTagNameMap['select'];
   'effort-check': HTMLElementTagNameMap['button'];
   'effort-details': HTMLElementTagNameMap['div'];

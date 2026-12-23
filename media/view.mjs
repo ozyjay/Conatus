@@ -198,8 +198,6 @@ function render() {
   finish.onclick = () => vscode.postMessage({type:'task', action:'finish', id:taskId});
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
-  byId('guide-live').hidden = !chat.busy;
-  byId('work-live').hidden = !codex.busy;
   renderRoute({modeInputs, correction, composer, chat, codex});
   usage.activity(chat.busy, codex.busy);
   if (renderedModel !== composer.model) {

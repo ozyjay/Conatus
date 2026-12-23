@@ -1336,7 +1336,6 @@ test('one transcript shows both live sessions in send order and retains turns wh
     {id:'work',startedAt:1,draft:'Implement',status:'inProgress',reply}]});
   guide('Checking docs');
   work('Running tests');
-  assert.ok(!element('guide-live').hidden && !element('work-live').hidden);
   const turns = element('turns');
   assert.deepEqual([...turns.querySelectorAll('.turn-draft')].map(e => e.textContent), ['Implement','Research']);
   const first = turns.firstElementChild;
