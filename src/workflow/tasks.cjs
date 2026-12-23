@@ -101,6 +101,14 @@ class TaskCoordinator {
     return this.save();
   }
 
+  /** @param {{chat:Set<string>,codex:Set<string>}} ids */
+  removeConversations(ids) {
+    const remaining = this.tasks.filter(task => !ids.chat.has(task.chat) && !ids.codex.has(task.codex));
+    if (remaining.length === this.tasks.length) return;
+    this.tasks = remaining;
+    return this.save();
+  }
+
   review(index) {
     const entry = this.chat.entries[index];
     if (!Number.isSafeInteger(index) || !entry?.proposal || entry.project ||

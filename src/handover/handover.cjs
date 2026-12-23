@@ -102,7 +102,7 @@ class Handover {
 
   completedLinks(mode, id, entry) {
     const a = entry?.attachment;
-    if (a && entry.status === 'completed' && a.destinationId === id) {
+    if (a && entry.status === 'completed' && a.destinationId === id && this.stores[a.source]?.records.has(a.sourceId)) {
       const previous = this.link(mode, id);
       const same = previous?.[a.source] === a.sourceId;
       const link = same ? { ...previous } : {
@@ -144,6 +144,19 @@ class Handover {
     }
     this.changed();
     await Promise.all(writes);
+  }
+
+  /** @param {{chat:Set<string>,codex:Set<string>}} ids */
+  removeConversations(ids) {
+    this.links = this.links.filter(link => !ids.chat.has(link.chat) && !ids.codex.has(link.codex));
+    const write = this.persistLinks(this.links);
+    const {preview, pending} = this;
+    if ((preview && (ids[preview.source].has(preview.sourceId) ||
+        preview.options.some(option => ids[preview.dest].has(option.id)))) ||
+        (pending && (ids[pending.source].has(pending.sourceId) || ids[opposite[pending.source]].has(pending.destinationId)))) {
+      this.changed();
+    } else this.sync();
+    return write;
   }
 
   sync(stale = false) {

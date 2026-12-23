@@ -81,6 +81,14 @@ class ConversationStore {
     return this.#enqueue(() => this.storage.update(this.key, undefined));
   }
 
+  /** @param {Set<string>} ids */
+  remove(ids) {
+    if (!ids.size) return;
+    for (const id of ids) this.records.delete(id);
+    if (this.activeId && ids.has(this.activeId)) this.activeId = undefined;
+    return this.flush();
+  }
+
   async replaceEntry(saved, index, entry) {
     if (this.records.get(saved.id) !== saved) return false;
     const activeId = this.activeId;

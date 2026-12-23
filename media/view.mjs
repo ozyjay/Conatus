@@ -349,9 +349,12 @@ function renderAdvice() {
   let announcement = '';
   if (advice) {
     const label = effortLabels[advice.effort];
-    const modelChange = composer.recommendedModel(advice)?.id !== composer.model.id;
-    text = advice.question ? 'Clarify goal' : !modelChange && advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
-    announcement = text + '.';
+    const recommended = composer.recommendedModel(advice);
+    const modelChange = recommended && recommended.id !== composer.model.id;
+    if (advice.question) text = 'Clarify goal';
+    else if (modelChange) text = 'Suggest model';
+    else text = advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
+    announcement = modelChange ? 'Suggest ' + recommended.name + ' · ' + label + '.' : text + '.';
   } else if (checking) {
     text = 'Checking…';
     announcement = 'Checking draft.';
@@ -362,7 +365,8 @@ function renderAdvice() {
     announcement = failure || 'No effort suggestion for this draft.';
   }
   if (chip.textContent !== text) chip.textContent = text;
-  chip.title = checked && !checks.error ? 'No effort suggestion for this draft' : text;
+  chip.title = checked && !checks.error ? 'No effort suggestion for this draft' : advice ? announcement : text;
+  chip.setAttribute('aria-label', advice ? announcement : text);
   if (checking) chip.setAttribute('aria-disabled', 'true');
   else chip.removeAttribute('aria-disabled');
   if (advice) {
@@ -401,12 +405,16 @@ function openDetails() {
     ? 'Edit your draft, then select Check draft again.'
     : 'Edit your draft to check it again.';
   if (openAdvice.effort) {
+    const modelChange = model && model.id !== composer.model.id;
+    const factors = openAdvice.factors ?? [];
+    const reasons = modelChange ? [...new Set([openAdvice.reason, ...factors])] : factors;
     for (const [name, value] of [
       ['Current effort', effortLabels[composer.effort] ?? 'Default'],
       ['Purpose', openAdvice.purpose],
       ['Suggested action', openAdvice.interaction],
       ['Work', openAdvice.work],
-      ['Why ' + effortLabels[openAdvice.effort], openAdvice.factors?.join(' • ') || openAdvice.reason],
+      [modelChange ? 'Why this model and effort' : 'Why ' + effortLabels[openAdvice.effort],
+        reasons.filter(Boolean).join(' • ') || openAdvice.reason],
     ]) {
       const term = document.createElement('dt');
       const description = document.createElement('dd');

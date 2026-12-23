@@ -66,10 +66,14 @@ test('Guide sends the recommended reply model and effort only after applying the
   assert.equal(check.mode, 'chat');
   receive({type:'assessmentResult', requestId:check.requestId, result:{
     requestedModel:sol, responseModel:sol.id,
-    advice:{modelId:mini.id, effort:'low', purpose:'Share a short update.', work:'Summarise the milestones.', reason:'The reply is brief.'},
+    advice:{modelId:mini.id, effort:'low', purpose:'Share a short update.', work:'Summarise the milestones.',
+      reason:'The mini model at Low suits the short update.', factors:['Three supplied milestones']},
   }});
   await Promise.resolve();
+  assert.equal(chip.textContent, 'Suggest model');
+  assert.match(chip.getAttribute('aria-label') ?? '', /GPT-5.4 mini · Low/);
   chip.click();
+  assert.match(element('effort-details').textContent ?? '', /The mini model at Low suits the short update/);
   assert.equal(element('effort-model-used').textContent, 'Checked by ' + sol.name);
   assert.equal(element('apply-effort').textContent, 'Use ' + mini.name + ' · Low');
 

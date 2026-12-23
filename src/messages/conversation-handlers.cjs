@@ -11,17 +11,58 @@ function createConversationHandlers({
     if (chat.active || session.active) return;
     const local = !!connection.local;
     const revision = handover.revision();
+    const trash = {iconPath:new vscode.ThemeIcon('trash'), tooltip:'Delete conversation'};
+    const current = id => id === conversation.id('chat') || id === conversation.id('codex');
     const items = conversation.groups(local).map(({id,label}) => ({id,label,
-      description:id === conversation.id('chat') ? 'Current conversation' : undefined}));
+      description:current(id) ? 'Current conversation' : undefined, buttons:[trash]}));
     if (!items.length) {
       void vscode.window.showInformationMessage('No saved conversations yet.');
       return;
     }
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved conversation' });
-    if (!picked || !isCurrent() || !!connection.local !== local || handover.revision() !== revision ||
-        picked.id === conversation.id('chat')) return;
-    const group = conversation.groups(local).find(item => item.id === picked.id);
-    if (group) conversation.open(group);
+    const picker = vscode.window.createQuickPick();
+    picker.title = 'Conversation history';
+    picker.placeholder = 'Open a saved conversation or use its delete button';
+    picker.items = items;
+    /** @type {{id:string, remove:boolean} | undefined} */
+    let selection;
+    await new Promise(resolve => {
+      picker.onDidAccept(() => {
+        const item = picker.selectedItems[0];
+        if (!item) return;
+        selection = {id:item.id, remove:false};
+        picker.hide();
+      });
+      picker.onDidTriggerItemButton(({item}) => {
+        selection = {id:item.id, remove:true};
+        picker.hide();
+      });
+      picker.onDidHide(() => resolve(undefined));
+      picker.show();
+    });
+    picker.dispose();
+    const stillCurrent = () => isCurrent() && !!connection.local === local && handover.revision() === revision &&
+      !chat.active && !session.active;
+    if (!selection || !stillCurrent()) return;
+    const {id, remove} = selection;
+    const group = conversation.groups(local).find(item => item.id === id);
+    if (!group) return;
+    if (!remove) {
+      if (id !== conversation.id('chat')) conversation.open(group);
+      return;
+    }
+    const choice = await vscode.window.showWarningMessage('Delete this conversation?', {
+      modal:true,
+      detail:'“' + group.label + '” and its Guide and Work history will be removed from this workspace. Copies shared with other conversations and Codex CLI threads are stored separately.',
+    }, 'Delete conversation');
+    if (choice !== 'Delete conversation' || !stillCurrent() ||
+        !conversation.groups(local).some(item => item.id === id)) return;
+    if (current(id)) cancelAssessment('conversation deleted');
+    const ids = conversation.recordIds(id);
+    try {
+      await Promise.all([tasks.removeConversations(ids), conversation.remove(id, ids)]);
+    } catch {
+      void vscode.window.showErrorMessage('Could not save the conversation deletion. Some history may still be on disk.');
+    }
   }
 
   function send(message) {

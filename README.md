@@ -68,6 +68,8 @@ Applying a suggestion changes the effort for that draft. Choose **Manual** and s
 
 Expand the activity summary under a Codex task to follow commands and affected files. **Conversation history** reopens the whole conversation from either mode. **New conversation** starts both routes afresh and leaves the previous conversation in history. Reopened conversations retain completed messages and resume the saved Codex thread when you send to Work.
 
+To remove a conversation, choose its trash button in **Conversation history** and confirm **Delete conversation**. This removes the local Guide and Work history for that conversation. Deleting the current conversation opens a new one and keeps your unsent draft. Copies shared with other conversations and native Codex threads have separate storage.
+
 ## Continue a partial Guide reply
 
 If the latest Guide reply stops partway through, choose **Continue** below it. ChatGPT receives the original message, its attached context, completed history and the partial reply. The new request uses the current Guide model and selected effort. Conatus appends the result to the same reply and keeps your next draft intact.

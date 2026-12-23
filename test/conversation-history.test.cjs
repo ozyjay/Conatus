@@ -4,6 +4,9 @@ const { ChatSession } = require('../src/conversations/chat-session.cjs');
 const { CodexSession } = require('../src/codex/codex-session.cjs');
 const { ConversationStore } = require('../src/conversations/conversation-store.cjs');
 const { ConversationStream } = require('../src/conversations/conversation-stream.cjs');
+const { Handover } = require('../src/handover/handover.cjs');
+const { TaskCoordinator } = require('../src/workflow/tasks.cjs');
+const { createConversationHandlers } = require('../src/messages/conversation-handlers.cjs');
 
 function fixture(values = new Map()) {
   const storage = {get:key => values.get(key), async update(key, value) { values.set(key, structuredClone(value)); }};
@@ -43,9 +46,11 @@ function fixture(values = new Map()) {
     workInputs.push(params.input[0].text);
     return {turn:{id:'work-turn', status:'completed', items:[{type:'agentMessage',id:'answer',text:'Work answer'}]}};
   }};
-  const stream = new ConversationStream(stores, {chat:guide,codex:work}, {changed() {}});
+  const sessions = {chat:guide, codex:work};
+  const handover = new Handover(storage, stores, sessions, assert.fail);
+  const stream = new ConversationStream(stores, sessions, handover);
   stream.restore(false);
-  return {stream, stores, guide, work, guideInputs, workInputs, resumed, values};
+  return {stream, stores, guide, work, guideInputs, workInputs, resumed, values, handover, sessions, storage};
 }
 
 async function send(session, draft) {
@@ -120,4 +125,62 @@ test('a busy route prevents the whole conversation from changing', () => {
     assert.equal(f.stores.codex.activeId, id);
     session.active = undefined;
   }
+});
+
+test('history deletion requires confirmation and removes the entire conversation across reloads', async () => {
+  const f = fixture();
+  await send(f.guide, 'Keep this conversation');
+  const keep = f.stream.id('chat');
+  f.stream.open();
+  await send(f.guide, 'Delete this conversation');
+  await send(f.work, 'Work to delete');
+  const id = f.stream.id('chat');
+  f.stores.codex.startNew('another-work-record');
+  f.stores.codex.save({streamId:id, threadId:'another-thread', entries:[
+    {draft:'Another Work thread to delete', status:'completed'},
+  ]});
+  f.work.restoreConversation(f.stores.codex.current());
+  f.handover.write([{id:'delete-link', chat:id, codex:'another-work-record'}]);
+  const tasks = new TaskCoordinator(f.storage, f.handover, assert.fail);
+  tasks.tasks = [{id:'delete-task', chat:id, codex:'another-work-record', state:'completed'}];
+  await tasks.save();
+
+  let confirmDelete = false;
+  let confirmed = 0;
+  let onTrash, onHide;
+  const picker = {
+    items: /** @type {{id:string}[]} */ ([]),
+    onDidAccept() {},
+    onDidTriggerItemButton(callback) { onTrash = callback; },
+    onDidHide(callback) { onHide = callback; },
+    show() { onTrash({item:this.items.find(item => item.id === id)}); },
+    hide() { onHide(); },
+    dispose() {},
+  };
+  const handlers = createConversationHandlers({
+    sessions:f.sessions, connection:{}, conversation:f.stream, handover:f.handover, tasks,
+    isCurrent:() => true, cancelAssessment:() => { confirmed++; },
+    vscode:{
+      ThemeIcon:class {},
+      window:{createQuickPick:() => picker, showErrorMessage:assert.fail,
+        showWarningMessage:async () => confirmDelete ? 'Delete conversation' : undefined},
+    },
+    assessment:undefined, post:assert.fail, publish:assert.fail, signInCodex:assert.fail,
+    workspaceState:f.storage, accessKey:assert.fail, openFile:assert.fail,
+  });
+  await handlers.conversationHistory();
+  assert.equal(f.stream.id('chat'), id);
+  assert.equal(f.stream.groups(false).length, 2);
+  confirmDelete = true;
+  await handlers.conversationHistory();
+  assert.equal(confirmed, 1);
+  assert.notEqual(f.stream.id('chat'), id);
+  assert.deepEqual(f.stream.rows('chat'), []);
+  assert.deepEqual(f.values.get('conversations.codex').records, []);
+  assert.deepEqual(f.values.get('conversationLinks'), []);
+  assert.deepEqual(f.values.get('codex.taskJournal'), []);
+  const reopened = fixture(f.values);
+  assert.deepEqual(reopened.stream.groups(false).map(group => group.id), [keep]);
+  assert.ok(reopened.stream.open(reopened.stream.groups(false)[0]));
+  assert.equal(reopened.guide.entries[0].draft, 'Keep this conversation');
 });

@@ -54,6 +54,21 @@ class ConversationStream {
     this.open(current && {...current, codex});
   }
 
+  recordIds(id) {
+    const forMode = mode => new Set(this.stores[mode].list()
+      .filter(record => this.id(mode, record.id) === id).map(record => record.id));
+    return {chat:forMode('chat'), codex:forMode('codex')};
+  }
+
+  remove(id, ids) {
+    const current = modes.some(mode => this.id(mode) === id);
+    const writes = modes.map(mode => this.stores[mode].remove(ids[mode]));
+    writes.push(this.handover.removeConversations(ids));
+    if (current) this.open();
+    else this.sessions.chat.onChange();
+    return Promise.all(writes);
+  }
+
   open(group) {
     if (modes.some(mode => this.sessions[mode].active)) return false;
     const id = group?.id ?? randomUUID();
