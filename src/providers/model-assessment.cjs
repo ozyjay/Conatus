@@ -6,12 +6,12 @@ const instructions = [
   'Overlook minor spelling and grammar errors when the intended meaning is clear. Ask about missing decisions that change the work.',
   'Use Australian English. Keep every field to one short sentence. Avoid speculation about the repository or the user.',
   'If the draft is empty or incomplete, return {"kind":"none"}. If a missing decision materially changes the work, return {"kind":"clarify","question":"one focused question"}.',
-  'Otherwise pick the lowest suitable value from allowedEfforts, ordered by increasing depth: none, minimal, low, medium, high, xhigh, max.',
-  'Use lower effort for a narrow, specified task and higher effort for uncertainty, competing constraints or deeper verification. If allowedEfforts is empty, return {"kind":"none"}.',
-  'Classify interaction independently as discuss (conversation), inspect (research) or execute (workspace changes). Give one to three observable factors. For advice, return {"kind":"recommend","interaction":"discuss|inspect|execute","factors":["observable factor"],"effort":"one allowed value","purpose":"outcome","work":"work involved","reason":"why the effort fits"}. Return only a JSON object.',
+  'For effort-only advice, pick the lowest suitable value from allowedEfforts. With no candidateModels and no allowedEfforts, return {"kind":"none"}.',
+  'Effort increases in this order: none, minimal, low, medium, high, xhigh, max. Use lower effort for a narrow, specified task and higher effort for uncertainty, competing constraints or deeper verification.',
+  'Classify interaction independently as discuss (conversation), inspect (research) or execute (workspace changes). Give one to three observable factors. For advice, return {"kind":"recommend","interaction":"discuss|inspect|execute","factors":["observable factor"],"effort":"one supported value","purpose":"outcome","work":"work involved","reason":"why the recommendation fits"}. Return only a JSON object.',
 ].join('\n');
 
-const allocationInstructions = '\nUse targetModel and candidateModels when supplied. Keep the target model when it fits. Only name another model when its known capabilities, expected latency or usage materially suit the work better. Pick the lowest suitable effort from that exact candidate even if allowedEfforts for the selected model is empty. Include its exact ID in modelId. Omit modelId (or use an empty string) for effort-only advice within allowedEfforts. Do not infer task fit from the effort label alone.';
+const allocationInstructions = '\nWhen candidateModels are supplied, choose the model first, then the lowest suitable effort supported by that model. Keep targetModel when it fits. Only choose another model when its known capabilities, expected latency or usage materially suit the work better. For another model, include its exact ID in modelId, use its own efforts and explain why the model and effort fit. The target model’s allowedEfforts only applies to effort-only advice. Omit modelId or use an empty string for that advice. Return {"kind":"none"} if no supported pair fits. Do not infer task fit from the effort label alone.';
 
 function parseAdvice(output, efforts, candidateModels = []) {
   const invalid = () => Object.assign(new Error('The model returned an invalid assessment.'), { code: 'invalid-assessment' });

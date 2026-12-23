@@ -55,6 +55,48 @@ async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) 
   return { messages, receive, element, change, edit, astra, sol, mini, state };
 }
 
+test('Guide sends the recommended reply model and effort only after applying them', async t => {
+  const {messages, receive, element, edit, astra, sol, mini, state} = await openSidebar(t);
+  receive({...state, modelPreference:sol.id, modelId:sol.id, model:sol.name});
+  edit('Draft a two-sentence update from these three completed milestones.');
+  const chip = element('effort-check');
+  chip.click();
+  const check = messages.at(-1);
+  assert.equal(check.type, 'assessmentRequest');
+  assert.equal(check.mode, 'chat');
+  receive({type:'assessmentResult', requestId:check.requestId, result:{
+    requestedModel:sol, responseModel:sol.id,
+    advice:{modelId:mini.id, effort:'low', purpose:'Share a short update.', work:'Summarise the milestones.', reason:'The reply is brief.'},
+  }});
+  await Promise.resolve();
+  chip.click();
+  assert.equal(element('effort-model-used').textContent, 'Checked by ' + sol.name);
+  assert.equal(element('apply-effort').textContent, 'Use ' + mini.name + ' · Low');
+
+  const send = element('send');
+  send.click();
+  const beforeApply = messages.at(-1);
+  assert.equal(beforeApply.type, 'chatSend');
+  assert.equal(beforeApply.modelId, astra.id);
+  assert.equal(beforeApply.effort, 'medium');
+  receive({type:'submission', requestId:beforeApply.requestId, accepted:false});
+
+  element('apply-effort').click();
+  assert.match(element('route-label').textContent, /GPT-5.4 mini/);
+  assert.equal(element('chat-model').value, mini.id);
+  assert.ok(!messages.some(message => message.type === 'chatModel'));
+  send.click();
+  const applied = messages.at(-1);
+  assert.equal(applied.type, 'chatSend');
+  assert.equal(applied.modelId, mini.id);
+  assert.equal(applied.baseModelId, astra.id);
+  assert.equal(applied.effort, 'low');
+  receive({type:'submission', requestId:applied.requestId, accepted:true});
+  assert.doesNotMatch(element('route-label').textContent, /GPT-5.4 mini/);
+  assert.equal(element('chat-model').value, astra.id);
+  assert.equal(element('effort').value, 'medium');
+});
+
 test('Work applies a model and effort together for one draft and ignores withdrawn advice', async t => {
   const {messages, receive, element, edit, astra, mini} = await openSidebar(t, {selection:'manual'});
   /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
