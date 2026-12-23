@@ -23,6 +23,8 @@ Attaching, editing or removing context invalidates earlier advice. ChatGPT Effor
 
 ## Guide access
 
+Enable **Workspace files** in a trusted local workspace to ask Guide to read files or propose changes. Review each creation, edit or move to Trash in VS Code before applying it.
+
 Changing a research permission invalidates advice. Repository skills requires authorised workspace reads and separate permission for the current folder. Guide checks consider the request and available research. Checks never invoke research or execution tools. ChatGPT assessment prefers Luna at Low when the account lists it and no other checker was selected.
 
 ## Composer

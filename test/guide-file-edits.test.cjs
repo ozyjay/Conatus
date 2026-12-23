@@ -1,0 +1,113 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {Research, researchReply} = require('../src/workspace/research.cjs');
+const {createGuideFileEdits} = require('../src/workspace/guide-file-edits.cjs');
+
+async function fixture(t) {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'conatus-guide-files-')));
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  const controller = new AbortController();
+  const previews = [];
+  const trash = [];
+  let available = true;
+  let decide = async () => true;
+  /** @type {(uri:unknown) => string} */
+  let content = () => '';
+  const vscode = /** @type {any} */ ({
+    Uri:{
+      from:({path}) => ({toString:() => path}),
+      file:fsPath => ({fsPath}),
+    },
+    CancellationTokenSource:class {
+      cancel() {}
+      dispose() {}
+    },
+    window:{showQuickPick:async choices => await decide() ? choices[0] : undefined},
+    commands:{executeCommand:async (command, before, after) => {
+      assert.equal(command,'vscode.diff');
+      previews.push([content(before),content(after)]);
+    }},
+    workspace:{
+      textDocuments:[],
+      registerTextDocumentContentProvider(scheme, provider) {
+        assert.equal(scheme,'conatus-file-preview');
+        content = provider.provideTextDocumentContent;
+      },
+      fs:{delete:async (uri, options) => {
+        trash.push(options);
+        await fs.unlink(uri.fsPath);
+      }},
+    },
+  });
+  const edit = createGuideFileEdits(vscode,{subscriptions:[]});
+  const research = new Research({files:true,web:false},root,() => available,() => {},undefined,edit);
+  const execute = (name, args) => research.execute({
+    namespace:'workspace', name, arguments:JSON.stringify(args),
+  },controller.signal);
+  return {root, controller, previews, trash, vscode, research, execute,
+    respond:action => { decide = action; },
+    revoke:() => { available = false; },
+  };
+}
+
+test('Guide can propose and apply create, update and Trash through workspace tools', async t => {
+  const {root,research,controller,execute,previews,trash} = await fixture(t);
+  const file = path.join(root,'plan.md');
+  let requests = 0;
+  const reply = await researchReply(async params => {
+    assert.ok(params.tools.some(tool => tool.name === 'workspace_create'));
+    if (++requests === 1) {
+      return {text:'', output:[{type:'function_call',name:'workspace_create',call_id:'edit-1',
+        arguments:JSON.stringify({path:'plan.md',content:'# Plan\r\nNext\r\n'})}]};
+    }
+    assert.equal(params.input.at(-1).output,'Created the file.');
+    return {text:'Created the plan.',output:[]};
+  },{input:[]},research,controller.signal,() => {},() => {});
+  assert.equal(reply,'Created the plan.');
+  assert.equal(await fs.readFile(file,'utf8'),'# Plan\r\nNext\r\n');
+
+  assert.equal(await execute('update',{path:'plan.md',old_text:'# Plan\nNext',new_text:'# Plan\nDone'}),'Updated the file.');
+  assert.equal(await fs.readFile(file,'utf8'),'# Plan\r\nDone\r\n');
+  assert.equal(await execute('delete',{path:'plan.md'}),'Moved the file to Trash.');
+  await assert.rejects(fs.stat(file),{code:'ENOENT'});
+  assert.deepEqual(trash,[{recursive:false,useTrash:true}]);
+  assert.deepEqual(previews,[['','# Plan\r\nNext\r\n'],['# Plan\r\nNext\r\n','# Plan\r\nDone\r\n'],['# Plan\r\nDone\r\n','']]);
+});
+
+test('Guide respects a declined proposal and rechecks file changes, editor state and cancellation', async t => {
+  const {root,execute,respond,controller,vscode,trash} = await fixture(t);
+  const file = path.join(root,'plan.md');
+  await fs.writeFile(file,'Before');
+  respond(async () => false);
+  assert.match(await execute('delete',{path:'plan.md'}),/did not approve/);
+  respond(async () => {
+    await fs.writeFile(file,'Edited elsewhere');
+    return true;
+  });
+  assert.match(await execute('update',{path:'plan.md',old_text:'Before',new_text:'After'}),/changed after the preview/);
+  assert.equal(await fs.readFile(file,'utf8'),'Edited elsewhere');
+
+  vscode.workspace.textDocuments.push({uri:{scheme:'file',fsPath:file},isDirty:true});
+  assert.match(await execute('delete',{path:'plan.md'}),/unsaved editor changes/);
+  vscode.workspace.textDocuments.length = 0;
+  respond(async () => {
+    controller.abort();
+    return true;
+  });
+  await assert.rejects(execute('delete',{path:'plan.md'}),{name:'AbortError'});
+  assert.equal(trash.length,0);
+});
+
+test('Guide blocks path escapes, symlinks and unapproved workspace access', async t => {
+  const {root,execute,previews,revoke} = await fixture(t);
+  await fs.symlink(root,path.join(root,'alias'));
+  for (const file of ['../outside.md','.git/config','alias/new.md']) {
+    assert.match(await execute('create',{path:file,content:'new'}),/unavailable|could not change/i);
+  }
+  assert.equal(previews.length,0);
+  revoke();
+  await assert.rejects(execute('create',{path:'plan.md',content:'new'}),/permissions changed/);
+});

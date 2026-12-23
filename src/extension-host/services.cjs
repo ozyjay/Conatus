@@ -16,6 +16,7 @@ const { ConversationStream } = require('../conversations/conversation-stream.cjs
 const { restoreLocalChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey } = require('../messages/provider-handlers.cjs');
 const { preferencePrefix } = require('../messages/extension-messages.cjs');
 const { locateCodex, localWorkspace } = require('../runtime/runtime-host.cjs');
+const { createGuideFileEdits } = require('../workspace/guide-file-edits.cjs');
 
 const trustedWorkspace = () => vscode.workspace.isTrusted && localWorkspace();
 const warn = message => void vscode.window.showWarningMessage(message);
@@ -70,6 +71,7 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
     saveChat, (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details), {
       workspace: trustedWorkspace,
+      editFile: createGuideFileEdits(vscode, context),
       preferences: () => context.workspaceState.get(accessKey()),
       metrics,
       conversationRows: () => conversation.rows('chat'),

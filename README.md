@@ -20,6 +20,8 @@ Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appeara
 
 Guide and Work can run at the same time. Each busy mode shows **Active**. Both routes stream into one conversation. Select a mode to change where your draft goes. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
 
+To create, edit or delete a text file in Guide, enable **Settings → Guide → Workspace files**, then ask Guide for the change. Review the diff in VS Code and approve it to apply the change. Deletion moves the file to Trash.
+
 ## Get started
 
 - [Install Conatus](docs/installation.md) and choose a build.

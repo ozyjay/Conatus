@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const {constants} = require('node:fs');
 const path = require('node:path');
+const {GuideFileEditError} = require('./guide-file-edits.cjs');
 
 const excluded = /^(?:\.|node_modules$|env$|venv$|auth\.json$|kubeconfig$|vendor$|dist$|build$|coverage$|id_(?:rsa|dsa|ed25519|ecdsa)|.*(?:secret|password|credential|token|private[-_]?key|keychain|\.env(?:\.|$)|\.(?:key|pem|p12|pfx|jks|kdbx|keystore|der|crt|sqlite|db)$))/i;
 const safeName = name => name && !excluded.test(name) && !/[\\:\x00-\x1f]/.test(name);
@@ -18,6 +19,13 @@ const workspace = {type:'namespace', name:'workspace', description:'Read-only wo
   tool('search', 'Find literal text recursively in a directory', {path:file, query:{type:'string'}}),
   tool('read', 'Read a bounded text excerpt from a one-based line', {path:file, line:{type:'integer'}}),
 ]};
+const text = {type:'string'};
+const fileEdits = [
+  tool('create', 'Propose a new UTF-8 file in an existing workspace directory. Requires user approval in VS Code.', {path:file, content:text}),
+  tool('update', 'Propose replacing one exact, unique text fragment in an existing workspace file. Read the file first. Requires user approval in VS Code.',
+    {path:file, old_text:text, new_text:text}),
+  tool('delete', 'Propose moving an existing workspace file to Trash. Requires user approval in VS Code.', {path:file}),
+];
 
 const clock = {type:'namespace', name:'conatus_clock', description:'Local computer clock', tools:[
   tool('local_time', 'Read the computer’s current local date, time and time zone. Use it when the user’s request depends on the current local date or time.', {}),
@@ -35,8 +43,9 @@ class Research {
   publicSearchOutcome;
   publicSearchDispatched = false;
 
-  /** @param {(name:string, outcome:string) => void} [logTool] */
-  constructor(access, root, authorised, report, logTool = () => {}) {
+  /** @param {(name:string, outcome:string) => void} [logTool]
+   * @param {import('./guide-file-edits.cjs').GuideFileEdit} [editFile] */
+  constructor(access, root, authorised, report, logTool = () => {}, editFile) {
     this.access = access;
     this.root = root;
     this.authorised = authorised;
@@ -45,7 +54,11 @@ class Research {
     this.remaining = 128 * 1024;
     this.scans = 2000;
     this.bytes = 32 * 1024 * 1024;
-    this.tools = [clock, ...(access.files ? [workspace] : []), ...(access.web ? [web] : [])];
+    this.editFile = access.files ? editFile : undefined;
+    const fileTools = this.editFile
+      ? {...workspace, description:'Workspace research and reviewed file changes', tools:[...workspace.tools, ...fileEdits]}
+      : workspace;
+    this.tools = [clock, ...(access.files ? [fileTools] : []), ...(access.web ? [web] : [])];
   }
 
   check(signal) {
@@ -189,6 +202,26 @@ class Research {
       this.logTool(call.name, 'completed');
       return this.clockReading;
     }
+    if (this.editFile && call.namespace === 'workspace' && fileEdits.some(tool => tool.name === call.name)) {
+      try {
+        const args = JSON.parse(call.arguments);
+        const relative = args?.path;
+        if (typeof relative !== 'string' || path.isAbsolute(relative) || !relative.split('/').every(safeName)) {
+          throw new GuideFileEditError(blocked);
+        }
+        const result = await this.editFile(call.name, args, async () => {
+          const parent = await this.resolve(path.posix.dirname(relative), signal);
+          this.check(signal);
+          return path.join(parent, path.posix.basename(relative));
+        }, signal);
+        this.logTool(call.name, 'reviewed');
+        return result;
+      } catch (error) {
+        this.check(signal);
+        this.logTool(call.name, 'unavailable');
+        return error instanceof GuideFileEditError ? error.message : 'Guide could not change this workspace file.';
+      }
+    }
     if (!this.access.files || call.namespace !== 'workspace' || !['read','list','search','project'].includes(call.name)) {
       this.logTool('unknown', 'rejected');
       return blocked;
@@ -230,7 +263,7 @@ async function researchReply(request, params, research, signal, onDelta, refresh
   const functions = new Map();
   for (const group of research.tools) {
     for (const fn of group.tools) {
-      const name = group === workspace ? 'workspace_' + fn.name : fn.name;
+      const name = group.name === workspace.name ? 'workspace_' + fn.name : fn.name;
       functions.set(name, {group, name:fn.name, tool:{...fn, name}});
     }
   }

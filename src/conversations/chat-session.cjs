@@ -86,7 +86,8 @@ class ChatSession {
    * @param {(reason:string, attempt:number, details:object) => void} [onFailure]
    * @param {(event:string, details:object) => void} [log]
    * @param {Partial<Pick<ChatSession, 'workspace'|'preferences'|'metrics'>> & {
-   *   conversationRows?:()=>{entry:any,index:number,mode:string}[], conversationInfo?:()=>object, nextConversationTurn?:()=>number
+   *   conversationRows?:()=>{entry:any,index:number,mode:string}[], conversationInfo?:()=>object, nextConversationTurn?:()=>number,
+   *   editFile?:import('../workspace/guide-file-edits.cjs').GuideFileEdit
    * }} [options]
    */
   constructor(connection, onChange, onSave = () => {}, onFailure = () => {}, log = () => {}, options = {}) {
@@ -102,6 +103,7 @@ class ChatSession {
     this.conversationRows = options.conversationRows;
     this.conversationInfo = options.conversationInfo;
     this.nextConversationTurn = options.nextConversationTurn;
+    this.editFile = options.editFile;
     /** @type {{web:boolean, files:boolean, skills?:boolean}} */
     this.access = {web:!connection.local, files:false};
     this.attempt = 0;
@@ -271,7 +273,7 @@ class ChatSession {
         }, (tool, outcome) => {
           toolCalls++;
           this.log('Chat research tool', {attempt, tool, outcome});
-        });
+        }, options.reviewPrompt || entry.reviewTask ? undefined : this.editFile);
       if (research && publicSearch) research.localSearchDraft = entry.draft;
       if (searchDecision === 'attachment') {
         entry.searchNotice = 'Web search was skipped for this attachment. Send a separate public request to look it up.';
