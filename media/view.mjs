@@ -543,7 +543,6 @@ byId('show-usage').onclick = () => {
   usage.show(!usage.visible);
 };
 for (const input of modeInputs) {
-  input.onclick = () => usage.show(false);
   input.onchange = () => { if (input.checked && input.value !== composer.mode) switchMode(input.value); };
 }
 

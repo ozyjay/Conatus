@@ -263,31 +263,18 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
-.destinations {
-  display: flex;
-  flex: 1;
-  gap: 2px;
-  min-width: min(100%, 12em);
-  max-width: max(310px, 20em);
-  margin: 0;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--raised);
-}
-
 #workspace { display: contents; }
 .mode {
   display: flex;
   gap: 2px;
-  flex: 2;
   min-width: 0;
-  padding: 0;
   margin: 0;
-  border: none;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--raised);
 }
 .mode label { flex: 1; min-width: 0; }
-#show-usage { flex: 1; min-height: 0; }
 .header:has(#show-usage[aria-pressed="true"]) :is(#conversation-history,#new-conversation) {
   visibility: hidden;
 }
@@ -315,7 +302,7 @@ body {
 
 .mode label:hover span, #show-usage:hover { background: var(--hover); }
 
-.destinations:not(:has([aria-pressed="true"])) .mode input:checked + span, #show-usage[aria-pressed="true"] {
+.mode input:checked + span, #show-usage[aria-pressed="true"] {
   border-color: var(--selected-border, var(--accent-line));
   background: var(--accent-surface);
   color: var(--accent);
@@ -687,6 +674,7 @@ textarea:focus-visible { outline: none; }
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding-top: 6px;
@@ -700,6 +688,7 @@ select {
 }
 
 .chip {
+  max-width: 100%;
   overflow: hidden;
   border-color: var(--accent-line);
   background: var(--accent-surface);
@@ -769,13 +758,12 @@ select {
   .chip::before { display: none; }
 }
 
-:is(.vscode-high-contrast, .vscode-high-contrast-light) .destinations {
+:is(.vscode-high-contrast, .vscode-high-contrast-light) {
   --selected-border: var(--vscode-contrastActiveBorder, var(--accent));
 }
 
 @media (forced-colors: active) {
-  :root { --focus: Highlight; --accent: LinkText; --accent-line: ButtonText; --line: ButtonText; }
-  .destinations { --selected-border: Highlight; }
+  :root { --focus: Highlight; --accent: LinkText; --accent-line: ButtonText; --line: ButtonText; --selected-border: Highlight; }
   .icon::before, .icon-plus::after, .icon-history::after, .codex-status[data-state="ready"] p::before {
     forced-color-adjust: none;
     background: ButtonText;
@@ -954,7 +942,6 @@ select {
 
   & .header { padding-block: 4px; gap: 4px; }
   & .header-actions { gap: 3px; }
-  & .destinations { padding: 2px; }
   & .mode span, & #show-usage { padding: 2px; }
   & #route, & .codex-status { padding-top: 3px; }
   & main { padding-block: 6px; }

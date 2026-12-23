@@ -1,7 +1,5 @@
 // Generated from media/index.html by node scripts/sidebar-types.cjs.
 interface SidebarElements {
-  'guide-live': HTMLElementTagNameMap['small'];
-  'work-live': HTMLElementTagNameMap['small'];
   'show-usage': HTMLElementTagNameMap['button'];
   'open-settings': HTMLElementTagNameMap['button'];
   'conversation-history': HTMLElementTagNameMap['button'];
@@ -54,6 +52,8 @@ interface SidebarElements {
   'review-context': HTMLElementTagNameMap['button'];
   'remove-context': HTMLElementTagNameMap['button'];
   'draft': HTMLElementTagNameMap['textarea'];
+  'guide-live': HTMLElementTagNameMap['small'];
+  'work-live': HTMLElementTagNameMap['small'];
   'effort': HTMLElementTagNameMap['select'];
   'effort-check': HTMLElementTagNameMap['button'];
   'effort-details': HTMLElementTagNameMap['div'];

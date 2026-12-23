@@ -1097,6 +1097,9 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   const {element, messages, edit, receive, astra} = await openSidebar(t,{chat:'low'});
   const usage = element('show-usage');
   const conversation = element('conversation');
+  const composer = element('composer');
+  const workMode = /** @type {HTMLInputElement} */ (composer.querySelector('.toolbar [name="mode"][value="codex"]'));
+  assert.equal(workMode.form,composer);
   Object.defineProperties(conversation,{scrollHeight:{value:900},clientHeight:{value:300}});
   conversation.scrollTop = 130;
   edit('Compare these designs.');
@@ -1108,12 +1111,12 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   assert.equal(usage.getAttribute('aria-pressed'),'true');
   assert.equal(element('workspace').hidden,true);
   assert.equal(element('dashboard').hidden,false);
-  element('composer').dispatchEvent(new window.Event('submit'));
+  composer.dispatchEvent(new window.Event('submit'));
   conversation.scrollTop = 0;
   receive({type:'assessmentResult',requestId:check.requestId,
     result:{advice:{effort:'high'},requestedModel:astra,responseModel:astra.id}});
   await Promise.resolve();
-  /** @type {HTMLInputElement} */ (document.querySelector('[name="mode"][value="chat"]')).click();
+  usage.click();
   assert.equal(element('workspace').hidden,false);
   assert.equal(conversation.scrollTop,130);
   assert.equal(element('dashboard').hidden,true);
@@ -1121,8 +1124,7 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   assert.equal(element('effort').value,'low');
   assert.equal(element('effort-check').textContent,'Suggest High');
   assert.deepEqual(messages.slice(before),[{type:'usage',action:'sync'},{type:'usage',action:'close'}]);
-  usage.click();
-  /** @type {HTMLInputElement} */ (document.querySelector('[name="mode"][value="codex"]')).click();
+  workMode.click();
   assert.equal(element('dashboard').hidden,true);
   assert.equal(messages.at(-1).type,'codexConnect');
   assert.equal(element('draft').value,'Compare these designs.');

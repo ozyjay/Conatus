@@ -10,13 +10,7 @@
 </head>
 <body>
   <header class="header">
-    <div class="destinations">
-      <fieldset class="mode" aria-label="Conversation mode">
-        <label><input type="radio" name="mode" value="chat" checked><span>Guide<small id="guide-live" hidden>Active</small></span></label>
-        <label><input type="radio" name="mode" value="codex"><span>Work<small id="work-live" hidden>Active</small></span></label>
-      </fieldset>
-      <button id="show-usage" type="button" aria-controls="dashboard" aria-pressed="false">Usage</button>
-    </div>
+    <button id="show-usage" type="button" aria-controls="dashboard" aria-pressed="false">Usage</button>
     <div class="header-actions">
       <button id="open-settings" class="icon-button" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
         <span class="settings-icon" aria-hidden="true">⚙︎</span>
@@ -121,6 +115,10 @@
     </div>
     <textarea id="draft" aria-label="Message Cona" rows="3"></textarea>
     <div class="toolbar">
+      <fieldset class="mode" aria-label="Conversation mode">
+        <label><input type="radio" name="mode" value="chat" checked><span>Guide<small id="guide-live" hidden>Active</small></span></label>
+        <label><input type="radio" name="mode" value="codex"><span>Work<small id="work-live" hidden>Active</small></span></label>
+      </fieldset>
       <select id="effort" aria-label="Thinking effort" hidden></select>
       <button id="effort-check" class="chip" type="button" hidden></button>
       <div id="effort-details" class="details" role="region" aria-labelledby="effort-title" hidden>
