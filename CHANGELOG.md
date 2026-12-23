@@ -10,7 +10,7 @@
 - Added live activity in both modes.
 - Added the latest automated Work outcome and a next-step hint to Guide.
 - Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
-- Added Usage beside Guide and Work with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
+- Added Usage with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
 - Added six colour palettes and a Subtle intensity option for all nine palettes. Mermaid diagrams follow appearance changes.
 - Added optional text and graph displays for estimated Guide and Work output speed, with a rolling 10-second average.
 - Added supervised Automate with optional adaptive Guide review effort, pause and resume controls, and workflow usage reporting. Each Work run requires approval.
@@ -22,7 +22,7 @@
 
 ### Changed
 
-- Moved Usage beside the Work icon in the composer, with the return control in the report header.
+- Moved Usage to an icon button beside Settings in the header. It stays there when the report opens and closes.
 
 - Replaced the Guide and Work labels in the composer with icons and kept the names in tooltips and screen reader labels.
 

@@ -287,7 +287,7 @@ body {
   clip-path: inset(50%);
 }
 
-.mode span, #show-usage {
+.mode span {
   background: transparent;
   overflow-wrap: anywhere;
   display: block;
@@ -964,7 +964,7 @@ select {
 #fidelity button { white-space: normal; }
 #unlink-correction { margin: 4px; }
 @media (max-width: 360px) {
-  .mode span, #show-usage { padding-inline: 2px; }
+  .mode span { padding-inline: 2px; }
   .header { gap: 5px; }
 }
 
@@ -974,7 +974,7 @@ select {
 
   & .header { padding-block: 4px; gap: 4px; }
   & .header-actions { gap: 3px; }
-  & .mode span, & #show-usage { padding: 2px; }
+  & .mode span { padding: 2px; }
   & #route, & .codex-status { padding-top: 3px; }
   & main { padding-block: 6px; }
   & .welcome { margin-top: min(4vh, 28px); }

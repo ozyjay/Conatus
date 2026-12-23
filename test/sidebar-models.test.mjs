@@ -1167,7 +1167,15 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   const composer = element('composer');
   const workMode = /** @type {HTMLInputElement} */ (composer.querySelector('.toolbar [name="mode"][value="codex"]'));
   assert.equal(workMode.form,composer);
-  assert.equal(usage.previousElementSibling,workMode.closest('.mode'));
+  function checkUsageButton(pressed) {
+    assert.equal(document.querySelectorAll('#show-usage').length,1);
+    assert.ok(usage.matches('.header-actions > button.icon-button'));
+    assert.equal(usage.nextElementSibling,element('open-settings'));
+    assert.equal(usage.title,'Usage');
+    assert.equal(usage.getAttribute('aria-label'),'Usage');
+    assert.equal(usage.getAttribute('aria-pressed'),String(pressed));
+  }
+  checkUsageButton(false);
   Object.defineProperties(conversation,{scrollHeight:{value:900},clientHeight:{value:300}});
   conversation.scrollTop = 130;
   edit('Compare these designs.');
@@ -1176,8 +1184,7 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   assert.equal(check.type,'assessmentRequest');
   const before = messages.length;
   usage.click();
-  assert.equal(usage.getAttribute('aria-pressed'),'true');
-  assert.ok(usage.closest('.header'));
+  checkUsageButton(true);
   assert.equal(element('workspace').hidden,true);
   assert.equal(element('dashboard').hidden,false);
   composer.dispatchEvent(new window.Event('submit'));
@@ -1187,7 +1194,7 @@ test('Usage leaves Guide, its pending check, scroll and effort intact until a re
   await Promise.resolve();
   usage.click();
   assert.equal(element('workspace').hidden,false);
-  assert.equal(usage.previousElementSibling,workMode.closest('.mode'));
+  checkUsageButton(false);
   assert.equal(conversation.scrollTop,130);
   assert.equal(element('dashboard').hidden,true);
   assert.equal(element('draft').value,'Compare these designs.');
@@ -1217,6 +1224,7 @@ test('Usage follows background streams and Escape returns to Work without reconn
   assert.match(element('live-rates').textContent,/Work≈[1-9]/);
   document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}));
   assert.equal(document.activeElement,element('show-usage'));
+  assert.equal(element('show-usage').nextElementSibling,element('open-settings'));
   assert.ok(element('workspace').contains(element('live-rates')));
   assert.equal(element('stop').hidden,false);
   assert.match(element('turns').textContent,/First and second/);

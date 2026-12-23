@@ -16,7 +16,7 @@ Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appeara
 
 - **Guide** opens by default. Ask Cona questions, research the web, inspect authorised workspace files or plan a change with ChatGPT or Ollama.
 - **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.
-- **Usage**, beside the Work icon, shows local activity while Guide and Work keep running. Press Escape or select Usage again to return to your draft.
+- The **Usage** icon beside **Settings** shows local activity while Guide and Work keep running. Press Escape or select Usage again to return to your draft.
 
 Guide and Work can run at the same time. Each busy mode shows **Active**. Both routes stream into one conversation. Below the draft, select the speech bubble for Guide or the briefcase for Work. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
 
@@ -46,7 +46,7 @@ Effort Check follows the active mode and offers the model and effort choices ava
 
 ## Usage
 
-Open **Usage** beside Guide and Work. **Overall tokens** sums all available provider totals across retained records, independent of the selected period. With history off, it covers this session. **Overview** shows reported tokens, trends, thinking effort and Effort Check activity. Choose **This session**, **Today**, **Last 7 days** or **Last 30 days**. Calendar periods use local completion dates and include any retained sessions. Missing provider counts appear as unavailable and partial totals are labelled.
+Open **Usage** beside **Settings** in the header. **Overall tokens** sums all available provider totals across retained records, independent of the selected period. With history off, it covers this session. **Overview** shows reported tokens, trends, thinking effort and Effort Check activity. Choose **This session**, **Today**, **Last 7 days** or **Last 30 days**. Calendar periods use local completion dates and include any retained sessions. Missing provider counts appear as unavailable and partial totals are labelled.
 
 Use **Requests** to inspect individual records. Under **Work tasks**, mark whether a task met its acceptance criteria independently of completion. **Workflows** groups linked requests and checks in the selected period, counting overlapping time once.
 
