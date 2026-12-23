@@ -93,6 +93,9 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     });
     try {
       const usage = [];
+      if (model?.efforts.length && !candidateModels.some(candidate => candidate.id === model.id)) {
+        candidateModels.push({id:model.id, name:model.name, efforts:model.efforts});
+      }
       const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
         ...(model && candidateModels.some(candidate => candidate.id !== model.id) &&
           {targetModel:model.id, candidateModels}),
@@ -103,7 +106,7 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
       if (controller.signal.aborted) return;
       if (!current()) return cancel(scope, 'assessment context changed');
       if (result?.advice?.effort) {
-        const recommended = result.advice.modelId === undefined || result.advice.modelId === model?.id
+        const recommended = (!input.candidateModels && result.advice.modelId === undefined) || result.advice.modelId === model?.id
           ? model : input.candidateModels?.find(candidate => candidate.id === result.advice.modelId);
         result = recommended?.efforts.includes(result.advice.effort)
           ? {...result, advice:{...result.advice, modelId:recommended.id}}
@@ -121,9 +124,9 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
       if (!current()) return cancel(scope, 'assessment context changed');
       const code = timeout.aborted || error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
         : checker?.provider === 'apple' && errorCode(error) === 'context' ? 'apple-context'
+        : errorCode(error) === 'invalid-assessment' ? 'invalid-response'
         : checker ? checker.provider
-        : isUsageLimit(error) ? 'usage'
-          : errorCode(error) === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
+        : isUsageLimit(error) ? 'usage' : 'unavailable';
       metrics.record('check',{start:started, provider:checker?.provider ?? 'chatgpt',status:'failed'});
       log.warn('Effort Check failed', { requestId, outcome: code, elapsedMs: Date.now() - started });
       await webview.postMessage({ type: 'assessmentResult', requestId, checkId, error: code });

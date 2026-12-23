@@ -49,7 +49,7 @@ The route shows a draft-specific model after it is applied. Settings offers **Us
 
 If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
 
-After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. Failed checks show a reason and offer **Check again** in either timing mode.
+After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. A check that compares models must return an explicit model and supported effort. Failed checks show a reason and offer **Check again** in either timing mode.
 
 When an on-demand local rules check finds no supported suggestion, a visible message replaces the button. Editing the draft brings back **Check draft**. Send remains available with the selected effort.
 

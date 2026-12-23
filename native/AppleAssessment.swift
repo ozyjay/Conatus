@@ -15,9 +15,9 @@ struct Assessment: Codable {
     var work: String
     @Guide(description: "One supported effort for modelId, or a value from allowedEfforts when modelId is empty. Empty for clarify or none.")
     var effort: String
-    @Guide(description: "The exact ID of a better suited model from candidateModels, or empty to keep the selected model.")
+    @Guide(description: "The exact ID of the chosen model for a recommendation with candidateModels, including when keeping the selected model. Otherwise empty.")
     var modelId: String
-    @Guide(description: "Why this effort fits the work in one short sentence.")
+    @Guide(description: "Why the recommendation fits the work in one short sentence.")
     var reason: String
     @Guide(description: "One focused question for clarify, otherwise empty.")
     var question: String

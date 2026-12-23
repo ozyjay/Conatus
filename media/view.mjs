@@ -36,7 +36,7 @@ const assessmentMessages = {
   cancelled: 'The check was cancelled. You can check again.',
   timeout: 'The check timed out. You can check again.',
   usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
-  'invalid-response': 'ChatGPT returned an unreadable check. You can check again.',
+  'invalid-response': 'The checker returned an invalid recommendation. You can check again.',
   unavailable: 'ChatGPT could not assess the draft. You can check again or send with your current effort.',
 };
 const saved = /** @type {{mode?:string, draft?:string, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};

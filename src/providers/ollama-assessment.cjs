@@ -39,7 +39,7 @@ const format = {
     reason: { type: 'string' },
     question: { type: 'string' },
   },
-  required: ['interaction','factors','kind', 'purpose', 'work', 'effort', 'reason', 'question'],
+  required: ['interaction','factors','kind', 'purpose', 'work', 'effort', 'modelId', 'reason', 'question'],
   additionalProperties: false,
 };
 

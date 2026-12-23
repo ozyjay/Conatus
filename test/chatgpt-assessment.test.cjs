@@ -19,7 +19,8 @@ test('a checker can name an alternate only with effort supported by that exact m
   assert.equal(parse().advice.effort,'high');
   assert.equal(parse({effort:'medium'}).outcome,'unsupported-effort');
   assert.equal(parse({modelId:'unknown'}).outcome,'unsupported-effort');
-  assert.equal(parse({modelId:'',effort:'medium'}).advice.effort,'medium');
+  assert.throws(() => parse({modelId:'',effort:'medium'}), {code:'invalid-assessment'});
+  assert.equal(parseAdvice(JSON.stringify({...advice, modelId:'', effort:'medium'}), ['medium']).advice.effort,'medium');
   assert.equal(parseAdvice(JSON.stringify({kind:'clarify',question:'Which outcome matters?'}),[]).outcome,'clarification');
 });
 const { resolveModel } = require('../src/codex/codex-session.cjs');
@@ -29,23 +30,33 @@ test('Guide asks the checker to weigh model fit for a repository-wide review', a
   const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', efforts: ['medium', 'high'] };
   const input = { draft: 'Review the entire repository for architecture and design smells.',
     mode: 'chat', allowedEfforts: luna.efforts, targetModel: luna.id, candidateModels: [luna, astra] };
-  const reason = 'Astra suits cross-component code analysis, and High allows time to trace dependencies and verify findings.';
+  const reason = 'This model suits cross-component code analysis, and High supports tracing dependencies and verifying findings.';
+  let recommendation = {modelId:astra.id, reason};
   const client = { responses: { async *create({ model, instructions, input: messages }) {
     assert.equal(model, 'gpt-6-luna');
     assert.deepEqual(JSON.parse(messages[0].content), { ...input, history: [] });
     assert.match(instructions, /whole-repository architecture review/);
     assert.match(instructions, /compare the available reply or task models for this draft before choosing effort/);
     assert.match(instructions, /explain why its capabilities fit this draft and why the effort level fits the work, even when retaining targetModel/);
-    const text = JSON.stringify({ kind: 'recommend', modelId: astra.id, effort: 'high',
-      purpose: 'Identify repository-wide design smells.', work: 'Trace dependencies and verify findings against code and tests.', reason });
+    assert.match(instructions, /set modelId to the exact ID of the chosen candidate, including when retaining targetModel/);
+    const text = JSON.stringify({ kind: 'recommend', effort: 'high', ...recommendation,
+      purpose: 'Identify repository-wide design smells.', work: 'Trace dependencies and verify findings against code and tests.' });
     yield { type: 'response.completed', response: {
       output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
     } };
   } } };
-  const { advice } = await requestAdvice(client, 'gpt-6-luna', input, new AbortController().signal);
+  const check = () => requestAdvice(client, 'gpt-6-luna', input, new AbortController().signal);
+  const { advice } = await check();
   assert.equal(advice.modelId, astra.id);
   assert.equal(advice.effort, 'high');
   assert.equal(advice.reason, reason);
+  recommendation = {modelId:luna.id, reason:'This model can review the available files, and High suits the scope.'};
+  assert.equal((await check()).advice.modelId, luna.id);
+  const conflictingReason = 'Choose gpt-6.3-astra for code analysis across components.';
+  recommendation = {modelId:'', reason:conflictingReason};
+  await assert.rejects(check(), {code:'invalid-assessment'});
+  recommendation = {modelId:luna.id, reason:conflictingReason};
+  await assert.rejects(check(), {code:'invalid-assessment'});
 });
 
 test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {

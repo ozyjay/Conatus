@@ -6,7 +6,7 @@ const instructions = [
   'Overlook minor spelling and grammar errors when the intended meaning is clear. Ask about missing decisions that change the work.',
   'Use Australian English. Keep every field to one short sentence. Avoid speculation about the repository or the user.',
   'If the draft is empty or incomplete, return {"kind":"none"}. If a missing decision materially changes the work, return {"kind":"clarify","question":"one focused question"}.',
-  'For effort-only advice, pick the lowest suitable value from allowedEfforts. With no candidateModels and no allowedEfforts, return {"kind":"none"}.',
+  'For effort-only advice, pick the lowest suitable value from allowedEfforts and leave modelId empty. With no candidateModels and no allowedEfforts, return {"kind":"none"}.',
   'Effort increases in this order: none, minimal, low, medium, high, xhigh, max. Use lower effort for a narrow, specified task and higher effort for uncertainty, competing constraints or deeper verification.',
   'Classify interaction independently as discuss (conversation), inspect (research) or execute (workspace changes). Give one to three observable factors. For advice, return {"kind":"recommend","interaction":"discuss|inspect|execute","factors":["observable factor"],"effort":"one supported value","purpose":"outcome","work":"work involved","reason":"why the recommendation fits"}. Return only a JSON object.',
 ].join('\n');
@@ -15,8 +15,8 @@ const allocationInstructions = '\n' + [
   'When candidateModels are supplied, compare the available reply or task models for this draft before choosing effort.',
   'For a short rewrite or summary, consider a lighter model. For a whole-repository architecture review or a cross-component diagnosis, consider whether a model with known strengths in code analysis and synthesis would materially improve the result over raising effort on the current model.',
   'Use known capabilities, expected latency and usage to judge fit. When the available models are similarly suitable or their differences are uncertain, retain targetModel if it fits. Do not infer capabilities from the effort labels or favour the model running this check.',
-  'Choose the lowest suitable effort supported by the chosen model. In reason, name the chosen model and explain why its capabilities fit this draft and why the effort level fits the work, even when retaining targetModel.',
-  'Use the exact candidate ID in modelId for an alternate and choose from that candidate’s efforts. For targetModel, use its ID if listed or omit modelId and choose from allowedEfforts.',
+  'Choose the lowest suitable effort supported by the chosen model. In reason, explain why its capabilities fit this draft and why the effort level fits the work, even when retaining targetModel.',
+  'For every recommendation with candidateModels, set modelId to the exact ID of the chosen candidate, including when retaining targetModel. Choose effort from that candidate’s efforts. Discuss only the chosen model in reason and refer to it as “this model”.',
   'Return {"kind":"none"} if no supported pair fits.',
 ].join('\n');
 
@@ -35,7 +35,13 @@ function parseAdvice(output, efforts, candidateModels = []) {
   }
   if (advice?.kind !== 'recommend' || ![advice.purpose, advice.work, advice.reason].every(concise)) throw invalid();
   const modelId = advice.modelId;
-  const candidateEfforts = modelId == null || modelId === '' ? efforts
+  const effortOnly = modelId == null || modelId === '';
+  if (candidateModels.length && effortOnly) throw invalid();
+  const reason = advice.reason.trim();
+  const reasonTokens = reason.toLowerCase().match(/\w+(?:[./:-]\w+)*/g) ?? [];
+  if (candidateModels.some(model => model.id !== modelId && /[./:-]/.test(model.id) &&
+    reasonTokens.includes(model.id.toLowerCase()))) throw invalid();
+  const candidateEfforts = effortOnly ? efforts
     : candidateModels.find(model => model.id === modelId)?.efforts ?? [];
   if (!candidateEfforts.includes(advice.effort)) return { advice: null, outcome: 'unsupported-effort' };
   return {
@@ -47,7 +53,7 @@ function parseAdvice(output, efforts, candidateModels = []) {
       ...(Array.isArray(advice.factors) && {factors:advice.factors.filter(concise).slice(0,3)}),
       purpose: advice.purpose.trim(),
       work: advice.work.trim(),
-      reason: advice.reason.trim(),
+      reason,
     },
   };
 }
