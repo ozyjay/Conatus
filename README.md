@@ -169,20 +169,6 @@ Reviewed tasks keep their result-sharing preference. Choose **Finish and return 
 
 ## Development
 
-See the [source layout](docs/architecture.md#source-layout) and [workflow safeguards and coverage](docs/architecture.md#workflow-safeguards-and-coverage). Run `node --test test/dependencies.test.cjs` to check import boundaries and cycles separately from the full suite.
-
-Use Node.js 24 and run `npm ci`, then `npm run check` to typecheck and run the tests. Press **F5** to open the Extension Development Host. Run `npm run package` to build and verify the portable preview and, on Apple silicon, the native preview. Use `npm run package -- --portable` to build only the portable preview without Xcode.
-
-`npm run typecheck` checks handwritten JavaScript in `src`, `media`, `native`, `scripts` and `test` with strict null checking. The main project allows implicit `any` while the JavaScript is being annotated. [The strict project](tsconfig.strict.json) also rejects implicit `any` in the Codex client, composer, local assessment and other listed modules. After changing sidebar element IDs or tags, run `node scripts/sidebar-types.cjs` to refresh their types.
-
-The [diagnostic build](docs/installation.md#preview-and-diagnostic-builds) is a separately named snapshot of the working tree. Both packages include the logging present in the source when built. To package a diagnostic snapshot without overwriting the preview, run `npm run check`, then `npx vsce package --target darwin-arm64 --pre-release --out out/conatus-diagnostics.vsix`.
-
-Run `node scripts/smoke.cjs /path/to/installed/openai.chatgpt-extension` to exercise a stable official extension CLI with an isolated local provider. Omit the argument to test standalone discovery.
-
-For Apple Foundation Models support, build on Apple silicon with Xcode 27. Run `npm run vscode:prepublish` before F5 to compile the Swift helper. The Apple silicon preview build compiles it automatically.
-
-For a new test release, update the changelog and run `npm run package:next`. It runs the tests, increments the patch version in both npm manifests and builds the preview packages without creating a Git commit or tag. If packaging fails after the bump, retry with `npm run package` to reuse that version.
-
-See the [Effort Check UX](docs/effort-check.md) and [architecture notes](docs/architecture.md).
+See the [development guide](DEVELOPMENT.md) for local setup, debugging, tests and preview packaging.
 
 Conatus is available under the [Apache License 2.0](LICENSE).
