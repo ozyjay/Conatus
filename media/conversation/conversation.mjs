@@ -137,7 +137,6 @@ export function createConversation({composer, handover, research, draftField, pe
       }
     }
 
-    const latestProposal = chat.entries.findLastIndex(entry => entry.proposal && !entry.project && entry.status === 'completed');
     const existing = new Map([...turns.children].map(item => [/** @type {HTMLElement} */ (item).dataset.turnId, item]));
     for (const [position, {entry, index, work}] of entries.entries()) {
       const id = entry.id ?? (work ? 'work/' : 'guide/') + index;
@@ -162,7 +161,7 @@ export function createConversation({composer, handover, research, draftField, pe
       if (metadata.textContent !== label) metadata.textContent = label;
       renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
       renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');
-      if (!work) research.result(item.querySelector('.research-result'), entry, index, chat, codex, index === latestProposal);
+      if (!work) research.result(item.querySelector('.research-result'), entry, index, chat, codex);
       const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
       if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
       error.hidden = !entry.error;

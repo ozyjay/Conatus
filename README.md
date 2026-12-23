@@ -25,7 +25,6 @@ Guide and Work can run at the same time. Each busy mode shows **Active**. Both r
 - [Install Conatus](docs/installation.md) and choose a build.
 - [Set up providers](docs/providers.md) for Guide, Work and Effort Check.
 - [Run benchmarks](docs/benchmarks.md) for Effort Check or a completed plan.
-- [Run a goal in the terminal](docs/cli.md) with Cona CLI.
 
 1. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open the suggestion beside your draft to see Cona’s reasoning. For example, if you see **Suggest High**, choose **Use High** to apply it or press Escape to keep your current setting.
 2. To see the effort selector at all times, open **Settings**, expand **Effort Check** and choose **Manual** under **Effort selection**.
@@ -35,15 +34,11 @@ Guide and Work can run at the same time. Each busy mode shows **Active**. Both r
   <img src="docs/effort-check.png" width="360" alt="In Guide mode, Cona suggests High effort because the queue failure may depend on timing or state across several steps.">
 </picture>
 
-## Reviewing Codex tasks in Guide
+## Plan in Guide, implement in Work
 
-The Guide timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Share result summary with Guide** to keep the result Codex only. **Link next correction** marks your next Guide request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
+Ask Guide to help define the task or write a milestone checklist. Switch to **Work** in the same conversation, enter the implementation request and send it. Work can use the recent Guide exchanges as context. Switch back to Guide to discuss the result.
 
-Choose **Review task →** under a Guide reply. Connect to Codex if prompted. The review opens with editable instructions, the linked Work thread if available (otherwise a new one), the workspace, model and effort. Expand **Customise what to share** to include other exchanges or a brief. The default context includes the originating request. The proposal appears once in the instructions. Confirm any link replacement and choose **Run in Codex**.
-
-Keep chatting while Work runs. **Stop task** interrupts Codex independently. **Open in Work** opens the thread. If saving a result is interrupted, Conatus tries to finish saving it from a local checkpoint when you reopen the workspace. For an unknown outcome, use **Refresh result** and inspect the thread. You can refresh a saved result while a later reply is streaming in the same thread. Recovery never reruns Work or starts a Guide review.
-
-Switch to Guide to ask about a shared result in the same conversation. To share additional exchanges, choose **Finish and return to Guide** in Work. **Attach and continue** leaves the draft editable until you send it.
+Effort Check follows the active mode and offers the model and effort choices available for that destination. [Effort Check UX](docs/effort-check.md)
 
 ## Usage
 
@@ -63,19 +58,7 @@ Live speed uses roughly four characters per token. Accuracy varies with the mode
 
 With **Settings → Guide → Workspace files** enabled, Guide can discover AGENTS.md, README, changelog, Markdown docs and plans, then read relevant excerpts. To include `.agents/skills/*/SKILL.md`, enable **Repository skills** separately. This setting is off by default. Guide treats retrieved material as reference information. Choose only files you can share with your Guide provider.
 
-Work uses Codex’s project guidance and checks whether the change affects user or developer documentation. In a delegated task, review any proposed AGENTS.md or skill edits in **Instructions** and tick the separate approval for that run. Otherwise Work is instructed to recommend those changes separately. This instruction does not change Codex filesystem permissions.
-
-## Automate reviews
-
-In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish. Confirm the Guide effort and research permissions before starting Work.
-
-After each approved task, Guide reviews the shared result against the goal. It proposes a next task or correction, asks a question or reports completion. Open **Review task** and approve each new Work run. For terminal use, run a goal with the [Cona CLI](docs/cli.md).
-
-Pause, edit the goal, resume or end the workflow from either mode. Pausing leaves an approved Work task running. After a restart, unfinished goal workflows wait for **Resume**. If a review failed, choose **Retry review**.
-
-The automation status shows who is working. In Guide, expand **Latest Work** to see the shared result summary and the next action. Sending a direct Work message during an automatic review pauses automation.
-
-**Let Effort Check choose Guide review effort** uses the current checker for each review, even if ordinary draft checks are on demand. The confirmed effort is the fallback. An unresolved question pauses automation. Guide review effort is independent of the composer selection.
+Work uses Codex’s project guidance and checks whether the change affects user or developer documentation. If the task requires changes to agent instructions or skills, state that scope in your Work request. Codex applies its configured permissions.
 
 ## Effort Check
 

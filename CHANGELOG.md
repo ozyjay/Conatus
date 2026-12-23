@@ -5,7 +5,7 @@
 ### Added
 
 - Added automatic local Qwen4 routing for Guide, Work, research and reviews, with optional public search through SearXNG.
-- Added live activity on both modes and a shared automation status. Work warns when sending would interrupt Guide’s automatic review.
+- Added live activity in both modes.
 - Added the latest automated Work outcome and a next-step hint to Guide.
 - Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
 - Added Usage beside Guide and Work with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
@@ -20,7 +20,7 @@
 
 ### Changed
 
-- Goal-based automation requires approval for each Work task in VS Code and the CLI.
+- Removed the sidebar’s task review and goal automation controls and the CLI’s goal runner. Guide and Work use the shared conversation for planning and direct implementation.
 
 - Guide and Work now share a conversation timeline, context and history picker. The extension clears previous sidebar histories on upgrade.
 - Clarified how to check Git history when a verified plan finishes with a commit error.

@@ -155,8 +155,7 @@ const handover = new HandoverView({
   invalidate: () => { composer.scheduleAssessment(); renderConversation(); },
 });
 
-const research = createResearch(message => vscode.postMessage(message), () => ++nextRequestId,
-  handover, preferences, () => sessions.assessment);
+const research = createResearch(post);
 const composer = new Composer({
   mode,
   model: disconnectedModel,
@@ -165,7 +164,7 @@ const composer = new Composer({
   trigger: assessmentTriggers.local,
 });
 const sessions = createSessionController({
-  composer, settings: profile, post, invalidateResearch: (mode, state) => research.invalidate(mode, state), render,
+  composer, settings: profile, post, render,
 });
 const drafts = createDraftController({
   composer, sessions, checks, handover, post, nextRequestId: () => ++nextRequestId,
@@ -272,7 +271,7 @@ function render() {
   codexNotice.hidden = !!codex.model && !codex.error && !fallback;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
   chatStatus.hidden = isCodex;
-  research.render(chat, codex, !isCodex && !!assessment.chatModel, composer.mode);
+  research.render(chat, codex, !isCodex && !!assessment.chatModel);
   chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
   const chatLabel = local ? 'Ollama · ' + local : assessment.error || (assessment.chatModel ? 'Using ChatGPT plan'
     : assessment.connectionStatus || 'Connect your ChatGPT account to send messages.');
@@ -458,7 +457,7 @@ function updateCodexPicker(data) {
 
 window.addEventListener('message', ({ data }) => {
   if (data?.type === 'usageState') return usage.receive(data);
-  if (data && research.receive(data, composer.assessmentTrigger)) return;
+  if (data?.type === 'taskError') return handover.receive({type:'handoverError',error:data.error});
   if (data?.type === 'composerPreferences') {
     restorePreferences(data.preferences);
     for (const select of appearance) {
@@ -523,7 +522,6 @@ window.addEventListener('message', ({ data }) => {
 
 function switchMode(nextMode) {
   usage.show(false);
-  research.invalidate();
   sessions.useMode(nextMode);
   persist();
   if (nextMode === 'codex') connect();

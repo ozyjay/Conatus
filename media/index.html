@@ -65,39 +65,11 @@
     <p id="chat-notice" role="status"></p>
     <button id="chat-connect" type="button">Continue with ChatGPT</button>
   </div>
-  <section id="workflow" hidden aria-label="Automation">
-    <div id="flow-stage" role="status"></div>
-    <div class="flow-row">
-      <strong id="flow-title"></strong>
-      <button id="flow-pause">Pause</button>
-      <button id="flow-edit">Edit goal</button>
-      <button id="flow-end">End</button>
-    </div>
-    <div id="flow-info"></div>
-    <div id="flow-result" hidden>
-      <details id="flow-details">
-        <summary>Latest Work · <span id="flow-outcome"></span></summary>
-        <div id="flow-summary"></div>
-      </details>
-      <strong>Next · </strong><span id="flow-next"></span>
-    </div>
-  </section>
   <dialog id="help" aria-labelledby="help-title">
     <header class="dialog-heading">
       <h2 id="help-title">Help</h2>
       <button type="button" id="close-help" autofocus>Done</button>
     </header>
-    <section data-topic="task" hidden>
-      <h3>Running a task</h3>
-      <p>Review the outgoing context and instructions. Codex uses workspace permissions and may ask for approval in VS Code. Approval for AGENTS.md or skill edits covers only the described changes in this run.</p>
-      <p>Guide can receive the task status, filenames, command counts, checks, exit codes and reported results. Turn off sharing to keep the result in Work. Automation requires sharing.</p>
-      <h3>Choosing effort</h3>
-      <p>Apply a suggestion or select Codex effort yourself. You can run while a check is pending. Guide review effort is separate.</p>
-    </section>
-    <section data-topic="task flow" hidden>
-      <h3>Automation</h3>
-      <p>Set a goal and approve each Work task. Guide reviews shared results and proposes a next task, asks a question or reports that the goal is complete.</p>
-    </section>
     <section data-topic="settings" hidden>
       <h3>Access and checks</h3>
       <p>Switch back to a provider to see its saved history. Web search depends on account and model support. Repository skills lets Guide read .agents/skills/*/SKILL.md in the trusted folder.</p>
@@ -106,22 +78,11 @@
       <p>Live speed estimates one token per four visible characters. The graph shows 30 seconds of output and a dashed 10-second average. Estimates stay out of saved metrics.</p>
       <p>History keeps up to 2,000 local usage records without conversation text. Turning it off deletes saved metrics and keeps this session in memory.</p>
     </section>
-    <section data-topic="handover task" hidden>
+    <section data-topic="handover" hidden>
       <h3>Sharing context</h3>
       <p>Choose exchanges and preview the original messages or edit a brief. Generating a brief sends the selection to the chosen provider. Changing exchanges clears the brief.</p>
-      <p>Attaching context leaves the draft editable. Automatic model checks may share context before you send or run.</p>
+      <p>Attaching context leaves the draft editable. Automatic model checks may share context before you send.</p>
     </section>
-  </dialog>
-  <dialog id="flow-dialog" aria-labelledby="flow-heading">
-    <header class="dialog-heading">
-      <h2 id="flow-heading">Resume automation</h2>
-      <button type="button" data-help="flow" aria-haspopup="dialog">Help</button>
-    </header>
-    <div id="flow-edit-fields"></div>
-    <div class="handover-actions">
-      <button id="flow-cancel">Cancel</button>
-      <button id="flow-resume" class="primary">Resume</button>
-    </div>
   </dialog>
   <details id="linked" hidden>
     <summary></summary>
@@ -158,7 +119,6 @@
       <button type="button" id="review-context"></button>
       <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
     </div>
-    <p id="review-warning" role="status" hidden>Sending in Work now will interrupt Guide’s review and pause automation.</p>
     <textarea id="draft" aria-label="Message Cona" rows="3"></textarea>
     <div class="toolbar">
       <select id="effort" aria-label="Thinking effort" hidden></select>
@@ -349,37 +309,6 @@
         <button id="clear-usage">Clear metrics</button>
       </details>
     </div>
-  </dialog>
-  <dialog id="task" aria-labelledby="task-title">
-    <header class="dialog-heading">
-      <h2 id="task-title">Review task</h2>
-      <button type="button" data-help="task" aria-haspopup="dialog">Help</button>
-    </header>
-    <label class="model-field">Instructions<textarea rows="6" id="task-draft"></textarea></label>
-    <div id="task-selection"></div>
-    <p id="task-target"></p>
-    <details><summary>Preview outgoing context</summary><p id="task-context"></p></details>
-    <label><input type="checkbox" id="task-share" checked> Share result summary with Guide</label>
-    <p id="return-notice" role="status"></p>
-    <label><input type="checkbox" id="task-guidance"> Allow specified AGENTS.md or skill edits for this run</label>
-    <label class="model-field">Codex effort<select id="task-effort"></select></label>
-    <button id="task-reset-draft-model" type="button" hidden>Use original model and effort</button>
-    <p id="task-advice" role="status"></p>
-    <details id="task-explanation" hidden><summary>Why this effort?</summary><p id="task-reason"></p></details>
-    <button id="task-check">Check draft</button>
-    <button id="task-apply" hidden>Apply suggestion</button>
-    <div id="automation">
-      <label><input id="automate" type="checkbox"> Automate</label>
-      <div id="flow-fields" hidden>
-        <label id="goal-field" class="model-field">Goal<textarea id="flow-goal" rows="3" maxlength="4000" placeholder="What should Guide work towards?"></textarea></label>
-        <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
-        <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
-        <p id="flow-access"></p>
-        <p id="flow-check-info"></p>
-      </div>
-    </div>
-    <p id="task-error" role="alert"></p>
-    <div class="handover-actions"><button id="task-cancel">Cancel</button><button id="task-run" class="primary">Run in Codex</button></div>
   </dialog>
   <dialog id="handover" aria-labelledby="handover-title">
     <header class="dialog-heading">

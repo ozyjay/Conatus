@@ -20,7 +20,7 @@ function fixture() {
     assess: (context, signal) => drafts.assess(context, signal),
   });
   const sessions = createSessionController({
-    composer, settings: createPreferences({}, post), post, invalidateResearch() {}, render() {},
+    composer, settings: createPreferences({}, post), post, render() {},
   });
   const handover = {
     pending: /** @type {{id:string} | undefined} */ (undefined),

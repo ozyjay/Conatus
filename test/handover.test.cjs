@@ -1094,42 +1094,6 @@ test('repeated workflow reads return detached state without reconciling or runni
   assert.equal(f.calls.length,1);
 });
 
-function handoverMessages(f, workflow = f.workflow) {
-  let changes = 0;
-  const handlers = require('../src/messages/conversation-handlers.cjs').createConversationHandlers({
-    sessions:f,workflow,handover:f.service,isCurrent:()=>true,
-    connection:f.chat.connection,conversation:undefined,tasks:f.application,
-    assessment:null,post:null,publish:null,signInCodex:null,cancelAssessment:null,
-    workspaceState:f.tasks.storage,accessKey:null,openFile:null,vscode:null,
-    workflowChanged() { changes++; queueMicrotask(() => workflow.onChange()); },
-  });
-  return {send:handlers.handover, task:handlers.task, changes:() => changes};
-}
-
-test('sidebar cancellation invalidates approval before dispatch and stopping accepted Work pauses automation', async () => {
-  const cancelled = automated();
-  const first = handoverMessages(cancelled);
-  await first.task({action:'cancel'});
-  await first.task({...cancelled.request,action:'run',automation:cancelled.config});
-  assert.equal(cancelled.messages.at(-1).type,'taskError');
-  assert.equal(cancelled.workflow.state,undefined);
-  assert.equal(cancelled.calls.length,0);
-
-  const f = automated();
-  const {task} = handoverMessages(f);
-  const accepted = task({...f.request,action:'run',automation:f.config});
-  assert.equal(f.workflow.state.stage,'working');
-  await task({action:'stop',id:f.request.id});
-  await accepted;
-  await finish();
-  assert.equal(f.messages.filter(message => message.type === 'taskAccepted').length,1);
-  assert.equal(f.tasks.visible()[0].state,'interrupted');
-  assert.equal(f.workflow.state.stage,'paused');
-  assert.equal(f.workflow.authorised,false);
-  assert.equal(f.calls.length,0);
-  assert.equal(f.reviews.length,0);
-});
-
 async function waitingReview() {
   let checks = 0;
   const f = automated(async () => { checks++; return {advice:{effort:'low'}}; });
@@ -1151,51 +1115,6 @@ async function waitingReview() {
   assert.equal(f.reviews.length,0);
   return {f,checks:() => checks};
 }
-
-test('shared context reads leave waiting automation and consent intact, even with changed permissions', async () => {
-  const {f,checks} = await waitingReview();
-  const {send,changes} = handoverMessages(f);
-  const linkId = f.service.link('chat').id;
-  const before = structuredClone(f.workflow.state);
-  const saved = structuredClone(f.values);
-  assert.equal(before.stage,'waiting');
-  for (const mode of ['chat','codex']) {
-    if (mode === 'codex') f.chat.access = {...f.chat.access,web:!f.chat.access.web};
-    for (let i = 0; i < 2; i++) {
-      await send({action:'shared',mode,linkId});
-      assert.equal(f.messages.at(-1).type,'handoverShared');
-    }
-    await send({action:'shared',mode,linkId:'stale'});
-    assert.equal(f.messages.at(-1).type,'handoverError');
-    await finish();
-    assert.equal(changes(),0);
-    assert.equal(checks(),0);
-    assert.equal(f.reviews.length,0);
-    assert.equal(f.calls.length,1);
-    assert.equal(f.workflow.authorised,true);
-    assert.deepEqual(f.workflow.state,before);
-    assert.deepEqual(f.values,saved);
-  }
-  await send({action:'share',mode:'chat',linkId});
-  assert.equal(changes(),1);
-  assert.equal(f.workflow.state.stage,'paused');
-  assert.ok(!f.workflow.authorised);
-});
-
-test('cancelling a handover preview releases a waiting review exactly once', async () => {
-  const {f,checks} = await waitingReview();
-  const {send,changes} = handoverMessages(f);
-  await send({action:'share',mode:'chat',linkId:f.service.link('chat').id});
-  assert.equal(changes(),1);
-  assert.equal(f.workflow.state.stage,'waiting');
-  await send({action:'cancel',mode:'chat'});
-  await send({action:'cancel',mode:'chat'});
-  await finish();
-  assert.equal(changes(),2);
-  assert.equal(checks(),1);
-  assert.equal(f.reviews.length,1);
-  assert.equal(f.workflow.state.stage,'approval');
-});
 
 test('snapshot requests leave an idle review waiting until a session change triggers it once', async () => {
   const {f,checks} = await waitingReview();

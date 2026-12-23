@@ -417,7 +417,6 @@ button:disabled { opacity: 0.55; cursor: default; }
   align-self: center;
   border-radius: 12px;
 }
-#review-warning {
   margin: 4px 0;
   padding-left: 7px;
   border-left: 3px solid var(--vscode-editorWarning-foreground, currentColor);
@@ -797,8 +796,7 @@ select {
 #attachment { display: flex; gap: 4px; }
 #review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
 #remove-context { flex: 0 0 29px; font-size: 16px; }
-#flow-summaries { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
-#help, #flow-dialog, #settings, #task, #handover {
+#help, #settings, #handover {
   width: min(480px, calc(100% - 12px));
   max-height: 94vh;
   padding: 13px;
@@ -813,8 +811,7 @@ select {
 #help .dialog-heading { position: sticky; top: -13px; padding-block: 8px; background: var(--surface); }
 #help p { line-height: 1.5; margin-block: 0.6em; }
 #help h3 { font-size: 1em; margin: 1em 0 0; }
-#task p:empty, #flow-fields p:empty { display: none; }
-#help::backdrop, #flow-dialog::backdrop, #settings::backdrop, #task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
+#help::backdrop, #settings::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
 #settings { width: min(420px, calc(100% - 12px)); padding: 0; }
 #settings[open] { display: flex; flex-direction: column; }
 .settings-header {
@@ -859,19 +856,14 @@ select {
 .handover-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #handover > .handover-actions { margin-top: 12px; justify-content: flex-end; }
 
-#permissions, .research-result, #task { font-size: 0.96em; }
+#permissions, .research-result { font-size: 0.96em; }
 #permissions label { display: inline-flex; align-items: center; margin: 5px 5px 0 0; }
-#access-hint, #task-target, .research-result p { color: var(--muted); margin: 6px 0; }
+#access-hint, .research-result p { color: var(--muted); margin: 6px 0; }
 .research-result { overflow-wrap: anywhere; margin-top: 8px; }
 .research-result button { white-space: normal; max-width: 100%; margin: 3px 4px 3px 0; }
 .research-result a { display: block; color: var(--accent); }
-#return-summary, .research-result p, #task-context { white-space: pre-wrap; }
+#return-summary, .research-result p { white-space: pre-wrap; }
 .task-card { padding: 8px; background: var(--accent-surface); border: 1px solid var(--accent-line); border-radius: 8px; }
-#task h2 { font-size: 1.1em; margin: 0; }
-#task-error { color: var(--vscode-errorForeground); }
-#task-draft { border: 1px solid var(--line); resize: vertical; }
-#task-draft:focus-visible { outline: 1px solid var(--accent); }
-#task .model-field { grid-template-columns: minmax(0, 1fr); }
 
 .reply-diagram {
   border: 1px solid var(--line);
@@ -981,42 +973,6 @@ select {
   & .model-field { margin-top: 4px; }
 }
 
-#workflow {
-  max-height: 38vh;
-  overflow: auto;
-  margin: 6px var(--gutter) 0;
-  padding: 7px 9px;
-  border: 1px solid var(--accent-line);
-  border-radius: 8px;
-  background: var(--accent-surface);
-  font-size: .94em;
-}
-.flow-row { display: flex; gap: 5px; align-items: center; }
-#flow-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flow-row button { font-size: inherit; padding: 2px 5px; }
-#flow-stage {
-  position: sticky;
-  top: -7px;
-  z-index: 1;
-  background: var(--surface);
-  padding: 5px 7px;
-  margin: -3px 0 5px;
-  border-left: 3px solid var(--accent);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-#flow-stage:is([data-stage="approval"],[data-stage="paused"]) { border-color: var(--vscode-editorWarning-foreground, currentColor); }
-#flow-stage:is([data-stage="working"],[data-stage="complete"]) { border-color: var(--vscode-testing-iconPassed, currentColor); }
-#flow-info { color: var(--muted); overflow-wrap: anywhere; max-height: 14vh; overflow: auto; }
-#automation { border-block: 1px solid var(--line); padding-block: 9px; margin-block: 10px; }
-#flow-fields .model-field { grid-template-columns: minmax(0,1fr); margin-bottom: 8px; }
-#project-step { overflow-wrap: anywhere; }
-#flow-fields p, #context-disclosure, #return-notice { color: var(--muted); font-size: .94em; }
-#flow-goal { resize: vertical; border: 1px solid var(--line); }
-#task .handover-actions { position: sticky; bottom: -13px; padding-block: 10px; background: var(--surface); justify-content: flex-end; }
-#task-selection p:empty { display: none; }
-#task-selection p { margin: 6px 0; }
-
 #live-rates {
   margin: 0 var(--gutter) 6px;
   font-size: .9em;
@@ -1036,10 +992,3 @@ select {
 }
 .rate-row polyline { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .rate-row polyline + polyline { stroke: var(--muted); stroke-dasharray: 4 3; }
-
-#flow-fields textarea:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
-#flow-result { margin-top: 4px; overflow-wrap: anywhere; }
-#flow-details summary { cursor: pointer; }
-#flow-summary { margin: 4px 0; white-space: pre-wrap; }
-.flow-row { flex-wrap: wrap; }
-#flow-title { min-width: min(6em,100%); }

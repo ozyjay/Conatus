@@ -1,23 +1,10 @@
-const { createHash, randomUUID } = require('node:crypto');
-const { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs');
+const { lstatSync, readFileSync } = require('node:fs');
 const { homedir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { errorCode } = require('../errors.cjs');
 
 function stateRoot(directory) {
   return resolve(directory ?? join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'conatus'));
-}
-
-function goalStateDirectory(root, workspace, goal) {
-  return join(root, 'goals', createHash('sha256').update(JSON.stringify([workspace, goal])).digest('hex'));
-}
-
-function prepareState(directory) {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const info = lstatSync(directory);
-  if (!info.isDirectory() || (process.platform !== 'win32' && (info.mode & 0o077) !== 0)) {
-    throw Error('Use a private Cona state directory with permissions 0700.');
-  }
 }
 
 function openStorage(directory) {
@@ -40,17 +27,7 @@ function openStorage(directory) {
 
   return {
     get(key, fallback = /** @type {any} */ (undefined)) { return read()[key] ?? fallback; },
-    async update(key, value) {
-      const current = read();
-      const temp = join(directory, randomUUID() + '.tmp');
-      try {
-        writeFileSync(temp, JSON.stringify({ ...current, [key]: value }), { flag: 'wx', mode: 0o600 });
-        renameSync(temp, file);
-      } finally {
-        rmSync(temp, { force: true });
-      }
-    },
   };
 }
 
-module.exports = { stateRoot, goalStateDirectory, prepareState, openStorage };
+module.exports = { stateRoot, openStorage };

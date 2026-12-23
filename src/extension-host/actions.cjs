@@ -2,7 +2,7 @@ const vscode = require('vscode');
 const { asError } = require('../errors.cjs');
 const { consentKey } = require('../messages/provider-handlers.cjs');
 
-function createAccountActions(context, { auth, providers, assessment, session, chat, workflow, handover, publish },
+function createAccountActions(context, { auth, providers, assessment, session, chat, handover, publish },
     cancelCheck) {
   async function signInCodex() {
     if (providers.local) return;
@@ -56,7 +56,7 @@ function createAccountActions(context, { auth, providers, assessment, session, c
         modal: true,
         detail: [
           'Guide sends messages, completed conversation history and attached context to OpenAI. Direct Work replies can enter Guide history. Work sends recent Guide exchanges to its configured Codex provider. Generating a brief with ChatGPT sends selected exchanges.',
-          'Web search starts on. Allowing workspace reads shares file excerpts with OpenAI. A reviewed Codex task includes a summary in future Guide requests unless you opt out before running.',
+          'Web search starts on. Allowing workspace reads shares file excerpts with OpenAI.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
           'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the Conatus view menu to sign out or clear history.',
         ].join('\n\n'),
@@ -85,7 +85,6 @@ function createAccountActions(context, { auth, providers, assessment, session, c
   }
 
   function disconnect() {
-    workflow.pause('Signed out. Review Guide settings.');
     cancelCheck('signed out');
     chat.stop();
     if (handover.generation?.provider === 'chatgpt') handover.generation.abort();
@@ -110,7 +109,7 @@ function createAccountActions(context, { auth, providers, assessment, session, c
   return { signInCodex, signOut, disconnect, connectChatGPT, manageUsage, isSigningOut: () => signingOut };
 }
 
-function createWorkspaceActions({ chat, session, workflow, handover, conversation, tasks, metrics }, cancelCheck) {
+function createWorkspaceActions({ chat, session, handover, conversation, tasks, metrics }, cancelCheck, workspaceState) {
   async function clearHistory() {
     const choice = await vscode.window.showWarningMessage('Clear Conatus history for this workspace?', {
       modal: true,
@@ -122,7 +121,7 @@ function createWorkspaceActions({ chat, session, workflow, handover, conversatio
     }
     cancelCheck('history cleared');
     try {
-      await workflow.clear();
+      await workspaceState.update('guide.workflow',undefined);
       await handover.clearHistory();
       await tasks.clear();
       await metrics.clear();

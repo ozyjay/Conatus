@@ -12,7 +12,7 @@ Work mode uses a direct JSON-RPC connection from the Node extension host to the 
 | Provider routing, tools and access | [Mode routing](#mode-routing), [Automatic Ollama routing](#automatic-ollama-routing) |
 | Conversation history, handover and task timeline | [Conversation history](#conversation-history), [Linked conversations](#linked-conversations), [Unified timeline and routing](#unified-timeline-and-routing) |
 | Thinking effort and advisory checks | [Draft assessment](#draft-assessment) |
-| Task execution, recovery and review | [Workflow coordination](#workflow-coordination), [Supervised automation](#supervised-automation) |
+| Task execution, recovery and review | [Saved task recovery](#saved-task-recovery) |
 | Usage and quality | [Local usage and quality](#local-usage-and-quality) |
 
 ## Source layout
@@ -29,7 +29,7 @@ The extension builds from `src/extension.cjs` and the sidebar from `media/view.m
 | Effort Check and benchmarks | `src/assessment/` | `media/assessment/` |
 | Workspace access and guidance | `src/workspace/` | |
 | Reviewed context and briefs | `src/handover/` | `media/handover/` |
-| Tasks and automation | `src/workflow/` | `media/workflow/` |
+| Saved task history | `src/workflow/` | `media/workflow/` |
 | Metrics and task evidence | `src/usage/` | `media/usage/` |
 
 ### Dependency boundaries
@@ -157,15 +157,9 @@ Pass the active target model's supported levels and the eligible destination cat
 
 The composer stores the applied model with the draft and snapshots the pair at Send. The task preview owns a separate selection. Before accepting an alternate Work model, the host refreshes the catalogue and verifies the destination and exact pair. Codex receives the per-turn model and effort, and later submissions carry their own selection. Applying advice leaves model and effort preferences intact. [Recommendation contract](adaptive-intelligence-allocation.md#m2-model-and-effort-recommendation-contract)
 
-## Workflow coordination
+## Saved task recovery
 
-The VS Code extension and [Cona CLI](cli.md) dispatch through `WorkflowApplication`. It validates the reviewed task, checks the destination and combines it with goal automation settings. After Work accepts the dispatch, the application updates the workflow. Cancelling a preview invalidates its proposal. Stopping accepted work goes through CodexSession.
-
-The terminal and sidebar use separate storage and input adapters. Each CLI workspace and goal pair gets a private, locked state file. Both entry points use the same Work task journal, Guide review and Effort Check.
-
-TaskCoordinator reports `finished`, `unresolved` and `recovered` outcomes with detached task facts. WorkflowCoordinator gets task results through the application and reads task history through a narrow interface.
-
-TaskCoordinator binds each inline task to a reviewed handover selection and one CodexSession. It persists the workspace journal in `codex.taskJournal` before dispatch, records the thread before turn submission and supplies a unique client message ID. On restart, a dispatch interrupted before the thread checkpoint releases the proposal for manual review unless a completion is already pending.
+The shared conversation sends directly through Guide or Work according to the active mode. The task journal retains previously delegated Work outcomes and supports refreshing unresolved results.
 
 ### Task completion
 
@@ -176,17 +170,7 @@ CodexSession delegates terminal results for journalled tasks to TaskCoordinator.
 3. Await any eligible update to `conversationLinks`. Only a successful exchange can advance a link. Both endpoints must still match the dispatch snapshot. A missing snapshot, a changed link or a position already reached leaves the link alone. Before an explicit unlink, Conatus removes affected pending snapshots from the journal so recovery cannot recreate a link that was absent at dispatch.
 4. Save the terminal task state, turn identifier and bounded summary together, removing the temporary result in the same journal write. Only then publish the task summary and report the outcome to the application.
 
-If a write fails, the task stays unresolved and live automation pauses. On activation, pending checkpoints finish locally, including when Codex is offline. Before a checkpoint exists, recovery needs a unique match by turn ID or client message ID in the recorded thread. This also covers older terminal journals whose saved exchange is still unfinished. Ambiguous matches and incomplete history remain unknown. Refresh can retry persistence or reconcile history without submitting another turn. Recovery does not grant consent or initiate a Guide review.
-
-### Supervised automation
-
-WorkflowStore owns the `guide.workflow` workspace record. Each save captures progress before joining the write queue. A failed write rejects that save and leaves the queue usable. Restart places unfinished goal workflows in a paused state. Legacy plan records are skipped.
-
-`workflow-transitions.cjs` decides when to ignore an event, pause, start a Guide review or wait for approval. WorkflowCoordinator checks the conversation pair, links, settings and live consent. A waiting review also requires idle sessions and no pending context review. Recovered Work can update task counts. It requires a separate Resume action before Guide starts a review.
-
-Snapshot requests publish detached state. Changes to sessions, permissions or handover state trigger reconciliation. If a change invalidates an in-progress review, the coordinator pauses and cancels it.
-
-`workflow-review.cjs` builds the review from the goal, approved instructions and shared Work result. The interpreter accepts `propose`, `correct`, `blocked` or `complete`. Proposals and corrections need actionable instructions and a new Work approval. Ollama can make one schema-constrained repair attempt when the review fails validation.
+If a write fails, the task stays unresolved. On activation, pending checkpoints finish locally, including when Codex is offline. Before a checkpoint exists, recovery needs a unique match by turn ID or client message ID in the recorded thread. This also covers older terminal journals whose saved exchange is still unfinished. Ambiguous matches and incomplete history remain unknown. Refresh can retry persistence or reconcile history without submitting another turn. Recovery does not grant consent or initiate a Guide review.
 
 ## Verification evidence
 
@@ -202,7 +186,7 @@ The metrics service receives numeric usage, identifiers and classifications. Res
 
 Work usage includes the observed tool and file activity count and structured verification outcome. Guide usage records research calls. Ollama brief and assessment usage comes from completed packets. Unknown usage remains separate from provider totals and from live token estimates.
 
-Each sidebar Effort Check gets a fresh UUID (`checkId`). The numeric `requestId` restarts when the sidebar reloads. Model results and cancellations must match both identifiers. A Guide message, Work message or reviewed task carries the check ID only when it has a current recommendation. Usage matches that ID within the extension host session when the turn finishes. A linked correction can change the displayed recommendation without changing the check ID or selected effort. Automatic reviews retain their separate numeric IDs.
+Each sidebar Effort Check gets a fresh UUID (`checkId`). The numeric `requestId` restarts when the sidebar reloads. Model results and cancellations must match both identifiers. A Guide or Work message carries the check ID only when it has a current recommendation. Usage matches that ID within the extension host session when the turn finishes. A linked correction can change the displayed recommendation without changing the check ID or selected effort.
 
 Explicit links, task origins and continuation IDs group workflow requests. Overlap is counted once using the earliest start and latest finish. A recovered task indicates that only the time to disconnect was measured. Acceptance is developer-rated. A linked correction adds a local advisory factor and can move the recommendation up one supported level towards High. Neither access errors nor command exit codes change recommendations independently.
 

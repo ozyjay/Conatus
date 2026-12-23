@@ -3,14 +3,12 @@ const { promptRequest } = require('../codex/requests.cjs');
 const { CodexSession } = require('../codex/codex-session.cjs');
 const { sharedChatGptAuth } = require('../providers/chatgpt-registration.cjs');
 const { ChatGptConnection } = require('../providers/chatgpt-assessment.cjs');
-const { workflowChecker } = require('../providers/workflow-checker.cjs');
 const apple = require('../providers/apple-assessment.cjs');
 const { workProfile } = require('../providers/local-routing.cjs');
 const { replyLocal } = require('../providers/ollama-chat.cjs');
 const { assessWithOllama } = require('../providers/ollama-assessment.cjs');
 const { ChatSession } = require('../conversations/chat-session.cjs');
 const { Metrics } = require('../usage/metrics.cjs');
-const { WorkflowApplication } = require('../workflow/application.cjs');
 const { TaskCoordinator } = require('../workflow/tasks.cjs');
 const { Handover } = require('../handover/handover.cjs');
 const { ConversationStore } = require('../conversations/conversation-store.cjs');
@@ -22,14 +20,14 @@ const { locateCodex, localWorkspace } = require('../runtime/runtime-host.cjs');
 const trustedWorkspace = () => vscode.workspace.isTrusted && localWorkspace();
 const warn = message => void vscode.window.showWarningMessage(message);
 
-function createProviders(context, { post, workflowChanged, log }) {
+function createProviders(context, { post, log }) {
   let local = context.workspaceState.get(localKey);
   let localChecker = restoreLocalChecker(context.globalState.get(localCheckerKey),apple,assessWithOllama);
   const providers = {
     get local() { return local; },
     set local(model) { local = model; },
     get checker() { return localChecker; },
-    set checker(checker) { localChecker = checker; workflowChanged(); },
+    set checker(checker) { localChecker = checker; },
   };
   const accessKey = () => local ? 'ollama.permissions' : 'chat.permissions';
 
@@ -48,7 +46,7 @@ function createProviders(context, { post, workflowChanged, log }) {
     secrets: context.secrets,
     openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
   });
-  const assessment = new ChatGptConnection(auth, () => { workflowChanged(); publishAssessment(); }, {
+  const assessment = new ChatGptConnection(auth, publishAssessment, {
     assessmentModelPreference: context.globalState.get(assessmentModelKey, ''),
     chatModelPreference: context.globalState.get(chatModelKey, ''),
     responseLength: context.globalState.get(preferencePrefix + 'responseLength', 'balanced'),
@@ -64,12 +62,11 @@ function createProviders(context, { post, workflowChanged, log }) {
     },
   };
 
-  return { auth, providers, accessKey, assessment, connection, publishAssessment,
-    workflowChecker: () => workflowChecker(localChecker,local ? undefined : assessment) };
+  return { auth, providers, accessKey, assessment, connection, publishAssessment };
 }
 
-function createSessions(context, resolver, log, { connection, accessKey, metrics, post, workflowChanged, saveChat, saveWork, conversation }) {
-  const chat = new ChatSession(connection, () => { workflowChanged(); post(chat.snapshot()); },
+function createSessions(context, resolver, log, { connection, accessKey, metrics, post, saveChat, saveWork, conversation }) {
+  const chat = new ChatSession(connection, () => post(chat.snapshot()),
     saveChat, (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details), {
       workspace: trustedWorkspace,
@@ -85,7 +82,7 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
     modelPreference: context.globalState.get(codexModelKey, ''),
     canUseWorkspace: cwd => trustedWorkspace() === cwd,
     version: context.extension.packageJSON.version,
-    onChange() { workflowChanged(); publish(); },
+    onChange: publish,
     onSave: saveWork,
     log: (event, details) => log.info(event, details),
     approve: (...args) => promptRequest(vscode, ...args),
@@ -99,9 +96,7 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
 }
 
 function createExtensionServices(context, resolver, log, { post, postUsage }) {
-  // Session callbacks run after construction. Reconciliation is queued so it sees the restored pair.
-  const workflowChanged = () => queueMicrotask(() => workflow.onChange());
-  const providerServices = createProviders(context, { post, workflowChanged, log });
+  const providerServices = createProviders(context, { post, log });
   const { workspaceState } = context;
   for (const key of ['conversations.chat', 'conversations.codex', 'conversationLinks', 'codex.taskJournal']) {
     if (workspaceState.get(key) !== undefined)
@@ -112,7 +107,7 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
   const { sessions, publish } = createSessions(context, resolver, log, {
     connection: providerServices.connection,
     accessKey: providerServices.accessKey,
-    metrics, post, workflowChanged,
+    metrics, post,
     saveChat: (record, revision) => handover.save('chat', record, revision),
     saveWork: record => {
       const first = record.entries[0];
@@ -136,17 +131,10 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
     sessions, () => log.warn('Could not save conversation links.'), { metrics, post, storageKey:'stream.links' });
   const conversation = new ConversationStream({chat:chatStore, codex:codexStore}, sessions, handover);
   const tasks = new TaskCoordinator(workspaceState, handover, warn, 'stream.tasks');
-  const application = new WorkflowApplication(tasks, {
-    storage: workspaceState,
-    checker: providerServices.workflowChecker,
-    publish: post,
-    warn,
-  });
-  const { workflow } = application;
   conversation.restore(!!providerServices.providers.local);
 
-  return { ...providerServices, chat, session, sessions, publish, workflowChanged, metrics,
-    chatStore, codexStore, handover, conversation, tasks, application, workflow };
+  return { ...providerServices, chat, session, sessions, publish, metrics,
+    chatStore, codexStore, handover, conversation, tasks };
 }
 
 module.exports = { createExtensionServices };

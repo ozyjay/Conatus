@@ -43,7 +43,6 @@ function fixture(overrides = {}) {
 
 test('sidebar state requests publish snapshots without signalling a workflow change', async () => {
   const f = fixture({
-    workflow:{snapshot:() => ({type:'workflowState'})},
     sessions:{chat:{snapshot:() => ({type:'chatState'})},codex:{}},
     handover:{async handle(message) { assert.equal(message.action,'sync'); }},
   });
@@ -52,8 +51,15 @@ test('sidebar state requests publish snapshots without signalling a workflow cha
     f.receive({type:'assessmentSync'});
     f.receive({type:'codexSync'});
     f.receive({type:'chatSync'});
-    assert.deepEqual(f.posted.splice(0),['assessment state','work state',{type:'workflowState'},{type:'chatState'}]);
+    assert.deepEqual(f.posted.splice(0),['assessment state','work state',{type:'chatState'}]);
   }
+});
+
+test('the sidebar accepts saved task actions and ignores retired dispatch messages', () => {
+  const actions = [];
+  const { receive } = fixture({ tasks:{handle:message => actions.push(message.action)} });
+  for (const action of ['review','prepare','run','refresh','finish']) receive({type:'task',action,id:'saved-task'});
+  assert.deepEqual(actions,['refresh','finish']);
 });
 
 test('only known messages dispatch and valid Guide and Work requests receive matching decisions', () => {

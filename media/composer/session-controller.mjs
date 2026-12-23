@@ -6,7 +6,7 @@ function effortKey(mode, model) {
   return mode === 'chat' ? 'chat' : 'codex.' + model.id;
 }
 
-export function createSessionController({ composer, settings, post, invalidateResearch, render }) {
+export function createSessionController({ composer, settings, post, render }) {
   const { preferences, savePreference, assessmentTriggers, checkSource } = settings;
   let chat = { entries: /** @type {Entry[]} */ ([]), historyRevision: 0, busy: false, stopping: false };
   let codex = { model: /** @type {Model | null} */ (null), entries: /** @type {Entry[]} */ ([]), historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
@@ -62,7 +62,6 @@ export function createSessionController({ composer, settings, post, invalidateRe
     const catalogueChanged = JSON.stringify(guideModels(data)) !== JSON.stringify(guideModels(assessment));
     // Keep picker identity stable across unrelated host updates.
     assessment = modelChanged ? data : { ...data, chatModel: assessment.chatModel };
-    if (modelChanged || sourceChanged) invalidateResearch();
     if (modelChanged && composer.mode === 'chat' && (changingChatModel || !composer.draftModel || data.ollama)) useMode('chat');
     else if (composer.mode === 'chat' && (modelChanged || catalogueChanged))
       composer.updateModels(guideModels(assessment), assessment.chatModel ?? disconnectedModel);
@@ -81,8 +80,6 @@ export function createSessionController({ composer, settings, post, invalidateRe
       codex.threadId !== data.threadId && !!codex.threadId && !composer.pendingSubmission ||
       codex.conversationRevision !== data.conversationRevision && !composer.pendingSubmission;
     codex = modelChanged ? data : { ...data, model: codex.model };
-    if (modelChanged || historyChanged || destinationChanged) invalidateResearch();
-    else if (catalogueChanged) invalidateResearch('catalogue', data.candidateModels);
     if (composer.mode !== 'codex') {
       if (historyChanged && chat.streamId && chat.streamId === codex.streamId) composer.scheduleAssessment();
       else render();
@@ -103,7 +100,6 @@ export function createSessionController({ composer, settings, post, invalidateRe
       !data.tasks?.some(task => task.id === correction.id));
     chat = data;
     const destinationChanged = chat.conversationRevision !== data.conversationRevision;
-    if (changed || destinationChanged) invalidateResearch();
     if (composer.mode !== 'chat') {
       if (historyChanged && chat.streamId && chat.streamId === codex.streamId) composer.scheduleAssessment();
       else render();

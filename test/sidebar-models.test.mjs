@@ -103,40 +103,6 @@ test('Work applies a model and effort together for one draft and ignores withdra
   assert.equal(element('effort').value,'medium');
 });
 
-test('Guide and reviewed Work apply pairs within their own draft and destination', async t => {
-  const {messages,receive,element,edit,astra,sol,mini} = await openSidebar(t);
-  const check = async (button, target) => {
-    element(button).click();
-    const request = messages.at(-1);
-    assert.equal(request.type,'assessmentRequest');
-    receive({type:'assessmentResult', requestId:request.requestId, result:{
-      requestedModel:astra, responseModel:astra.id, advice:{modelId:target.id,effort:'low'}
-    }});
-    await new Promise(resolve => setImmediate(resolve));
-    return request;
-  };
-  edit('Explain why the same job could run twice.');
-  await check('effort-check',mini);
-  element('effort-check').click();
-  element('apply-effort').click();
-  receive({type:'taskPreview',id:'work',attachment:{id:'brief',text:'Approved context'},model:sol,
-    candidateModels:[sol,astra],draft:'Check the queue worker.',cwd:'/repo',destination:'Existing',threadId:'work-thread'});
-  const taskCheck = await check('task-check',astra);
-  assert.equal(taskCheck.mode,'codex');
-  assert.equal(taskCheck.attachmentId,'brief');
-  element('task-apply').click();
-  assert.match(element('task-target').textContent,/GPT-6.3 Astra/);
-  element('task-run').click();
-  assert.equal(messages.at(-1).modelId,astra.id);
-  assert.equal(messages.at(-1).effort,'low');
-  assert.equal(element('draft').value,'Explain why the same job could run twice.');
-  receive({type:'taskAccepted'});
-  element('send').click();
-  assert.equal(messages.at(-1).type,'chatSend');
-  assert.equal(messages.at(-1).modelId,mini.id);
-  assert.equal(messages.at(-1).baseModelId,astra.id);
-});
-
 test('profile settings override older sidebar state and keep Codex model preferences separate', async t => {
   const { element, messages, change, receive, sol, astra, mini, state } = await openSidebar(t, {
     selection: 'manual', chat: 'high', 'codex.gpt-6.2-sol': 'low', localTrigger: 'manual',
@@ -784,29 +750,6 @@ test('brief settings stay separate from replies and discard stale generation and
   assert.equal(brief.value, 'Keep my edits');
 });
 
-test('Chat reviews the Codex effort independently and can run during an on-demand check', async t => {
-  const {messages,receive,element,sol,change} = await openSidebar(t, {chat:'high', ['codex.' + 'gpt-6.2-sol']:'low'});
-  const panel = element('task');
-  panel.showModal = () => {panel.open = true;};
-  panel.close = () => {panel.open = false; panel.dispatchEvent(new window.Event('close'));};
-  element('handover').close = () => {};
-  receive({type:'codexState',model:sol,entries:[],historyRevision:0,busy:false});
-  receive({type:'chatState',entries:[{draft:'Fix it',reply:'Add tests',proposal:true,status:'completed'}],
-    access:{web:true,files:false},workspaceAvailable:true,historyRevision:1,busy:false});
-  /** @type {HTMLButtonElement} */ (document.querySelector('.research-result button')).click();
-  assert.equal(messages.at(-1).action,'review');
-  receive({type:'taskPreview',id:'task',attachment:{id:'a',text:'Selected'},model:sol,draft:'Add tests',cwd:'/repo',destination:'New'});
-  assert.equal(element('task-effort').value,'low');
-  element('task-check').click();
-  assert.equal(messages.at(-1).mode,'codex');
-  assert.equal(messages.at(-1).attachmentId,'a');
-  assert.equal(element('task-run').disabled,false);
-  element('task-run').click();
-  assert.deepEqual(messages.at(-1),{type:'task',action:'run',id:'task',draft:'Add tests',effort:'low'});
-  receive({type:'taskAccepted'});
-  assert.equal(element('effort').value,'high');
-});
-
 test('Appearance restores profile choices and saves changes immediately', async t => {
   const {element, change, messages} = await openSidebar(t, {palette:'ocean', font:'system', fontSize:'16'});
   const root = document.documentElement.dataset;
@@ -885,23 +828,6 @@ test('Guide keeps Chat routing during a check and leaves permissions unchanged',
   assert.equal(messages.at(-1).type,'chatSend');
   assert.equal(messages.at(-1).effort,'medium');
   receive({type:'submission',accepted:true,requestId:messages.at(-1).requestId});
-});
-
-test('Codex-only task choice precedes launch and leaves the Chat draft intact',async t => {
-  const {messages,receive,element,edit,sol} = await openSidebar(t);
-  const panel = element('task');
-  panel.showModal = () => {panel.open = true;};
-  element('handover').close = () => {};
-  edit('Next question');
-  receive({type:'taskPreview',id:'t',attachment:{id:'a',text:'Selected'},model:sol,
-    draft:'Add tests',cwd:'/repo',destination:'Existing',threadId:'original-thread'});
-  assert.match(element('task-target').textContent,/original-thread/);
-  assert.equal(element('task-share').checked,true);
-  element('task-share').click();
-  assert.ok(!messages.some(m => m.action === 'run'));
-  element('task-run').click();
-  assert.equal(messages.at(-1).share,false);
-  assert.equal(element('draft').value,'Next question');
 });
 
 test('editing during brief generation discards late content and fidelity leaves the brief intact',async t => {
@@ -1042,56 +968,30 @@ for (const [savedMode, expected] of [['auto','chat'],['chat','chat'],['codex','c
   });
 }
 
-test('a conversational follow-up offers one review dialog with independent automation consent', async t => {
-  const {receive,messages,element,change,sol,astra,edit} = await openSidebar(t, {chat:'high'});
-  edit('My unsent question');
-  receive({type:'codexState',model:sol,entries:[],busy:false});
-  receive({type:'chatState',entries:[{draft:"okay what's next?",reply:'Extract history',proposal:true,status:'completed'}],
-    busy:false,access:{web:true,files:true}});
-  receive({type:'workflowState',version:4,env:{model:astra.id,checker:'rules',web:true,files:true}});
-  const review = /** @type {HTMLButtonElement} */ (document.querySelector('.research-result .review-task'));
-  assert.equal(review.closest('details'),null);
-  review.click();
-  assert.equal(messages.at(-1).action,'review');
-  receive({type:'handoverPreview',token:'sel',inline:true,index:0,instructions:'Extract history',
-    source:'chat',dest:'codex',items:[{index:0,text:"User\nokay what's next?"}],
-    options:[{label:'Linked',value:'linked',position:0},{label:'New',value:'new',position:0}]});
-  assert.equal(element('handover').open,false);
-  assert.ok(element('task').open);
-  assert.equal(element('task-draft').value,'Extract history');
-  assert.equal(messages.at(-1).action,'prepare');
-  const preview = {type:'taskPreview',token:'sel',selectionId:messages.at(-1).selectionId,id:'first',
-    draft:'Extract history',attachment:{id:'a',text:"User\nokay what's next?"},model:sol,cwd:'/repo',destination:'Linked'};
-  receive(preview);
-  change(element('task-effort'),'low');
-  element('task-draft').value='Extract and test history';
-  element('task-draft').dispatchEvent(new window.Event('input'));
-  change(element('destination'),'new');
-  const selectionId = messages.at(-1).selectionId;
-  receive(preview);
-  assert.equal(element('task-run').disabled,true);
-  receive({...preview,selectionId,id:'current',destination:'New'});
-  assert.equal(element('task-effort').value,'low');
-  assert.equal(element('task-draft').value,'Extract and test history');
-  assert.equal(element('automate').checked,false);
-  element('automate').click();
-  assert.equal(element('flow-goal').value,'');
-  assert.equal(element('task-run').disabled,true);
-  assert.equal(element('flow-adaptive').checked,false);
-  element('flow-goal').value='Improve maintainability';
-  element('flow-goal').dispatchEvent(new window.Event('input'));
-  element('task-share').click();
-  assert.equal(element('automate').disabled,true);
-  assert.equal(element('automate').checked,false);
-  element('task-share').click();
-  element('automate').click();
-  element('flow-adaptive').click();
-  assert.equal(element('flow-effort').value,'high');
-  assert.equal(element('draft').value,'My unsent question');
-  assert.ok(!messages.some(m => m.action === 'run'));
-  element('task-run').click();
-  assert.deepEqual(messages.at(-1),{type:'task',action:'run',id:'current',draft:'Extract and test history',effort:'low',
-    automation:{version:4,goal:'Improve maintainability',adaptive:true,effort:'high'}});
+test('Guide planning and direct Work share a conversation without a task review', async t => {
+  const {messages,receive,edit,astra,mini} = await openSidebar(t, {selection:'manual'});
+  const plan = '- [ ] M1 - Document retry behaviour\n- [ ] M2 - Verify queued jobs';
+  receive({type:'chatState',entries:[{draft:'Plan this work',reply:plan,status:'completed',proposal:true}],busy:false});
+  receive({type:'codexState',model:mini,entries:[],busy:false});
+  assert.match(element('turns').textContent,/Document retry behaviour/);
+  assert.equal(document.querySelector('#task, #workflow, .review-task'),null);
+  edit('Implement the milestones we just discussed.');
+  element('effort-check').click();
+  const guide = messages.at(-1);
+  assert.equal(guide.type,'assessmentRequest');
+  assert.equal(guide.mode,'chat');
+  /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
+  assert.equal(element('draft').value,'Implement the milestones we just discussed.');
+  assert.deepEqual([...element('effort').options].map(option => option.value),['low']);
+  receive({type:'assessmentResult',requestId:guide.requestId,result:{advice:{effort:'high'},requestedModel:astra}});
+  element('effort-check').click();
+  assert.equal(messages.at(-1).mode,'codex');
+  assert.equal(messages.at(-1).type,'assessmentRequest');
+  element('send').click();
+  assert.equal(messages.at(-1).type,'codexSend');
+  assert.equal(messages.at(-1).effort,'low');
+  assert.equal(messages.at(-1).modelId,mini.id);
+  receive({type:'submission',requestId:messages.at(-1).requestId,accepted:true});
 });
 
 test('a pending attachment is visible only in its destination across instant switches',async t => {
@@ -1278,57 +1178,6 @@ test('Usage pages large histories and keeps missing counts distinct from zero',a
   assert.equal(content.querySelector('.token-total')?.textContent,'0');
 });
 
-test('returning to Guide shows the latest automated outcome and correction without sending', async t => {
-  const {receive, edit, messages, astra} = await openSidebar(t);
-  const modes = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[name=mode]'));
-  edit('Keep my notes');
-  modes[1].click();
-  const workflow = {id:'flow', goal:'Save items', task:'new', stage:'approval', count:2};
-  const state = {type:'workflowState', active:true, env:{model:astra.id}, workflow};
-  receive(state);
-  const task = {id:'new', index:0, share:true, state:'completed', summary:'Recorded changes · 1 file\nUpdated store.js'};
-  const review = {draft:'Review', status:'completed', reviewTask:'new', decision:'correct',
-    reply:'Saving works but duplicates remain.', instructions:'Reject duplicate IDs.'};
-  const chat = {type:'chatState', tasks:[task], entries:[{...review,reviewTask:'old',reply:'Previous'},review]};
-  receive(chat);
-  assert.equal(element('flow-result').hidden,true);
-  modes[0].click();
-  assert.equal(element('flow-result').hidden,false);
-  assert.equal(element('flow-outcome').textContent,review.reply);
-  assert.equal(element('flow-summary').textContent,task.summary);
-  assert.match(element('flow-next').textContent,/Review the correction · Reject duplicate IDs/);
-  assert.equal(element('draft').value,'Keep my notes');
-  assert.ok(!messages.some(m => ['chatSend','codexSend','workflow','task'].includes(m.type)));
-  element('flow-details').open = true;
-  receive({...state,workflow:{...workflow,task:'another',stage:'working'}});
-  assert.equal(element('flow-result').hidden,true);
-  assert.equal(element('flow-details').open,false);
-});
-
-test('Guide distinguishes pending, blocked, complete and failed automation results', async t => {
-  const {receive} = await openSidebar(t);
-  const task = {id:'one', index:0, share:true, state:'completed', summary:'No completed file changes recorded.'};
-  const stage = value => receive({type:'workflowState',active:true,workflow:{id:'w',task:'one',count:1,stage:value}});
-  const entry = {draft:'Review', status:'completed',reviewTask:'one'};
-  receive({type:'chatState',tasks:[task],entries:[{...entry,reply:'Invalid JSON'}]});
-  stage('reviewing');
-  assert.equal(element('flow-outcome').textContent,'completed');
-  assert.match(element('flow-next').textContent,/Wait for Guide/);
-  receive({type:'chatState',tasks:[task],entries:[{...entry,decision:'blocked',reply:'Which folder?'}]});
-  stage('paused');
-  assert.equal(element('flow-outcome').textContent,'Which folder?');
-  assert.match(element('flow-next').textContent,/Answer the question/);
-  receive({type:'chatState',tasks:[task],entries:[{...entry,decision:'complete',reply:'All checks passed.'}]});
-  stage('complete');
-  assert.match(element('flow-next').textContent,/final report/);
-  stage('paused');
-  receive({type:'chatState',tasks:[{...task,state:'failed'}],entries:[]});
-  assert.equal(element('flow-outcome').textContent,'failed');
-  assert.match(element('flow-next').textContent,/Open Work/);
-  receive({type:'chatState',tasks:[{...task,share:false}],entries:[]});
-  assert.equal(element('flow-result').hidden,true);
-});
-
 test('the conversation keeps its reading position across route changes and streaming', async t => {
   const {receive, astra} = await openSidebar(t);
   const pane = element('conversation');
@@ -1376,41 +1225,13 @@ test('one transcript shows both live sessions in send order and retains turns wh
   assert.ok(!messages.some(m => ['chatSend','codexSend'].includes(m.type)));
 });
 
-test('automation names the active reviewer in both modes and warns only for interrupting Work drafts', async t => {
-  const {receive, edit, astra} = await openSidebar(t);
-  const stage = value => receive({type:'workflowState',active:true,workflow:{id:'w',stage:value,count:2}});
-  receive({type:'codexState',model:astra,busy:false,entries:[]});
-  stage('working');
-  assert.match(element('flow-stage').textContent,/Work is implementing the task/);
-  stage('reviewing');
-  edit('proceed');
-  assert.ok(element('review-warning').hidden);
-  /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
-  assert.match(element('flow-stage').textContent,/Guide is reviewing Work’s results/);
-  assert.equal(element('review-warning').hidden,false);
-  edit(' ');
-  assert.ok(element('review-warning').hidden);
-  edit('proceed');
-  assert.equal(element('review-warning').hidden,false);
-  stage('approval');
-  assert.ok(element('review-warning').hidden);
-  assert.match(element('flow-stage').textContent,/approval.*Guide/);
-  stage('checking');
-  assert.equal(element('review-warning').hidden,false);
-  receive({type:'workflowState',active:false});
-  assert.ok(element('review-warning').hidden && element('workflow').hidden);
-  assert.equal(element('draft').value,'proceed');
-});
-
 test('contextual help keeps the underlying dialog, draft and effort intact', async t => {
-  const {messages} = await openSidebar(t);
-  const draft = element('task-draft');
-  draft.value = 'Check the existing plan';
-  const effort = element('task-effort');
-  effort.add(new Option('High','high'));
-  effort.value = 'high';
+  const {messages,edit} = await openSidebar(t,{selection:'manual',chat:'high'});
+  edit('Check the existing plan');
+  const draft = element('draft');
+  const effort = element('effort');
   const count = messages.length;
-  for (const [id,heading] of /** @type {const} */ ([['task','Running a task'],['flow-dialog','Automation'],['settings','Access and checks'],['handover','Sharing context']])) {
+  for (const [id,heading] of /** @type {const} */ ([['settings','Access and checks'],['handover','Sharing context']])) {
     const parent = element(id);
     parent.showModal();
     const button = parent.querySelector('[data-help]');

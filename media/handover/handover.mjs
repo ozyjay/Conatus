@@ -13,8 +13,6 @@ function sizeLabel(length) {
 }
 
 export class HandoverView {
-  /** @type {Function} */ beginTask = () => {};
-  /** @type {Function} */ prepareTask = () => {};
   constructor({ post, switchMode, invalidate, preferences = /** @type {{provider?:string}} */ ({}), persist }) {
     this.post = post;
     this.switchMode = switchMode;
@@ -235,30 +233,12 @@ export class HandoverView {
     this.el('handover-selection').hidden = !selecting;
     this.el(selecting ? 'handover-options' : 'handover-edit').append(this.el('handover-brief-editor'));
     this.el('brief-field').hidden = !editable;
-    this.el('context-disclosure').textContent = this.preview?.inline
-      ? 'Automatic model checks can share selected context before you run.'
-      : 'Automatic checks may share context before you send.';
+    this.el('context-disclosure').textContent = 'Automatic checks may share context before you send.';
     this.el('context-disclosure').hidden = this.attach.hidden = !editable && !selecting;
     this.el('cancel-handover').textContent = this.attach.hidden ? 'Close' : 'Cancel';
     this.el('context-preview').replaceChildren();
-    if (this.preview?.inline) {
-      this.el('task-selection').append(this.el('handover-selection'), this.el('handover-error'), this.el('context-disclosure'));
-      this.beginTask(this.preview);
-      return;
-    }
     this.panel.showModal();
     this.panel.scrollTop = 0;
-  }
-
-  finishTask() {
-    if (!this.preview?.inline) return;
-    this.stopGeneration();
-    this.preview = undefined;
-    this.el('handover-edit').before(this.el('handover-selection'));
-    this.el('cancel-handover').parentElement?.before(this.el('context-disclosure'), this.el('handover-error'));
-    this.el('exchanges').replaceChildren();
-    this.brief.value = '';
-    this.el('comparison').textContent = this.el('fidelity-result').textContent = '';
   }
 
   review(shared) {
@@ -281,6 +261,7 @@ export class HandoverView {
   }
 
   start(data) {
+    if (data.inline) return;
     this.preview = data;
     const summary = this.el('return-summary');
     summary.hidden = !data.taskSummary;
@@ -288,10 +269,9 @@ export class HandoverView {
     this.destination.replaceChildren(...data.options.map(o => new Option(o.label, o.value)));
     this.format.value = data.retry?.format ?? 'original';
     this.el('handover-options').open = !!(data.guided || data.retry);
-    this.attach.textContent = data.inline ? 'Review task' : 'Attach and continue';
-    this.show(data.inline ? 'Choose task context' : data.guided ? 'Return to Guide' : 'Continue in ' + name(data.dest), true, true);
+    this.attach.textContent = 'Attach and continue';
+    this.show(data.guided ? 'Return to Guide' : 'Continue in ' + name(data.dest), true, true);
     this.selectDestination();
-    if (data.inline) return;
     if (this.format.value !== 'original') this.loadModels();
     this.brief.value = data.retry?.format === 'brief' ? data.retry.text : '';
     this.update();
@@ -303,7 +283,7 @@ export class HandoverView {
     this.el('replace-link').hidden = !option.replace;
     this.replace.checked = false;
     const selected = this.preview.guided ? items.map(item => item.index)
-      : this.preview.taskIndex !== undefined ? [this.preview.taskIndex] : this.preview.inline ? [this.preview.index] : retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
+      : this.preview.taskIndex !== undefined ? [this.preview.taskIndex] : retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
     this.el('exchanges').replaceChildren(...items.map(item => {
       const row = document.createElement('div');
       row.className = 'exchange';
@@ -358,8 +338,6 @@ export class HandoverView {
     const context = useBrief ? 'Share an editable brief based on' : 'Share original messages from';
     const exchanges = indices.size === 1 ? 'exchange' : 'exchanges';
     this.el('transfer-summary').textContent = valid ? context + ' ' + indices.size + ' ' + exchanges + '.' : '';
-    if (this.preview.inline && !useBrief && indices.size === 1 && indices.has(this.preview.index))
-      this.el('transfer-summary').textContent = 'Context · Original request';
     const warning = this.el('selection-warning');
     warning.textContent = '';
     if (valid) {
@@ -409,10 +387,6 @@ export class HandoverView {
     this.brief.readOnly = false;
     this.attach.disabled = !valid || (useBrief && (!validBrief || !!this.generating)) ||
       (!this.el('replace-link').hidden && !this.replace.checked);
-    if (this.preview.inline) this.prepareTask(this.attach.disabled ? null : {
-      ...this.selection(), format:useBrief ? 'brief' : 'original',
-      brief:useBrief ? this.brief.value : '', replace:this.replace.checked,
-    });
   }
 
   receive(data) {
@@ -420,10 +394,6 @@ export class HandoverView {
       case 'handoverState':
         this.links = data;
         if (data.stale) {
-          if (this.preview?.inline) {
-            this.finishTask();
-            this.el('task').close();
-          }
           this.attachment = undefined;
           this.preview = undefined;
           this.panel.close();
@@ -454,7 +424,7 @@ export class HandoverView {
         this.switchMode(data.mode, data.draft);
         break;
       case 'handoverError':
-        if (this.panel.open || this.preview?.inline) {
+        if (this.panel.open) {
           this.generating = undefined;
           this.el('handover-error').textContent = data.error;
           this.update();

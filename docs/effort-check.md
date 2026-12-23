@@ -13,27 +13,17 @@ The expanded control shows effort, purpose, work, interaction and supporting fac
 - **Guide** supports questions, brainstorming and drafting. Effort Check considers the intended answer and the reasoning needed to produce it.
 - **Work** supports agent work in the open repository. Effort Check also considers the work needed to fulfil the request, such as tracing code, editing files or verifying a change.
 
-Both modes share the compact disclosure and apply action. Effort Check considers completed conversation context and the active mode. An explicit attachment from a reviewed task stays with its destination. Selections over 100,000 characters warn about context limits. **Attach and continue** prepares context. Send submits the draft. Escape cancels the preview.
+Both modes share the compact disclosure and apply action. Effort Check considers completed conversation context and the active mode. An explicitly shared attachment stays with its destination. Selections over 100,000 characters warn about context limits. **Attach and continue** prepares context. Send submits the draft. Escape cancels the preview.
 
 Choose a **Brief provider**, **Brief model** and **Brief effort** independently of Guide, Codex and Effort Check. ChatGPT initially uses the Guide reply model. Ollama lists installed local completion models. Apple Foundation Models uses the on-device model on supported Macs. Effort starts at **Model default** and only offers supported overrides. Changing these settings cancels pending generation and keeps existing edits. Only the generate button sends the selection to the chosen provider.
 
-**Finish and return to Guide** opens a review of the completed Codex task and follow-ups up to the next delegated task. Escape leaves the current mode and draft intact. **Attach and continue** returns to Guide with the approved context and focuses the draft. Sending remains a separate action.
+**Finish and return to Guide** opens a review of a previously delegated Codex task and its follow-ups. Escape leaves the current mode and draft intact. **Attach and continue** returns to Guide with the approved context and focuses the draft. Sending remains a separate action.
 
 Attaching, editing or removing context invalidates earlier advice. ChatGPT Effort Check receives the approved attachment separately from the draft and recent history. The disclosure names the source mode. For short follow-ups such as “Go ahead”, local rules can recognise a single specific task in an attached brief. They leave longer briefs and transcripts to model-based checks. The attachment never selects effort or initiates a send.
 
-## Guide access and task review
+## Guide access
 
-Changing a research permission invalidates advice. Repository skills requires authorised workspace reads and separate permission for the current folder. Guide checks consider available research and task preparation. Checks never invoke research or execution tools. A task preview starts a separate Codex check under the configured trigger and selected task model. The user can apply a supported suggestion, choose another effort or run while checking. The preview leaves the Guide effort and next draft alone. ChatGPT assessment prefers Luna at Low when the account lists it and no other checker was selected.
-
-**Review task →** is visible under eligible replies, including conversational follow-ups. The single dialog defaults to the linked thread or a new one. The proposal is editable and the originating user request is background. Changing context or destination preserves edits, invalidates advice and requires a fresh validated preview.
-
-### Supervised automation
-
-**Automate** requires sharing the result and confirming a goal and Guide effort. **Run in Codex** approves one Work task. When it finishes, Guide reviews the shared result using the approved research permissions. It proposes one next task or correction, asks for input or reports completion. Approve any follow-up through task review. Pause cancels automatic coordination independently of execution. Resume after a restart requires fresh consent.
-
-Both modes show the active stage. While Guide prepares or performs an automatic review, a non-empty Work draft shows an interruption warning. Typing and switching modes leave the review running.
-
-The optional adaptive policy uses the selected Effort Check provider for each automatic review independently. A supported recommendation applies to that review alone. Unavailable advice uses the confirmed fallback, labelled in the timeline. A question pauses the review. Manual sends and reviewed Work tasks keep their independent effort and trigger settings.
+Changing a research permission invalidates advice. Repository skills requires authorised workspace reads and separate permission for the current folder. Guide checks consider the request and available research. Checks never invoke research or execution tools. ChatGPT assessment prefers Luna at Low when the account lists it and no other checker was selected.
 
 ## Composer
 
@@ -51,7 +41,7 @@ Open **Settings** in Guide mode to choose **Web search**, **Workspace files**, t
 
 Opening the chip shows the purpose, work and reason for the recommendation. Model-backed checks can suggest a different model from the current destination’s catalogue. **Use GPT‑6.2 Sol · Medium** applies both choices to the draft. **Use High** applies effort advice for the current model. Local rules continue to recommend effort alone. The disclosure works from the keyboard and closes with Escape.
 
-The route shows a draft-specific model after it is applied. Settings offers **Use saved model and effort** to restore the usual choices. A reviewed Work task shows its own selection and offers **Use original model and effort**. Send and **Run in Codex** use the committed selection even while a check is pending. If an applied pair becomes unavailable, the draft stays available for review.
+The route shows a draft-specific model after it is applied. Settings offers **Use saved model and effort** to restore the usual choices. Send uses the committed selection even while a check is pending. If an applied pair becomes unavailable, the draft stays available for review.
 
 If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
 

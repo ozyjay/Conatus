@@ -1,8 +1,8 @@
 const { submit } = require('../conversations/submission.cjs');
 
 function createConversationHandlers({
-  sessions, connection, conversation, handover, assessment, workflow, tasks,
-  post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
+  sessions, connection, conversation, handover, assessment, tasks,
+  post, publish, signInCodex, cancelAssessment, workspaceState, accessKey,
   isCurrent, vscode, openFile,
 }) {
   const { chat, codex: session } = sessions;
@@ -64,19 +64,14 @@ function createConversationHandlers({
       return workspaceState.update(accessKey(), { ...chat.access, root: chat.chosenRoot }).then(
         undefined, () => vscode.window.showWarningMessage('Could not save Guide permissions. Check them when reopening this workspace.'));
     },
-    chatSync() {
-      if (workflow) post(workflow.snapshot());
-      post(chat.snapshot());
-    },
+    chatSync: () => post(chat.snapshot()),
     conversationHistory: openHistory,
-    workflow(message) {
-      return workflow?.handle(message);
+    task(message) {
+      if (['open','stop','refresh','finish'].includes(message.action)) return tasks.handle(message);
     },
-    task: message => tasks.handle(message),
-    async handover(message) {
+    handover(message) {
       if (connection.local && message.provider === 'chatgpt') return;
-      const result = await handover.handle(message, assessment);
-      if (result === 'changed') workflowChanged();
+      return handover.handle(message, assessment);
     },
     openReference({ index, file, line }) {
       if (chat.workspace?.() && Number.isSafeInteger(index) && typeof file === 'string' &&

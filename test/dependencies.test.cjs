@@ -166,8 +166,8 @@ test('entry points compose features and the host can load shared assessment rule
     ['src/workflow/guide-review.cjs', "import('../../media/assessment/assessment.mjs')"],
     ['src/usage/task-result.cjs', "require('./verification.cjs')"],
     ['src/usage/verification.cjs', ''],
-    ['media/view.mjs', "import './workflow/workflow.mjs'"],
-    ['media/workflow/workflow.mjs', "import '../assessment/assessment.mjs'"],
+    ['media/view.mjs', "import './workflow/research.mjs'"],
+    ['media/workflow/research.mjs', "import '../assessment/assessment.mjs'"],
     [rules, ''],
   ]));
 });
@@ -185,7 +185,7 @@ test('one-way boundary violations identify both modules without needing a cycle'
     ['src/extension-host/services.cjs','src/extension.cjs'],
     ['src/messages/commands.cjs','media/assessment/assessment-controller.mjs'],
     ['media/view.mjs','src/workflow/application.cjs'],
-    ['media/composer/input.mjs','media/workflow/workflow.mjs'],
+    ['media/composer/input.mjs','media/workflow/research.mjs'],
     [rules,'media/sidebar.mjs'],
   ]) {
     const path = posix.relative(posix.dirname(file),target);

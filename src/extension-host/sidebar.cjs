@@ -23,7 +23,7 @@ function createSidebarState() {
 
 function createSidebarProvider(context, sidebar, log, services, account) {
   const { chat, session, tasks, handover, conversation, codexStore, assessment, metrics, sessions,
-    connection, workflow, application, publish, publishAssessment, workflowChanged, accessKey, providers } = services;
+    connection, publish, publishAssessment, accessKey, providers } = services;
   const { signInCodex, connectChatGPT, manageUsage, isSigningOut } = account;
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   return {
@@ -40,8 +40,8 @@ function createSidebarProvider(context, sidebar, log, services, account) {
       const isCurrent = () => sidebar.view === view;
       const { globalState, workspaceState } = context;
       const conversations = createConversationHandlers({
-        sessions, connection, conversation, handover, assessment, workflow, tasks:application,
-        post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
+        sessions, connection, conversation, handover, assessment, tasks,
+        post, publish, signInCodex, cancelAssessment, workspaceState, accessKey,
         isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
       });
       const providerHandlers = createProviderHandlers({
@@ -64,10 +64,8 @@ function createSidebarProvider(context, sidebar, log, services, account) {
         if (sidebar.view === view) {
           sidebar.showingMetrics = false;
           sidebar.cancelAssessment = undefined;
-          tasks.preview = undefined;
           if (!chat.active) {
             chat.resetAccess('sidebar disposed');
-            workflow.reconcile();
           }
           handover.clear();
           sidebar.view = undefined;

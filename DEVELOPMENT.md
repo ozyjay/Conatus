@@ -39,7 +39,7 @@ For a Codex runtime smoke test with an isolated local provider, run `node script
 
 - The extension starts in `src/extension.cjs` and the sidebar in `media/view.mjs`. See the [source layout](docs/architecture.md#source-layout) and [dependency boundaries](docs/architecture.md#dependency-boundaries).
 - Before changing mode routing, the composer or draft assessment, read the [Effort Check UX spec](docs/effort-check.md). Use the [Effort Check review skill](.agents/skills/effort-check-review/SKILL.md) for assessment, recommendations and the composer control.
-- For task recovery or review changes, see [workflow coordination](docs/architecture.md#workflow-coordination).
+- For task recovery or review changes, see [saved task recovery](docs/architecture.md#saved-task-recovery).
 - For App Server changes, check the public documentation and the schema for the CLI version under test. On Apple silicon, `npm run protocol:generate` refreshes the tracked declarations from the pinned CLI. Review the generated changes with the runtime pin. See [runtime and protocol](docs/architecture.md#runtime-and-protocol).
 
 ## Package a preview
