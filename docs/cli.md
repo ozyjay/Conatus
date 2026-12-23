@@ -2,7 +2,7 @@
 
 The CLI runs saved Conatus milestone plans from a terminal. It shares Work dispatch, Guide review, Effort Check, permission decisions, the Markdown plan store and benchmark exports with the VS Code sidebar. Select equivalent settings for a matched workflow test.
 
-From the Conatus source checkout, use Node.js 24 and run `npm ci`. Install Codex CLI for Work. The CLI lists plans in the selected local workspace.
+From the Conatus source checkout, use Node.js 24.15.0 or later in the 24.x line and run `npm ci`. Install Codex CLI for Work. The CLI lists plans in the selected local workspace.
 
 ```sh
 npm run cona -- plans --workspace /path/to/project

@@ -2,7 +2,7 @@
 
 ## Set up the checkout
 
-Use Node.js 24 and desktop VS Code 1.90 or later. From the repository root, install the locked dependencies and run the baseline checks.
+Use Node.js 24.15.0 or later in the 24.x line and desktop VS Code 1.90 or later. From the repository root, install the locked dependencies and run the baseline checks.
 
 ```sh
 npm ci
