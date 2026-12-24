@@ -7,9 +7,33 @@ const instructions = [
   'Use Australian English. Keep every field to one short sentence. Avoid speculation about the repository or the user.',
   'If the draft is empty or incomplete, return {"kind":"none"}. If a missing decision materially changes the work, return {"kind":"clarify","question":"one focused question"}.',
   'For effort-only advice, pick the lowest suitable value from allowedEfforts and leave modelId empty. With no candidateModels and no allowedEfforts, return {"kind":"none"}.',
-  'Effort increases in this order: none, minimal, low, medium, high, xhigh, max. Use lower effort for a narrow, specified task and higher effort for uncertainty, competing constraints or deeper verification.',
   'Classify interaction independently as discuss (conversation), inspect (research) or execute (workspace changes). Give one to three observable factors. For advice, return {"kind":"recommend","interaction":"discuss|inspect|execute","factors":["observable factor"],"effort":"one supported value","purpose":"outcome","work":"work involved","reason":"why the recommendation fits"}. Return only a JSON object.',
 ].join('\n');
+
+// https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort
+const effortGuidance = [
+  'Use the lightest supported effort that meets the task’s quality and verification needs.',
+  'None fits fast classification or extraction with little judgement and no chain of tool calls. A recommendation at effort none is different from returning kind none.',
+  'Low fits straightforward drafting, bounded execution or modest planning. Medium fits tasks needing reliable judgement or coordination across several steps.',
+  'High fits difficult diagnosis, deep planning or consequential verification. Extra high (xhigh) fits work needing repeated testing, revision or synthesis across evidence. Consider Max only for the most demanding tasks when the additional depth is justified.',
+  'Treat examples as calibration, not rules. Check that the proposed effort is available for the exact chosen destination model.',
+].join('\n');
+
+// Model-specific effort examples are paraphrased from
+// https://developers.openai.com/api/docs/guides/model-selection
+const modelGuidance = new Map(Object.entries({
+  'gpt-6.3-astra': 'Low suits a clear brief with established conventions. Medium can suit adapting an app to a mock-up while preserving behaviour. Extra high suits reconciling conflicting research and testing assumptions.',
+  'gpt-6.2-sol': 'Medium suits routine feature work, bug fixes and documents prepared for review. Extra high can help when several rounds of testing and revision are central to the task.',
+  'gpt-6.1-terra': 'Suited to visual interpretation, desktop interaction and writing. Medium is a reference point for navigating an app, updating records or making a focused, verifiable fix.',
+  'gpt-6-luna': 'Suited to frequent, bounded work. Low suits small edits or clear field extraction. Extra high is an example for combining updates from several apps and prioritising follow-ups.',
+  // Model strengths only. These model pages do not assign an effort to these tasks.
+  // https://developers.openai.com/api/docs/models/<model-id>
+  'gpt-6.2-astra': 'Suited to substantial software changes, computer use and document work.',
+  'gpt-6.1-sol': 'Suited to complex coding, computer use and professional work.',
+  'gpt-6-astra': 'Suited to complex reasoning, coding, research, computer use and document creation.',
+  'gpt-6-sol': 'Suited to complex coding and agent workflows.',
+  'gpt-5.6-luna': 'Suited to cost-sensitive, high-volume workloads.',
+}));
 
 const allocationInstructions = '\n' + [
   'First decide whether the draft specifies an outcome. If a missing decision would change the work, return clarify before considering any model. Naming a component to improve does not specify what should improve. A direct question about how code works already specifies an outcome.',
@@ -20,6 +44,17 @@ const allocationInstructions = '\n' + [
   'For every recommendation with candidateModels, set modelId to the exact ID of the chosen candidate, including when retaining targetModel. Choose effort from that candidate’s efforts. Discuss only the chosen model in reason and refer to it as “this model”.',
   'Return {"kind":"none"} if no supported pair fits.',
 ].join('\n');
+
+function assessmentInstructions({targetModel, candidateModels}, base = instructions) {
+  const ids = new Set([targetModel, ...((candidateModels ?? []).map(candidate => candidate.id))]);
+  const profiles = [...ids].filter(id => modelGuidance.has(id)).map(id => id + ': ' + modelGuidance.get(id));
+  return [
+    base,
+    effortGuidance,
+    candidateModels?.length ? allocationInstructions.trim() : '',
+    ...(profiles.length ? ['OpenAI model guidance for the available destination models.', ...profiles] : []),
+  ].filter(Boolean).join('\n');
+}
 
 function parseAdvice(output, efforts, candidateModels = []) {
   const invalid = () => Object.assign(new Error('The model returned an invalid assessment.'), { code: 'invalid-assessment' });
@@ -59,4 +94,4 @@ function parseAdvice(output, efforts, candidateModels = []) {
   };
 }
 
-module.exports = { instructions, allocationInstructions, parseAdvice };
+module.exports = { assessmentInstructions, parseAdvice };

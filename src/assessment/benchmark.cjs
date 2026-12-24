@@ -66,7 +66,7 @@ async function benchmark(provider, assess, model, repeats = 3, signal) {
       const start = performance.now();
       let result;
       try {
-        const advice = await assess({draft,mode,history,allowedEfforts:model.efforts},signal);
+        const advice = await assess({draft,mode,history,allowedEfforts:model.efforts,targetModel:model.id},signal);
         result = advice?.question ? 'clarify' : advice?.effort ?? 'none';
       } catch {
         signal?.throwIfAborted();

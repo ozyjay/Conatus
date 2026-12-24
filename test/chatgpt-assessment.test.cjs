@@ -56,6 +56,9 @@ test('Guide asks the checker to weigh model fit for a repository-wide review', a
     assert.equal(model, 'gpt-6-luna');
     assert.deepEqual(JSON.parse(messages[0].content), { ...input, history: [] });
     assert.match(instructions, /whole-repository architecture review/);
+    assert.match(instructions, /gpt-5\.6-luna: Suited to cost-sensitive/);
+    assert.match(instructions, /gpt-6\.3-astra: Low suits a clear brief/);
+    assert.doesNotMatch(instructions, /gpt-6-luna:/);
     assert.match(instructions, /compare the available reply or task models for this draft before choosing effort/);
     assert.match(instructions, /explain why its capabilities fit this draft and why the effort level fits the work, even when retaining targetModel/);
     assert.match(instructions, /set modelId to the exact ID of the chosen candidate, including when retaining targetModel/);

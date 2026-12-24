@@ -1,4 +1,4 @@
-const { instructions, allocationInstructions, parseAdvice } = require('./model-assessment.cjs');
+const { assessmentInstructions, parseAdvice } = require('./model-assessment.cjs');
 
 async function request(path, signal, body) {
   const response = await fetch('http://127.0.0.1:11434/api/' + path, {
@@ -119,7 +119,7 @@ async function assessWithOllama(model, input, signal) {
     format,
     options: { temperature: 0, num_predict: 384 },
     messages: [
-      { role: 'system', content: instructions + (input.candidateModels?.length ? allocationInstructions : '') +
+      { role: 'system', content: assessmentInstructions(input) +
         '\nInclude required schema fields. Use empty strings or arrays for irrelevant fields.' },
       { role: 'user', content: JSON.stringify(input) },
     ],

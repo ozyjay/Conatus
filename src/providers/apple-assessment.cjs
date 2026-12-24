@@ -2,7 +2,7 @@ const { execFile } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const { release } = require('node:os');
 const { join } = require('node:path');
-const { allocationInstructions, parseAdvice } = require('./model-assessment.cjs');
+const { assessmentInstructions, parseAdvice } = require('./model-assessment.cjs');
 
 const executable = join(require('../extension-root.cjs'), 'native', 'apple-assessment');
 const supported = process.platform === 'darwin' && process.arch === 'arm64' &&
@@ -16,7 +16,7 @@ const instructions = [
   'For example, improve a component without a goal needs a question about which outcome matters.',
   'Choose recommend for a clear goal. Debugging has a clear goal even when the cause or reproduction steps are unknown.',
   'A direct technical question is a clear goal. Recommend the effort to answer it. Do not ask the user for information the requested explanation should provide.',
-  'For effort-only advice use allowedEfforts. Use low for a precise edit, medium for a bounded change or comparison, high for intermittent failures, uncertain causes or complex interactions.',
+  'For effort-only advice use allowedEfforts and leave modelId empty.',
   'Use the supplied classification hint to assess the work and the effort for the selected model. Conversation or attached context can resolve an ambiguity. Never invent an unstated goal.',
   'Describe concrete steps to reach the outcome in work. Explain the effort in reason. Leave unused fields empty.',
 ].join(' ');
@@ -31,10 +31,11 @@ function runHelper(input, signal, briefInstructions) {
     });
     if (!child.stdin) return reject(Error('Could not open helper input.'));
     child.stdin.on('error', reject);
-    const prompt = input?.candidateModels?.length ? instructions + ' ' + allocationInstructions.trim() : instructions;
     // Swift reads one line of instructions followed by one line of JSON.
-    const instructionLine = (briefInstructions ?? prompt).replace(/\r\n?|\n/g, ' ');
-    child.stdin.end(input ? instructionLine + '\n' + JSON.stringify(input) + '\n' : '');
+    if (input) {
+      const instructionLine = (briefInstructions ?? assessmentInstructions(input, instructions)).replace(/\r\n?|\n/g, ' ');
+      child.stdin.end(instructionLine + '\n' + JSON.stringify(input) + '\n');
+    } else child.stdin.end();
   });
 }
 

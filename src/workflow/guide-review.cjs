@@ -24,7 +24,7 @@ class GuideReview {
     const start = Date.now(), checkId = this.check--;
     const usage = [];
     const {draft,fitsChecker,rulesInstructions} = assessmentPrompt(w,entry.draft,summary);
-    const input = {mode:'chat',draft,access:this.chat.access,allowedEfforts:model.efforts,
+    const input = {mode:'chat',draft,access:this.chat.access,allowedEfforts:model.efforts,targetModel:model.id,
       history:recentAssessmentHistory(this.chat.entries),onUsage:u => usage.push(u)};
     let advice;
     try {

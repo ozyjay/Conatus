@@ -151,6 +151,8 @@ Local rules run by default. In each extension host, the user can enable ChatGPT 
 
 ### Checker model and recommendation rubric
 
+Model-backed checks use the [OpenAI reasoning guide](https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort) for effort calibration and the [model selection guide](https://developers.openai.com/api/docs/guides/model-selection) for model strengths and examples. The provider adds the profiles for the current target and eligible alternatives. It uses the general rubric for models without profiles. A profile can guide the recommendation but cannot add a selectable effort. Guide and Work still validate the exact pair against their own capabilities.
+
 The automatic ChatGPT checker prefers **GPT-6 Luna** (`gpt-6-luna`) at **Low** reasoning effort when Luna is available in the connected account. Keep the checker setting independent of the recommended effort for the Guide reply or Codex task. Otherwise, prefer an available mini model and fall back to the first catalogue entry. [OpenAI model catalogue](https://developers.openai.com/api/docs/models)
 
 Use one shared rubric across Guide and Codex and across target models. Assess the intended outcome and the work involved, then choose the lowest supported effort that fits. Use lower effort for narrow, well-specified work. Move up as the work calls for deeper investigation, more trade-offs, or more extensive verification. If an unresolved decision would materially change the work, ask one focused question.

@@ -7,7 +7,7 @@ const { modelEfforts } = require('./model-efforts.cjs');
 
 const {guideInstructions, guideReviewInstructions} = require('../workspace/project-guidance.cjs');
 const diagramInstructions = require('../workspace/diagram-instructions.cjs');
-const { instructions, allocationInstructions, parseAdvice } = require('./model-assessment.cjs');
+const { assessmentInstructions, parseAdvice } = require('./model-assessment.cjs');
 
 const replyStyles = new Map([
   ['concise', 'Give the shortest useful answer. Prefer a few sentences or a short list.'],
@@ -53,7 +53,7 @@ async function requestAdvice(client, model, { draft, mode, allowedEfforts, histo
   const { text, modelId } = await requestText(client, {
     model,
     ...(model === 'gpt-6-luna' && {reasoning:{effort:'low'}}),
-    instructions: candidateModels?.length ? instructions + allocationInstructions : instructions,
+    instructions: assessmentInstructions({targetModel, candidateModels}),
     input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts, history, handover, access, targetModel, candidateModels }) }],
   }, signal, undefined, undefined, onUsage);
   return { ...parseAdvice(text, allowedEfforts, candidateModels), modelId };

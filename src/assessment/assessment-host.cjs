@@ -97,8 +97,9 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
         candidateModels.push({id:model.id, name:model.name, efforts:model.efforts});
       }
       const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
+        ...(model && {targetModel:model.id}),
         ...(model && candidateModels.some(candidate => candidate.id !== model.id) &&
-          {targetModel:model.id, candidateModels}),
+          {candidateModels}),
         ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
       };
       let result = await (checker ?? assessment).assess(input, signal);
