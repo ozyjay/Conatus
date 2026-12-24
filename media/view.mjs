@@ -113,6 +113,18 @@ settings.addEventListener('close', () => {
   settingsOpener = openSettings;
 });
 const chatModelSelect = byId('chat-model');
+const refreshControls = {
+  chat: {button:byId('refresh-guide-models'), status:byId('guide-refresh-status'), pending:false},
+  codex: {button:byId('refresh-work-models'), status:byId('work-refresh-status'), pending:false},
+};
+for (const [mode, control] of Object.entries(refreshControls)) {
+  control.button.onclick = () => {
+    control.pending = true;
+    control.button.disabled = true;
+    control.status.textContent = 'Refreshing models…';
+    vscode.postMessage({type:'refreshModels', mode});
+  };
+}
 const assessmentSource = byId('assessment-source');
 const assessmentStatus = byId('assessment-status');
 const assessmentToggle = byId('assessment-toggle');
@@ -250,6 +262,9 @@ function render() {
     ? 'Ollama · ' + local + '. Local inference. Codex tools and commands can still use the network.'
     : 'ChatGPT and configured Codex';
   byId('chat-model-field').hidden = !!local;
+  refreshControls.chat.button.hidden = refreshControls.chat.status.hidden = !!local;
+  refreshControls.chat.button.disabled = !!(refreshControls.chat.pending || assessment.connecting || chat.busy || changingChatModel || pendingSubmission);
+  refreshControls.codex.button.disabled = !!(refreshControls.codex.pending || codex.loading || codex.busy || changingCodexModel || pendingSubmission);
   byId('chat-plan').hidden = !!local;
   codexModelSelect.disabled = codex.busy || changingCodexModel || !!pendingSubmission;
   codexModelSelect.value = isCodex && composer.draftModel && codex.modelOptions?.some(option => option.id === composer.model.id)
@@ -492,6 +507,11 @@ window.addEventListener('message', ({ data }) => {
     handover.receive(data);
     render();
     if (data.type === 'handoverAttached') renderConversation();
+  } else if (data?.type === 'modelsRefreshed' && (data.mode === 'chat' || data.mode === 'codex')) {
+    const control = data.mode === 'chat' ? refreshControls.chat : refreshControls.codex;
+    control.pending = false;
+    control.status.textContent = data.ok ? 'Model list refreshed.' : 'Could not refresh models. Try again.';
+    render();
   } else if (data?.type === 'assessmentState') {
     const { assessment } = sessions;
     const options = data.modelOptions ?? [];

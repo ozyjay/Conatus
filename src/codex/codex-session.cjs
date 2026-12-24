@@ -284,14 +284,19 @@ class CodexSession {
   }
 
   async refreshDraftModel(id, effort, baseModelId) {
-    if (this.model?.id !== baseModelId || !this.draftModel(id) || !this.catalogue || !this.server || this.active) return false;
+    if (this.model?.id !== baseModelId || !this.draftModel(id) || !await this.refreshModelList()) return false;
+    const selected = this.draftModel(id);
+    return this.model?.id === baseModelId && !!selected && supportsEffort(selected, effort);
+  }
+
+  async refreshModelList() {
+    if (!this.catalogue || !this.server || this.ollama || this.active || this.loading) return false;
     const {client, server, catalogue, model} = this;
     const models = await this.listModels(client, !!catalogue.config.model);
     if (this.server !== server || server.closed || this.catalogue !== catalogue || this.model !== model || this.active) return false;
     this.updateCatalogue(models);
     this.onChange();
-    const selected = this.draftModel(id);
-    return this.model?.id === baseModelId && !!selected && supportsEffort(selected, effort);
+    return true;
   }
 
   updateCatalogue(models) {

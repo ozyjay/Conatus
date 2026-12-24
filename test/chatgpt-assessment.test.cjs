@@ -25,6 +25,26 @@ test('a checker can name an alternate only with effort supported by that exact m
 });
 const { resolveModel } = require('../src/codex/codex-session.cjs');
 
+test('manual catalogue refresh restores a returning Guide choice with its documented effort levels', async t => {
+  const connection = new ChatGptConnection({ current: async () => ({accessToken:'fixture'}) }, () => {},
+    { chatModelPreference:'gpt-6-sol' });
+  let ids = ['gpt-6.1-sol'];
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    models:ids.map(slug => ({slug, visibility:'list'})),
+  }));
+  await connection.connect(false);
+  const first = connection.chatModel;
+  assert.deepEqual(first.efforts, ['low','medium','high','xhigh','max']);
+  ids = [...ids, 'gpt-6-sol'];
+  assert.equal(await connection.refreshModelList(), true);
+  assert.equal(connection.models[0], first);
+  assert.equal(connection.chatModel.id, 'gpt-6-sol');
+  assert.deepEqual(connection.chatModel.efforts, ['none', ...first.efforts]);
+  ids = [];
+  assert.equal(await connection.refreshModelList(), false);
+  assert.equal(connection.chatModel.id, 'gpt-6-sol');
+});
+
 test('Guide asks the checker to weigh model fit for a repository-wide review', async () => {
   const luna = { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', efforts: ['medium', 'high'] };
   const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', efforts: ['medium', 'high'] };

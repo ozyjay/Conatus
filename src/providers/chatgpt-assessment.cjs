@@ -127,8 +127,15 @@ class ChatGptConnection {
     }
   }
 
-  async connect(interactive = true) {
-    if (this.model) return;
+  async refreshModelList() {
+    if (!this.chatModel || this.connection) return false;
+    const previous = this.models;
+    await this.connect(false, true);
+    return !!this.chatModel && this.models !== previous && !this.error;
+  }
+
+  async connect(interactive = true, refresh = false) {
+    if (this.model && !refresh) return;
     if (this.connecting) {
       await this.connecting;
       if (!interactive || this.model || this.error) return;
@@ -176,7 +183,12 @@ class ChatGptConnection {
         }
         if (!response.ok) throw new Error('Could not load models for this ChatGPT account.');
         const { models } = await response.json();
-        return (models ?? []).filter(model => model.visibility === 'list' && model.slug).map(describeModel);
+        return (models ?? []).filter(model => model.visibility === 'list' && model.slug).map(raw => {
+          const model = describeModel(raw);
+          // Keep pending checks valid when the refreshed entry is identical.
+          const previous = this.models.find(entry => entry.id === model.id);
+          return previous && JSON.stringify(previous) === JSON.stringify(model) ? previous : model;
+        });
       });
       if (!available.length) throw new Error('This ChatGPT connection did not return any available models.');
       connection.signal.throwIfAborted();

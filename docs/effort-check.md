@@ -45,6 +45,8 @@ Open **Settings** in Guide mode to choose **Web search**, **Workspace files**, t
 
 In the **Guide reply model** picker, **Automatic** shows the first model listed for the connected ChatGPT account. Choose it to clear a saved model choice. If a saved model becomes unavailable, Guide shows the fallback and remembers the choice in case the model returns.
 
+Choose **Refresh models** beside the Guide reply model to reload the connected account catalogue for Guide and ChatGPT Effort Check. Guide looks up supported efforts by model ID using the documented Responses API capabilities shipped with Conatus. In Work settings, **Refresh models** asks the connected Codex App Server for its latest catalogue and advertised effort levels. The server may use cached data. A refresh retains the saved preference and shows the effective fallback if that model has disappeared.
+
 Opening the chip shows the purpose, work and reason for the recommendation. **Suggest model** appears when a model-backed check recommends a different model from the current destination’s catalogue. When Guide has multiple eligible models, the checker considers which model fits the draft before choosing effort. The disclosure shows the reason for the pair even when the current model fits. **Use GPT‑6.2 Sol · Medium** applies the pair to the draft. Local rules recommend effort alone. The disclosure works from the keyboard and closes with Escape.
 
 The route shows a draft-specific model after it is applied. Settings offers **Use saved model and effort** to restore the usual choices. Send uses the committed selection even while a check is pending. If an applied pair becomes unavailable, the draft stays available for review.

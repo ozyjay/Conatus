@@ -89,6 +89,8 @@ interface SidebarElements {
   'access-hint': HTMLElementTagNameMap['p'];
   'chat-model-field': HTMLElementTagNameMap['label'];
   'chat-model': HTMLElementTagNameMap['select'];
+  'refresh-guide-models': HTMLElementTagNameMap['button'];
+  'guide-refresh-status': HTMLElementTagNameMap['span'];
   'guide-reset-draft-model': HTMLElementTagNameMap['button'];
   'response-length': HTMLElementTagNameMap['select'];
   'chat-plan': HTMLElementTagNameMap['p'];
@@ -96,6 +98,8 @@ interface SidebarElements {
   'codex-settings': HTMLElementTagNameMap['details'];
   'codex-model-field': HTMLElementTagNameMap['label'];
   'codex-model': HTMLElementTagNameMap['select'];
+  'refresh-work-models': HTMLElementTagNameMap['button'];
+  'work-refresh-status': HTMLElementTagNameMap['span'];
   'work-reset-draft-model': HTMLElementTagNameMap['button'];
   'assessment-source': HTMLElementTagNameMap['summary'];
   'effort-selection': HTMLElementTagNameMap['select'];

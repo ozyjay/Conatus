@@ -1,5 +1,7 @@
 # Effort Check live tests for Conatus
 
+Use the [model-specific prompt families](effort-check-model-prompts.md) to compare effort recommendations from the lowest to the highest supported level in Guide and Work.
+
 Use version 2 for the Conatus repository. Earlier runs used different prompts and a queue fixture. Keep those observations under version 1. The [queue benchmark](benchmarks.md#compare-goal-workflows) remains available for workflow comparisons.
 
 Start with G02 and W06. These ask about the same subsystem but require different work. If a checker gives the same unrelated response to both, verify which draft reached it before grading its model choices. The [UX contract](effort-check.md) defines the user-visible behaviour. The [architecture notes](architecture.md#draft-assessment) describe the inputs available during assessment.

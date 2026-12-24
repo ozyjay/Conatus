@@ -132,6 +132,22 @@ function createProviderHandlers({
       post({ type: 'chatModelSelected' });
     },
     assessmentSync: () => publishAssessment(),
+    async refreshModels({mode}) {
+      if (mode !== 'chat' && mode !== 'codex') return;
+      let ok = false;
+      try {
+        if (!providers.local && !isSigningOut()) {
+          if (mode === 'codex') ok = await session.refreshModelList();
+          else if (globalState.get(consentKey) && assessment.chatModel && !chat.active && !assessment.connection) {
+            ok = await assessment.refreshModelList();
+          }
+        }
+      } catch {
+        ok = false;
+      } finally {
+        if (isCurrent()) post({type:'modelsRefreshed', mode, ok});
+      }
+    },
     assessmentEnable() {
       if (!providers.checker) return connectChatGPT(true);
     },
