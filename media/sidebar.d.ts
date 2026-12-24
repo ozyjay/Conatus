@@ -105,6 +105,7 @@ interface SidebarElements {
   'effort-selection': HTMLElementTagNameMap['select'];
   'assessment-model-field': HTMLElementTagNameMap['label'];
   'assessment-model': HTMLElementTagNameMap['select'];
+  'compare-checkers': HTMLElementTagNameMap['button'];
   'assessment-disclosure': HTMLElementTagNameMap['p'];
   'assessment-status': HTMLElementTagNameMap['p'];
   'assessment-model-used': HTMLElementTagNameMap['p'];

@@ -246,3 +246,13 @@ test('local checks use a single attached task for a short follow-up without send
   assert.equal((await assess(diagnose, rename)).effort, 'high');
   assert.ok(sent.every(m => m.type === 'assessmentLocal' && !m.text && !m.draft));
 });
+
+test('local advice distinguishes direct questions, verification and competing event orders', () => {
+  const assess = (draft, mode = 'codex') => assessDraft({draft, mode, model});
+  assert.equal(assess('In this workspace, does closing the panel cancel the check?', 'chat')?.effort, 'low');
+  assert.equal(assess('Test that a rejected upload restores the previous selection.')?.effort, 'medium');
+  assert.equal(assess('Exercise two concurrent requests. Verify that out-of-order replies preserve the final selection.')?.effort, 'high');
+  assert.equal(assess('Construct a timeline for two overlapping submissions and derive the invariants.', 'chat')?.effort, 'high');
+  assert.ok(assess('Improve the Effort Check model picker.')?.question);
+  assert.equal(assess('Test that'), null);
+});

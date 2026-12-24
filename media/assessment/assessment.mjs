@@ -107,7 +107,17 @@ function assessChat(prompt) {
       'Give a plain-language definition with enough context to make it clear.',
       'The question asks for a focused explanation of one term.');
   }
-  if (/^(?:explain|why|how|what|walk me through|teach me)\s+/i.test(prompt)) {
+  if (/^(?:extract|from .+?, extract)\s+.+:\s*\S/i.test(prompt)) {
+    return advice('low', 'Return the requested detail from the supplied text.',
+      'Identify the matching value and follow the requested format.',
+      'The source and the requested detail are both supplied.');
+  }
+  if (/^(?:design|construct) (?:an? )?(?:reproducible )?(?:test|comparison|timeline)\b/i.test(prompt)) {
+    return advice('medium', 'Show how to distinguish the expected outcomes.',
+      'Describe the initial conditions, steps and observations that separate the cases.',
+      'The answer needs a concrete scenario and a way to evaluate it.');
+  }
+  if (/^(?:explain|why|how|what|walk (?:me )?through|use an example to|teach me)\s+/i.test(prompt)) {
     return advice('medium', 'Make the underlying reasoning clear.',
       'Break the explanation into steps and use an example to connect them.',
       'The answer needs to show how the parts relate.');
@@ -117,7 +127,7 @@ function assessChat(prompt) {
       'Hold other inputs fixed, vary each suspected factor and identify the evidence that would distinguish the causes.',
       'The investigation needs to distinguish several plausible explanations.');
   }
-  if (/(?:^|[.!?]\s+)(?:which|can i|does|is|will|would)\b[^?]*\?$/i.test(prompt)) {
+  if (/(?:^|[.!?,]\s+)(?:which|can|does|is|will|would|should|what)\b[^?]*\?$/i.test(prompt)) {
     return advice('low', 'Answer the question using the stated situation.',
       'Apply the relevant rule to the given conditions and briefly explain the result.',
       'The question asks for one outcome under specified conditions.');
@@ -134,6 +144,36 @@ const migration = /\b(?:migrate|migration|migrating|backfill)\b/i;
 const performance = /\b(?:latency|slow|faster|performance|memory (?:usage|leak)|load times?|speed up|throughput|bottleneck)\b/i;
 const runTests = /^run\s+(?:(?:npm\s+(?:run\s+)?test|node\s+--test|(?:unit |integration |regression |the |existing )*tests?)\b)/i;
 const scopedAction = /^in\s+(?:`[^`]+`|[\w./-]+\.[\w-]+),\s*/i;
+
+const verification = /^(?:test|exercise|track|construct|review|audit|trace|design|build|compare|verify|add|derive|check|investigate)\b/i;
+const ordering = /\b(?:interleav\w*|out[- ]of[- ]order|in flight|pending|stale|delayed|late|interrupted|replayed|overlapping|concurrent|racing)\b/i;
+const state = /\b(?:events?|transitions?|timelines?|recovery|replies|requests?|responses?|submissions?|acceptance|rejection|switch(?:ing)?|withdrawals?|revoked|permissions?)\b/i;
+const reasoning = /\b(?:invariants?|counterexamples?|verification matrix|recovery matrix|every feasible ordering|independent expected (?:timeline|sequence))\b/i;
+
+/** Describe draft signals for Apple without choosing an outcome, model or effort.
+ * @param {string} draft
+ */
+export function draftObservations(draft) {
+  const text = draft.trim().replace(/\s+/g, ' ').replace(/^(?:(?:can|could|would) (?:you|we) |please )+/i, '');
+  const observations = [];
+  if (vagueTarget.test(text) || (improvement.test(text) && !outcome.test(text))) {
+    observations.push('Change requested with no obvious success criterion in the draft');
+  }
+  if (/\?$/.test(text)) observations.push('Explicit question');
+  if (/^(?:trace|explain|describe|walk (?:me )?through|compare|distinguish|review|audit|design a comparison|use an example)\b/i.test(text))
+    observations.push('Analysis or explanation requested');
+  if (/^(?:locate|find where|extract|from .+?, extract|identify where)\b/i.test(text))
+    observations.push('Lookup or extraction requested');
+  if (runTests.test(text)) observations.push('Existing test run requested');
+  if (/\b(?:assert|verify|validate|ensure|confirm|test|tests|regression)\b/i.test(text))
+    observations.push('Verification mentioned');
+  if (intermittent.test(text)) observations.push('Intermittent behaviour mentioned');
+  if (ordering.test(text) && state.test(text)) observations.push('Potential event ordering dependency');
+  if (broad.test(text) || /\b(?:cross[- ](?:component|layer|service|mode)|across .{1,60} and )/i.test(text))
+    observations.push('Multiple areas may interact');
+  if (reasoning.test(text)) observations.push('Explicit reasoning about cases or invariants');
+  return observations;
+}
 
 /** @param {string} prompt @returns {Advice | null} */
 function assessCodex(prompt) {
@@ -263,6 +303,12 @@ function assessCodex(prompt) {
       'Check the implementation, update the relevant sections and verify commands and links.',
       'The instructions need to match behaviour a reader can reproduce.');
   }
+  if (/^(?:test|exercise|track|construct)\s/i.test(prompt) &&
+      /\b(?:assert|verify|check|ensure|confirm|that|expected)\b/i.test(prompt)) {
+    return advice('medium', 'Verify the requested behaviour under the stated conditions.',
+      'Reproduce the scenario and check the observed result against the expected outcome.',
+      'The scenario requires a targeted check with a clear success condition.');
+  }
   if (editing) {
     const goal = prompt.length <= 90 && !/[{}<>]/.test(prompt)
       ? prompt[0].toUpperCase() + prompt.slice(1).replace(/[.!?]+$/, '') + '.'
@@ -307,6 +353,15 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
     result ??= assessCodex(prompt);
     if (result && 'question' in result) return result;
     if (result) result = {...result, work:'Inspect relevant workspace excerpts and explain the findings.'};
+  }
+  // Splitting actions can hide dependencies between an event and a later assertion.
+  if (result?.effort !== 'high' && verification.test(prompt) &&
+      (reasoning.test(prompt) || (ordering.test(prompt) && state.test(prompt)))) {
+    result = advice('high', 'Identify where the expected behaviour could break down.',
+      mode === 'chat' ? 'Compare the relevant scenarios and explain which evidence distinguishes them.' :
+        'Trace the affected paths and verify the expected outcome for each scenario.',
+      reasoning.test(prompt) ? 'The checks must distinguish multiple cases and expose violations of the expected rules.' :
+        'The order of events can change which state is valid when the result arrives.');
   }
   if (result && mode === 'chat' && access?.web && /\b(web|sources?|search)\b/i.test(prompt)) {
     result = {...result, work:'Check relevant web sources and cite the findings.'};

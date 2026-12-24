@@ -30,7 +30,7 @@ function fixture(overrides = {}) {
     publish: () => post('work state'), publishAssessment: () => post('assessment state'),
     chatStore: {}, codexStore: {}, conversation: undefined, handover: {}, workflow: {}, tasks: {}, plans: {},
     workflowChanged: assert.fail, signInCodex: assert.fail, accessKey: assert.fail, openFile: assert.fail,
-    vscode: {}, window: {}, apple: {}, isCurrent: () => true, isSigningOut: () => false,
+    vscode: {}, window: {showInformationMessage:async () => undefined}, progressLocation: 15, apple: {}, isCurrent: () => true, isSigningOut: () => false,
     connectChatGPT: assert.fail, manageUsage: assert.fail, listLocalModels: assert.fail,
     localChatModel: assert.fail, qwenProfiles, workProfile, assessWithOllama: assert.fail, metrics: {}, setShowingMetrics: assert.fail,
     ...overrides,
@@ -229,4 +229,100 @@ test('local Effort Check provider and model restore from the profile and Reset c
   await receive({type:'assessmentDisable'});
   assert.equal(globalState.get(localCheckerKey),undefined);
   assert.deepEqual(posted,['assessment state','assessment state']);
+});
+
+test('checker comparison evaluates samples independently and saves only the chosen result', async () => {
+  const models = [{id:'a',name:'A'}, {id:'b',name:'B'}];
+  const changes = [], calls = [];
+  const assessment = {
+    models, model:models[0], assessmentEnabled:true,
+    selectAssessmentModel(id) { changes.push(id); return true; },
+    async checkSample(model, input) {
+      assert.deepEqual(changes, []);
+      assert.deepEqual(input.history, []);
+      assert.equal(input.handover, undefined);
+      calls.push(model.id);
+      if (model.id === 'a') return {outcome:'no-suggestion'};
+      if (/^(Improve|Make)/.test(input.draft)) return {outcome:'clarification'};
+      return {outcome:'recommendation', advice:{effort:'low'}};
+    },
+  };
+  const window = {
+    showQuickPick(items, options) {
+      if (options.canPickMany) return items;
+      assert.equal(items[0].id,'b');
+      return items[0];
+    },
+    showInformationMessage(_message, options, action) {
+      assert.equal(options.modal,true);
+      assert.equal(action,'Run 16 checks');
+      return action;
+    },
+    withProgress(_options, task) {
+      return task({report(){}},{onCancellationRequested(){return {dispose(){}};}});
+    },
+    showWarningMessage:assert.fail,
+  };
+  const f = fixture({assessment,window});
+  await f.receive({type:'compareCheckers'});
+  assert.equal(calls.length,16);
+  assert.deepEqual(calls.slice(0,4),['a','b','b','a']);
+  assert.deepEqual(changes,['b']);
+  assert.equal(f.globalState.get('effortCheck.model'),'b');
+  assert.equal(f.cancelled.length,1);
+  assert.deepEqual(f.sent,[]);
+});
+
+test('cancelled comparison stops during the first sample and preserves selection', async () => {
+  let cancel = () => {};
+  let count = 0;
+  const assessment = {
+    assessmentEnabled:true, models:[{id:'a'}, {id:'b'}], selectAssessmentModel:assert.fail,
+    async checkSample(_model,_input,signal) {
+      count++;
+      cancel();
+      signal.throwIfAborted();
+    },
+  };
+  const f = fixture({assessment,window:{
+    showQuickPick:items => items, showInformationMessage:(_message,_options,action) => action,
+    withProgress:(_options,task) => task({report(){}},{onCancellationRequested(fn){cancel=fn;return {dispose(){}};}}),
+    showWarningMessage:assert.fail,
+  }});
+  await f.receive({type:'compareCheckers'});
+  assert.equal(count,1);
+  assert.deepEqual(f.cancelled,[]);
+});
+
+test('first launch offers comparison once and waits for an enabled ChatGPT catalogue', async () => {
+  const globalState = storage();
+  let prompts = 0, comparisons = 0;
+  const assessment = {assessmentEnabled:false, models:[]};
+  const deps = {globalState, assessment, window:{
+    showInformationMessage() { prompts++; return 'Set up Effort Check'; },
+    showQuickPick(items) { comparisons++; assert.equal(items.length,2); return undefined; },
+    showWarningMessage:assert.fail,
+  }, connectChatGPT(enable) {
+    assert.equal(enable,true);
+    assessment.assessmentEnabled = true;
+    Object.assign(assessment,{models:[{id:'a'}, {id:'b'}]});
+  }};
+  const first = fixture(deps);
+  await first.receive({type:'assessmentSync'});
+  await first.receive({type:'assessmentSync'});
+  await fixture(deps).receive({type:'assessmentSync'});
+  await first.receive({type:'assessmentEnable'});
+  assert.equal(prompts,1);
+  assert.equal(comparisons,1);
+  assert.equal(globalState.get('effortCheck.model'),undefined);
+  assert.deepEqual(first.sent,[]);
+});
+
+test('keeping local checks on first launch avoids connecting and persists across views', async () => {
+  const globalState = storage();
+  let prompts = 0;
+  const deps = {globalState,window:{showInformationMessage(){ prompts++; return 'Keep local checks'; }}};
+  await fixture(deps).receive({type:'assessmentSync'});
+  await fixture(deps).receive({type:'assessmentSync'});
+  assert.equal(prompts,1);
 });

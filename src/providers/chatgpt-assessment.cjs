@@ -50,9 +50,10 @@ async function requestText(client, params, signal, onDelta, onEvent, onUsage) {
  *   defaultEffort?:string, targetModel?:string, candidateModels?:{id:string, name:string, efforts:string[]}[]}} input
  */
 async function requestAdvice(client, model, { draft, mode, allowedEfforts, history = [], handover, access, onUsage, defaultEffort, targetModel, candidateModels }, signal) {
+  const checkerEffort = model === 'gpt-6.1-terra' ? 'medium' : model === 'gpt-6-luna' ? 'low' : undefined;
   const { text, modelId } = await requestText(client, {
     model,
-    ...(model === 'gpt-6-luna' && {reasoning:{effort:'low'}}),
+    ...(checkerEffort && {reasoning:{effort:checkerEffort}}),
     instructions: assessmentInstructions({mode, targetModel, candidateModels}),
     input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts, history, handover, access, defaultEffort, targetModel, candidateModels }) }],
   }, signal, undefined, undefined, onUsage);
@@ -193,7 +194,9 @@ class ChatGptConnection {
       if (!available.length) throw new Error('This ChatGPT connection did not return any available models.');
       connection.signal.throwIfAborted();
       this.models = available;
-      this.automaticModel = available.find(model => model.id === 'gpt-6-luna') ?? available.find(model => /(?:^|[-.])mini(?:$|-)/i.test(model.id)) ?? available[0];
+      this.automaticModel = available.find(model => model.id === 'gpt-6.1-terra')
+        ?? available.find(model => model.id === 'gpt-6-luna')
+        ?? available.find(model => /(?:^|[-.])mini(?:$|-)/i.test(model.id)) ?? available[0];
       this.model = available.find(model => model.id === this.assessmentModelPreference) ?? this.automaticModel;
       this.chatModel = available.find(model => model.id === this.chatModelPreference) ?? available[0];
       this.account = profile.email;
@@ -229,6 +232,11 @@ class ChatGptConnection {
     this.chatModel = selected;
     this.onChange();
     return true;
+  }
+
+  async checkSample(model, input, signal) {
+    if (!this.assessmentEnabled || !this.models.includes(model)) throw Error('Checker unavailable.');
+    return this.withClient(signal, 30000, (client, deadline) => requestAdvice(client, model.id, input, deadline));
   }
 
   async assess(input, signal) {

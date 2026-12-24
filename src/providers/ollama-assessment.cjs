@@ -31,7 +31,7 @@ const format = {
   properties: {
     kind: { type: 'string', enum: ['recommend', 'clarify', 'none'] },
     interaction: { type:'string', enum:['discuss','inspect','execute'] },
-    factors: { type:'array', items:{type:'string'} },
+    factors: { type:'array', maxItems:3, items:{type:'string'} },
     purpose: { type: 'string' },
     work: { type: 'string' },
     effort: { type: 'string' },
@@ -117,10 +117,10 @@ async function assessWithOllama(model, input, signal) {
     stream: false,
     ...(info.capabilities.includes('thinking') && { think: false }),
     format,
-    options: { temperature: 0, num_predict: 384 },
+    options: { temperature: 0, num_predict: 640 },
     messages: [
       { role: 'system', content: assessmentInstructions(input) +
-        '\nInclude required schema fields. Use empty strings or arrays for irrelevant fields.' },
+        '\nUse at most 20 words per sentence and short phrases for factors. Include required schema fields. Use empty strings or arrays for irrelevant fields.' },
       { role: 'user', content: JSON.stringify(input) },
     ],
   });

@@ -320,6 +320,8 @@ function renderAssessmentSource() {
   chooseApple.hidden = !assessment.appleSupported || !!connecting || enabled;
   assessmentUsage.hidden = !enabled || !!localProvider;
   assessmentModelField.hidden = !enabled || !!localProvider;
+  byId('compare-checkers').hidden = assessmentModelField.hidden || !!assessment.ollama;
+  byId('compare-checkers').disabled = !!connecting || (assessment.modelOptions?.length ?? 0) < 2;
   byId('assessment-disclosure').hidden = !!localProvider || !!assessment.ollama;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
   const notice = (!localProvider && (error || connectionStatus)) || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
@@ -669,6 +671,7 @@ assessmentToggle.addEventListener('click', () => {
 for (const button of [assessmentUsage, byId('chat-usage')]) {
   button.addEventListener('click', () => vscode.postMessage({ type: 'assessmentUsage' }));
 }
+byId('compare-checkers').addEventListener('click', () => vscode.postMessage({type:'compareCheckers'}));
 assessmentModelSelect.addEventListener('change', () => {
   composer.scheduleAssessment();
   vscode.postMessage({ type: 'assessmentModel', id: assessmentModelSelect.value });

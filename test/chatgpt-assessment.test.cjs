@@ -584,3 +584,28 @@ test('Guide and Work use distinct Luna and Sol starting points', () => {
   assert.match(guide, /evaluation evidence/);
   assert.match(guide, /Compare Max with xhigh/);
 });
+
+test('Automatic prefers Terra at Medium, respects manual choices and falls back to Luna', async t => {
+  const luna = {slug:'gpt-6-luna',visibility:'list'};
+  const terra = {slug:'gpt-6.1-terra',visibility:'list'};
+  let models = [luna,terra];
+  t.mock.method(globalThis,'fetch',async () => Response.json({models}));
+  const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
+  await connection.enable();
+  assert.equal(connection.snapshot().modelId,terra.slug);
+  assert.equal(connection.chatModel.id,luna.slug);
+  const client = {responses:{async *create(params) {
+    assert.equal(params.reasoning.effort,'medium');
+    yield {type:'response.completed',response:{model:terra.slug,output:[{type:'message',content:[
+      {type:'output_text',text:'{"kind":"none"}'},
+    ]}]}};
+  }}};
+  await requestAdvice(client,terra.slug,{draft:'A draft',mode:'chat',allowedEfforts:['low']},new AbortController().signal);
+  connection.selectAssessmentModel(luna.slug);
+  await connection.refreshModelList();
+  assert.equal(connection.snapshot().modelId,luna.slug);
+  connection.selectAssessmentModel('');
+  models = [luna];
+  await connection.refreshModelList();
+  assert.equal(connection.snapshot().modelId,luna.slug);
+});

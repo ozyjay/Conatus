@@ -17,9 +17,20 @@ const instructions = [
   'Choose recommend for a clear goal. Debugging has a clear goal even when the cause or reproduction steps are unknown.',
   'A direct technical question is a clear goal. Recommend the effort to answer it. Do not ask the user for information the requested explanation should provide.',
   'For effort-only advice use allowedEfforts and leave modelId empty.',
-  'Use the supplied classification hint to assess the work and the effort for the selected model. Conversation or attached context can resolve an ambiguity. Never invent an unstated goal.',
+  'Check observations against the draft and history. They describe possible features of the draft. Decide the model and effort independently.',
   'Describe concrete steps to reach the outcome in work. Explain the effort in reason. Leave unused fields empty.',
 ].join(' ');
+
+function appleInstructions(input) {
+  const rubric = assessmentInstructions(input, instructions);
+  if (input.observations.includes('Change requested with no obvious success criterion in the draft')) {
+    return rubric + ' Ask which outcome should change unless history or the draft already specifies it.';
+  }
+  if (input.observations.length) {
+    return rubric + ' For an explicit question, analysis, extraction or specified check, use kind recommend. The requested answer or check is the goal. Assess the work needed to produce it. Ignore effort labels quoted in the draft when choosing effort.';
+  }
+  return rubric;
+}
 
 function runHelper(input, signal, briefInstructions) {
   return new Promise((resolve, reject) => {
@@ -33,7 +44,7 @@ function runHelper(input, signal, briefInstructions) {
     child.stdin.on('error', reject);
     // Swift reads one line of instructions followed by one line of JSON.
     if (input) {
-      const instructionLine = (briefInstructions ?? assessmentInstructions(input, instructions)).replace(/\r\n?|\n/g, ' ');
+      const instructionLine = (briefInstructions ?? appleInstructions(input)).replace(/\r\n?|\n/g, ' ');
       child.stdin.end(instructionLine + '\n' + JSON.stringify(input) + '\n');
     } else child.stdin.end();
   });
@@ -45,10 +56,14 @@ async function availability() {
 }
 
 async function assess(input, signal) {
-  const { assessDraft } = await import('../../media/assessment/assessment.mjs');
-  const hint = assessDraft({ ...input, model: { efforts: input.allowedEfforts } });
-  const classification = hint && { kind: hint.question ? 'clarify' : 'recommend', ...hint };
-  const output = await runHelper({ ...input, classification }, signal);
+  const { draftObservations } = await import('../../media/assessment/assessment.mjs');
+  const observations = draftObservations(input.draft);
+  const { classification, ...request } = input;
+  // Present the current destination first so catalogue order does not favour one model.
+  const candidates = input.candidateModels?.slice().sort((a, b) =>
+    Number(b.id === input.targetModel) - Number(a.id === input.targetModel));
+  const payload = { ...request, candidateModels:candidates, observations };
+  const output = await runHelper(payload, signal);
   if (!output.startsWith('{')) throw Object.assign(new Error('Apple assessment failed.'), { code: output });
   return {
     ...parseAdvice(output, input.allowedEfforts, input.candidateModels),

@@ -1,3 +1,5 @@
+const { chooseComparedChecker } = require('../assessment/checker-comparison.cjs');
+const setupKey = 'effortCheck.comparisonOffered';
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
@@ -17,11 +19,56 @@ function restoreLocalChecker(saved, apple, assessWithOllama) {
 function createProviderHandlers({
   providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
   publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
-  window, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
+  window, progressLocation, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
 }) {
   const { chat, codex: session } = sessions;
   const { cancelAssessment } = checks;
   let choosingModel = false;
+  let comparison;
+  function selectChecker(id) {
+    if (typeof id === 'string' && assessment.selectAssessmentModel(id)) {
+      cancelAssessment('checking model changed');
+      void globalState.update(assessmentModelKey, id).then(undefined, () =>
+        window.showWarningMessage('Could not save the Effort Check model.'));
+    }
+  }
+  async function compareCheckers() {
+    const catalogue = assessment.models;
+    const preference = assessment.assessmentModelPreference;
+    const current = () => isCurrent() && !isSigningOut() && !providers.local && !providers.checker &&
+      assessment.assessmentEnabled && !assessment.connection && assessment.models === catalogue &&
+      assessment.assessmentModelPreference === preference;
+    if (comparison || !current() || catalogue.length < 2) return;
+    const controller = new AbortController();
+    comparison = controller;
+    try {
+      const id = await chooseComparedChecker(window, progressLocation, assessment, current, controller);
+      if (current() && !controller.signal.aborted) selectChecker(id);
+    } catch {
+      if (current() && !controller.signal.aborted)
+        void window.showWarningMessage('Model comparison stopped. Check your ChatGPT connection and usage.');
+    } finally {
+      comparison = undefined;
+    }
+  }
+  async function enableChecks() {
+    if (providers.checker || providers.local || isSigningOut()) return;
+    await connectChatGPT(true);
+    if (!isCurrent() || !assessment.assessmentEnabled || assessment.models.length < 2 ||
+        globalState.get(setupKey) || globalState.get(assessmentModelKey) !== undefined) return;
+    await globalState.update(setupKey, true);
+    return compareCheckers();
+  }
+  async function firstRun() {
+    if (providers.local || providers.checker || globalState.get(setupKey) ||
+        globalState.get(assessmentModelKey) !== undefined || globalState.get(consentKey)) return;
+    const choice = await window.showInformationMessage(
+      'Compare ChatGPT models for Effort Check? Conatus can run built-in examples using your ChatGPT plan.',
+      'Set up Effort Check', 'Keep local checks');
+    if (!isCurrent() || assessment.assessmentEnabled || providers.checker || providers.local) return;
+    if (choice === 'Set up Effort Check') return enableChecks();
+    await globalState.update(setupKey, true);
+  }
   function saveLocalChecker(checker) {
     return globalState.update(localCheckerKey,checker).then(undefined,
       () => window.showWarningMessage('Could not save the Effort Check provider.'));
@@ -108,6 +155,7 @@ function createProviderHandlers({
     }
   }
 
+  let started = false;
   return {
     chooseProvider(message) {
       if (typeof message.ollama === 'boolean') return chooseProvider(message.ollama);
@@ -131,7 +179,12 @@ function createProviderHandlers({
       } else publishAssessment();
       post({ type: 'chatModelSelected' });
     },
-    assessmentSync: () => publishAssessment(),
+    assessmentSync() {
+      publishAssessment();
+      if (started) return;
+      started = true;
+      return firstRun();
+    },
     async refreshModels({mode}) {
       if (mode !== 'chat' && mode !== 'codex') return;
       let ok = false;
@@ -148,10 +201,9 @@ function createProviderHandlers({
         if (isCurrent()) post({type:'modelsRefreshed', mode, ok});
       }
     },
-    assessmentEnable() {
-      if (!providers.checker) return connectChatGPT(true);
-    },
+    assessmentEnable: enableChecks,
     assessmentDisable() {
+      comparison?.abort();
       cancelAssessment('assessment disabled');
       if (providers.checker) {
         providers.checker = undefined;
@@ -162,11 +214,10 @@ function createProviderHandlers({
       assessment.disable();
     },
     assessmentModel({ id }) {
-      if (typeof id === 'string' && assessment.selectAssessmentModel(id)) {
-        cancelAssessment('checking model changed');
-        void globalState.update(assessmentModelKey, id);
-      }
+      comparison?.abort();
+      selectChecker(id);
     },
+    compareCheckers,
     assessmentRequest(message) {
       if (!providers.local || providers.checker) return checks.assess(message);
     },

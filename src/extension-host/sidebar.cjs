@@ -47,7 +47,7 @@ function createSidebarProvider(context, sidebar, log, services, account) {
       const providerHandlers = createProviderHandlers({
         providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
         publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
-        window: vscode.window, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
+        window: vscode.window, progressLocation:vscode.ProgressLocation.Notification, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
       });
       const messages = webview.onDidReceiveMessage(createMessageHandler({
         conversations, providers: providerHandlers, globalState, assessment, post, log, metrics,

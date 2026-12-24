@@ -406,6 +406,7 @@ test('Apple checks require host support, use separate timing and cancel on retur
   receive({ ...rules, enabled: true, localProvider: 'apple', model, modelId: model });
   assert.equal(element('assessment-usage').hidden, true);
   assert.equal(element('assessment-model-field').hidden, true);
+  assert.equal(element('compare-checkers').hidden, true);
   edit('Find out why tests sometimes fail.');
   const chip = element('effort-check');
   assert.equal(chip.textContent, 'Check draft');
@@ -471,6 +472,9 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   const checker = element('assessment-model');
   const replyModel = element('chat-model');
   assert.match(checker.labels[0].textContent, /Effort Check model/);
+  assert.equal(element('compare-checkers').hidden, false);
+  element('compare-checkers').click();
+  assert.deepEqual(messages.at(-1), {type:'compareCheckers'});
   assert.match(replyModel.labels[0].textContent, /Guide reply model/);
   assert.equal(replyModel.options[0].textContent, 'Automatic (' + astra.name + ')');
   assert.equal(replyModel.value, astra.id);

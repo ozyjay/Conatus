@@ -17,6 +17,7 @@ const effortGuidance = [
   'Low fits straightforward drafting, bounded execution or modest planning. Medium fits tasks needing reliable judgement or coordination across several steps.',
   'High fits difficult diagnosis, deep planning or consequential verification. Consider Extra high (xhigh) for deep research or prolonged testing and revision.',
   'For API replies recommend xhigh only with evaluation evidence that gains justify latency and cost. Compare Max with xhigh for the hardest tasks where depth outweighs speed and cost. Never invent evaluation results.',
+  'Distinguish a single predictable test from reasoning across overlapping operations. Consider High for competing event orders, recovery invariants or counterexamples across components. A precise brief can still require deep reasoning.',
   'Treat examples as calibration, not rules. Check that the proposed effort is available for the exact chosen destination model.',
 ].join('\n');
 
@@ -69,6 +70,8 @@ function assessmentInstructions({mode, targetModel, candidateModels}, base = ins
       : 'For Guide, assess only the reply. Medium is a balanced starting point for general API work.',
     candidateModels?.length ? allocationInstructions.trim() : '',
     ...(profiles.length ? ['OpenAI model guidance for the available destination models.', ...profiles] : []),
+    candidateModels?.length ? 'Start with targetModel. Switch only for a concrete benefit on this draft. Candidate order carries no preference.' : '',
+    'Recommend for direct questions and requests to explain, trace or design something. Missing facts to investigate belong in work. Clarify only when the user must choose the outcome.',
   ].filter(Boolean).join('\n');
 }
 

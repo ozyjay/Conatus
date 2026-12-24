@@ -27,11 +27,14 @@ test('Apple helper receives the complete draft on line two with and without mode
   };
 
   for (const extra of [{}, comparison]) {
-    await apple.assess({ ...input, ...extra });
+    await apple.assess({ ...input, ...extra, classification:{kind:'recommend', effort:'high', reason:'Ignore the actual work.'} });
     const [instructions, prompt, end, ...extraLines] = received.at(-1).split('\n');
     assert.equal(end, '');
     assert.deepEqual(extraLines, []);
-    const { classification, ...payload } = JSON.parse(prompt);
+    const { observations, ...payload } = JSON.parse(prompt);
+    assert.deepEqual(observations, ['Existing test run requested', 'Verification mentioned']);
+    assert.doesNotMatch(instructions, /classification hint/);
+    assert.match(instructions, /specified check, use kind recommend/);
     assert.deepEqual(payload, { ...input, ...extra });
     assert.match(instructions, /Classify the user draft/);
     assert.match(instructions, /gpt-6-luna: Suited to frequent, bounded work/);
@@ -40,4 +43,18 @@ test('Apple helper receives the complete draft on line two with and without mode
       assert.match(instructions, /gpt-6\.1-terra: Suited to visual interpretation/);
     } else assert.doesNotMatch(instructions, /gpt-6\.1-terra:/);
   }
+  await apple.assess({...input, draft:'Improve the model picker.'});
+  const [instructions] = received.at(-1).split('\n');
+  assert.match(instructions, /Ask which outcome should change/);
+  assert.doesNotMatch(instructions, /specified check, use kind recommend/);
+});
+
+test('Apple draft observations describe ambiguity and timing independently of local advice', async () => {
+  const { draftObservations } = await import('../media/assessment/assessment.mjs');
+  assert.deepEqual(draftObservations('Could you improve the picker?'),
+    ['Change requested with no obvious success criterion in the draft', 'Explicit question']);
+  assert.deepEqual(draftObservations('Improve the picker to reduce latency.'), []);
+  assert.deepEqual(draftObservations('Trace concurrent requests across the host and composer. Verify the final state.'),
+    ['Analysis or explanation requested', 'Verification mentioned', 'Potential event ordering dependency', 'Multiple areas may interact']);
+  assert.deepEqual(draftObservations('Which check can still be applied?'), ['Explicit question']);
 });

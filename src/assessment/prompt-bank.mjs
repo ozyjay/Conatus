@@ -63,8 +63,12 @@ export async function checkPromptBank({checker = 'rules', mode, target, level, o
       const input = {draft:row.draft, mode:context.mode, history:context.history, allowedEfforts:model.efforts,
         ...(row.mode === 'Guide' && {access:context.access}), targetModel:model.id, candidateModels:[...candidates.values()]};
       const signal = AbortSignal.timeout(50000);
-      const result = checker === 'apple' ? await apple.assess(input, signal) : await assessWithOllama(ollamaModel, input, signal);
-      results.push({...row, outcome:result.outcome, advice:result.advice});
+      try {
+        const result = checker === 'apple' ? await apple.assess(input, signal) : await assessWithOllama(ollamaModel, input, signal);
+        results.push({...row, outcome:result.outcome, advice:result.advice});
+      } catch (error) {
+        results.push({...row, outcome:'assessment-error', advice:null, error:error instanceof Error ? error.message : String(error)});
+      }
     }
   }
   const counts = {};
