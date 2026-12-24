@@ -7,7 +7,11 @@ const { adoptRegistration, registrationFrom } = require('../providers/chatgpt-re
 const { write } = require('./terminal.cjs');
 const { stateRoot, openStorage } = require('./storage.cjs');
 
-const help = `Cona · migrate a saved ChatGPT registration
+const help = `Cona CLI
+
+  npm run --silent cona -- check-prompts [--mode guide|work] [--target MODEL] [--level EFFORT]
+      [--checker rules|apple|ollama] [--ollama-model TAG]
+      Assess matching drafts from the Conatus prompt bank. Default checker: local rules.
 
   npm run cona -- use-chatgpt-registration --state-dir OLD_DIR
 `;
@@ -16,6 +20,19 @@ async function main(args) {
   const [command, ...rest] = args;
   if (!command || command === '--help' || command === 'help') {
     stdout.write(help);
+    return 0;
+  }
+  if (command === 'check-prompts') {
+    const {values} = parseArgs({args:rest, options:{
+      checker:{type:'string'}, mode:{type:'string'}, target:{type:'string'}, level:{type:'string'},
+      'ollama-model':{type:'string'}, help:{type:'boolean'},
+    }});
+    if (values.help) stdout.write(help);
+    else {
+      const {checkPromptBank} = await import('../assessment/prompt-bank.mjs');
+      const report = await checkPromptBank({...values, ollamaModel:values['ollama-model']});
+      stdout.write(JSON.stringify(report, null, 2) + '\n');
+    }
     return 0;
   }
   if (command !== 'use-chatgpt-registration') throw Error('Unknown command. Run cona --help.');

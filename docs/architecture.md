@@ -38,7 +38,7 @@ The extension builds from `src/extension.cjs` and the sidebar from `media/view.m
 
 The host entry point and its `src/extension-host/` factories compose host features. The sidebar entry point composes sidebar features. The dependency tests also check for property assignments in activation and the host service factories. Other modules may import within their feature, subject to the workflow and shared rules restrictions below. The `allowed` map lists permitted cross-feature dependencies. For example, Codex can use task evidence from Usage, while Usage cannot depend on Codex or workflow execution. Host features can share `src/errors.cjs`. Nested directories inherit their feature’s rules.
 
-The sidebar cannot import host code. The only host import from the sidebar is the shared local rules module `media/assessment/assessment.mjs`, available to messages, providers and Guide review. Keep that module independent of the DOM and other local modules.
+The sidebar cannot import host code. The only host import from the sidebar is the shared local rules module `media/assessment/assessment.mjs`, available to assessment, messages, providers and Guide review. Keep that module independent of the DOM and other local modules.
 
 Within `src/workflow/`, the `workflowImports` map restricts individual modules. The application wires the coordinators together. Neither coordinator can import the other. WorkflowCoordinator receives the store, review runner, verification function and live Git capability through application wiring. Pure transition and effort policies cannot import execution or persistence modules.
 

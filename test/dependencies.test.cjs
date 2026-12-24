@@ -40,7 +40,7 @@ function groupedGraph(modules, group) {
 
 const rules = 'media/assessment/assessment.mjs';
 const allowed = new Map([
-  ['src/assessment', ['src/providers']],
+  ['src/assessment', ['src/providers', rules]],
   ['src/cli', ['src/assessment','src/codex','src/conversations','src/handover','src/providers','src/runtime','src/usage','src/workflow',
     'media/assessment/assessment-controller.mjs','package.json']],
   ['src/codex', ['src/handover','src/providers','src/usage','src/workspace']],
