@@ -92,6 +92,23 @@ test('local Chat distinguishes editing, brainstorming, planning and synthesis', 
   }
 });
 
+test('local Work advice distinguishes verification, read-only tracing and combined changes', () => {
+  const check = draft => assessDraft({ draft, mode: 'codex', model });
+  const copy = 'In media/view.mjs, change “Local rules found no suggestion.” to “Local rules have no suggestion.”';
+  assert.equal(check(copy + ' Keep the rest of the message and behaviour intact. Run node --test test/sidebar-models.test.mjs.')?.effort, 'low');
+
+  const tests = check('Run node --test test/composer.test.mjs and report the counts. Do not edit files or investigate failures.');
+  assert.equal(tests?.effort, 'low');
+  assert.match(tests?.work ?? '', /run the requested tests/i);
+
+  const trace = check('Trace how AssessmentController.receive handles a mismatched checkId. Cite the guard and explain what happens. Leave files untouched.');
+  assert.match(trace?.work ?? '', /inspect the relevant code.*cite/i);
+
+  const combined = check(copy + ' Then investigate why Apple Effort Check sometimes asks about a rewrite for unrelated drafts.');
+  assert.equal(combined?.effort, 'high');
+  assert.match(combined?.work ?? '', /update it.*trace the relevant code paths/i);
+});
+
 function delayedAssessment(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const pending = [];

@@ -12,6 +12,7 @@ const instructions = [
 ].join('\n');
 
 const allocationInstructions = '\n' + [
+  'First decide whether the draft specifies an outcome. If a missing decision would change the work, return clarify before considering any model. Naming a component to improve does not specify what should improve. A direct question about how code works already specifies an outcome.',
   'When candidateModels are supplied, compare the available reply or task models for this draft before choosing effort.',
   'For a short rewrite or summary, consider a lighter model. For a whole-repository architecture review or a cross-component diagnosis, consider whether a model with known strengths in code analysis and synthesis would materially improve the result over raising effort on the current model.',
   'Use known capabilities, expected latency and usage to judge fit. When the available models are similarly suitable or their differences are uncertain, retain targetModel if it fits. Do not infer capabilities from the effort labels or favour the model running this check.',

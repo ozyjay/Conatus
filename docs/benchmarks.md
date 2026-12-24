@@ -4,6 +4,8 @@
 
 Use the [evaluation procedure](product-evaluation.md#reproduce-the-assessment-comparison) to compare local rules with supported effort levels and optional model checkers.
 
+Use the [live Effort Check test suite](effort-check-live-tests.md) to evaluate Guide and Work recommendations, composer and dispatch behaviour, and independently verified outcomes. It includes exact prompts, repeatable conditions and a run record template.
+
 ## Compare goal workflows
 
 The Node.js queue fixture covers a copy change, a restart bug and a documentation update. Run `sh docs/benchmarks/allocation-work-fixture.sh comparison` to prepare clean checkouts at the same Git revision. It prints a temporary directory with `objective.txt` and `accept.cjs`. Run the verifier as `node /path/to/fixture/accept.cjs /path/to/fixture/CHECKOUT`.

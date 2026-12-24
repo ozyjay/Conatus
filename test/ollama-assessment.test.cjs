@@ -51,3 +51,21 @@ test('Ollama uses approved context and filters unsupported efforts', async t => 
   effort = 'high';
   assert.equal((await assessWithOllama('small', input, signal)).advice, null);
 });
+
+test('Ollama preserves the multiline draft and can clarify when comparing candidates', async t => {
+  const candidates = [{id:'current', efforts:['medium']}, {id:'alternate', efforts:['high']}];
+  const comparison = {...input, draft:'Improve the model picker.\nKeep Guide and Work separate.',
+    targetModel:'current', allowedEfforts:['medium'], candidateModels:candidates};
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/show')) return Response.json({capabilities:['completion']});
+    const {messages} = JSON.parse(options.body);
+    assert.deepEqual(messages.map(message => message.role), ['system', 'user']);
+    assert.deepEqual(JSON.parse(messages[1].content), comparison);
+    return Response.json({done:true, message:{content:JSON.stringify({
+      kind:'clarify', question:'Which part of selection should improve?',
+    })}});
+  });
+  const result = await assessWithOllama('small', comparison, new AbortController().signal);
+  assert.equal(result.outcome, 'clarification');
+  assert.deepEqual(result.advice, {question:'Which part of selection should improve?'});
+});

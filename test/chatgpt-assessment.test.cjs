@@ -28,7 +28,7 @@ const { resolveModel } = require('../src/codex/codex-session.cjs');
 test('Guide asks the checker to weigh model fit for a repository-wide review', async () => {
   const luna = { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', efforts: ['medium', 'high'] };
   const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', efforts: ['medium', 'high'] };
-  const input = { draft: 'Review the entire repository for architecture and design smells.',
+  const input = { draft: 'Review the entire repository for architecture and design smells.\nCite the affected files.',
     mode: 'chat', allowedEfforts: luna.efforts, targetModel: luna.id, candidateModels: [luna, astra] };
   const reason = 'This model suits cross-component code analysis, and High supports tracing dependencies and verifying findings.';
   let recommendation = {modelId:astra.id, reason};

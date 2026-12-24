@@ -28,9 +28,9 @@ function subject(prompt, fallback) {
 }
 
 const comparison = /^(?:compare|contrast|weigh|evaluate|choose between|decide between|(?:explain|what (?:is|are)) (?:the )?(?:differences?|trade-offs?|pros and cons|advantages))\s+\S/i;
-const decision = /\b(?:recommend|choose|decide|pick|which|should we|best)\b/i;
-const constraints = /\b(?:given|criteria|constraints|trade-offs?|while|justify|budget|deadline|latency|cost|risks?)\b/i;
-const improvement = /^(?:improve|optimise|optimize|refactor|enhance|simplify|clean up|beef up)\s+/i;
+const decision = /\b(?:recommend|choose|decide|pick|which|should we|best)\b|^should\b/i;
+const constraints = /\b(?:given|criteria|constraints|trade-offs?|failure modes?|while|justify|budget|deadline|latency|cost|risks?)\b/i;
+const improvement = /^(?:(?:improve|optimise|optimize|refactor|enhance|simplify|clean up|beef up)\s+|make\s+.+\s+better\b)/i;
 const outcome = /\b(?:so (?:that|it|we|users)|without|by|in order to|to (?:reduce|prevent|avoid|make|support|handle|allow|ensure|speed|fix|remove|stop)|faster|slower|latency|memory usage|load time|performance|readability|accessibility|reliability)\b|\d+\s*(?:%|ms\b)/i;
 const vagueTarget = /^(?:fix|change|update|build|implement|add|do|make|improve) (?:it|this|that|something|things|the issue|the problem|the bug)(?: better| work)?[.!?]*$/i;
 
@@ -112,6 +112,16 @@ function assessChat(prompt) {
       'Break the explanation into steps and use an example to connect them.',
       'The answer needs to show how the parts relate.');
   }
+  if (/\bhow would you (?:isolate|investigate|diagnose|reproduce)\b/i.test(prompt)) {
+    return advice('high', 'Plan how to distinguish the possible causes.',
+      'Hold other inputs fixed, vary each suspected factor and identify the evidence that would distinguish the causes.',
+      'The investigation needs to distinguish several plausible explanations.');
+  }
+  if (/(?:^|[.!?]\s+)(?:which|can i|does|is|will|would)\b[^?]*\?$/i.test(prompt)) {
+    return advice('low', 'Answer the question using the stated situation.',
+      'Apply the relevant rule to the given conditions and briefly explain the result.',
+      'The question asks for one outcome under specified conditions.');
+  }
   return null;
 }
 
@@ -122,11 +132,23 @@ const change = /^(?:add|build|implement|create|introduce|support|enable|disable|
 const broad = /\b(?:across (?:all|multiple|every|the entire)|repo[- ]wide|codebase[- ]wide|entire (?:app|repository|codebase)|end[- ]to[- ]end|full[- ]stack|multiple (?:services|packages|modules)|front[- ]?end and (?:the )?back[- ]?end|backwards? compatib\w*|zero downtime|without (?:breaking|losing)|rollback|data loss)\b/i;
 const migration = /\b(?:migrate|migration|migrating|backfill)\b/i;
 const performance = /\b(?:latency|slow|faster|performance|memory (?:usage|leak)|load times?|speed up|throughput|bottleneck)\b/i;
+const runTests = /^run\s+(?:(?:npm\s+(?:run\s+)?test|node\s+--test|(?:unit |integration |regression |the |existing )*tests?)\b)/i;
+const scopedAction = /^in\s+(?:`[^`]+`|[\w./-]+\.[\w-]+),\s*/i;
 
 /** @param {string} prompt @returns {Advice | null} */
 function assessCodex(prompt) {
   if (/^(?:implement|do) (?:it|this|that)[.!]?$/i.test(prompt)) return null;
   if (vagueTarget.test(prompt)) return { question: 'What behaviour do you expect, and what happens today?' };
+  if (runTests.test(prompt)) {
+    return advice('low', 'Verify the current test results.', 'Run the requested tests and report the results.',
+      'The test suite already defines the checks.');
+  }
+  if (/^(?:trace|inspect|read)\s/i.test(prompt) && /\b(?:cite|explain|describe)\b/i.test(prompt) &&
+      !/\b(?:investigate|diagnose|debug|root cause|reproduce)\b/i.test(prompt)) {
+    return advice('medium', 'Explain the specified code path.',
+      'Inspect the relevant code, trace the behaviour and cite the source.',
+      'The explanation needs to match the actual implementation.');
+  }
   const debugging = investigation.test(prompt) || /^(?:fix|resolve|repair)\b/i.test(prompt) || failure.test(prompt);
   const editing = change.test(prompt) || improvement.test(prompt);
   const reviewing = /^(?:review|audit|assess|inspect|check|analyse|analyze)\s/i.test(prompt);
@@ -165,6 +187,9 @@ function assessCodex(prompt) {
       'The version may appear in several files and in the build output.');
   }
   if (improvement.test(prompt) && !outcome.test(prompt) && !broad.test(prompt)) {
+    if (/\b(?:picker|selector|dropdown)\b/i.test(prompt)) {
+      return { question: 'Which selection control should change, and what should it do differently?' };
+    }
     if (/\b(?:ui|interface|layout|sidebar|design|logo|appearance)\b/i.test(prompt)) {
       return { question: 'What should improve first: readability, accessibility or the layout?' };
     }
@@ -175,7 +200,8 @@ function assessCodex(prompt) {
   }
   if (/^(?:fix|correct|remove)\s+.*\b(?:typos?|spelling|whitespace)\b/i.test(prompt) ||
       (/^(?:rename|change|replace|update|set)\s+.+?\s+(?:to|with)\s+\S/i.test(prompt) &&
-       /\b(?:label|button|copy|heading|text|title|tooltip|placeholder|caption)\b/i.test(prompt) &&
+       (/\b(?:label|button|copy|heading|text|title|tooltip|placeholder|caption)\b/i.test(prompt) ||
+        /^\w+\s+["“'][^"”']+["”']\s+to\s+["“']/i.test(prompt)) &&
        !/\b(?:and|then|also)\s+(?:add|fix|update|implement|change|build|refactor)\b/i.test(prompt))) {
     return advice('low', 'Apply the specified copy change.',
       'Find the affected text, update it and verify it in context.',
@@ -191,11 +217,7 @@ function assessCodex(prompt) {
       'Map dependencies, check each affected path and verify interactions with integration tests.',
       'A change that works in one component can still break another.');
   }
-  if (/^(?:add|write|create|expand|update|run)\s+(?:(?:unit|integration|regression|the|a|some|more|new)\s+)*tests?\b/i.test(prompt)) {
-    if (/^run\b/i.test(prompt) && !/\band\b/i.test(prompt)) {
-      return advice('low', 'Verify the current test results.', 'Run the requested tests and report any failures.',
-        'The test suite already defines the checks.');
-    }
+  if (/^(?:add|write|create|expand|update)\s+(?:(?:unit|integration|regression|the|a|some|more|new)\s+)*tests?\b/i.test(prompt)) {
     return advice('medium', 'Verify the requested behaviour with automated tests.',
       'Find the relevant suite, cover expected and edge cases, then run the tests.',
       'The assertions need to distinguish correct results from regressions.');
@@ -270,14 +292,17 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
   // Assess separately requested actions before checking model support. A cheaper
   // first step must not mask a harder second step the model cannot accommodate.
   const assess = mode === 'chat' ? assessChat : assessCodex;
-  const actions = prompt.split(/(?:[.;] |,? (?:and then|and|then|also) )(?=(?:add|fix|build|implement|investigate|diagnose|debug|migrate|refactor|update|rename|review|audit|design|write|run|compare|explain|summari[sz]e) )/i);
+  const actions = prompt.split(/(?:[.;] |,? (?:and then|and|then|also) )(?=(?:add|fix|build|change|implement|investigate|diagnose|debug|migrate|refactor|update|rename|review|audit|design|write|run|compare|summari[sz]e) )/i);
   const levels = ['low', 'medium', 'high'];
+  const work = new Set();
   let result = null;
   for (const action of actions) {
-    const candidate = assess(action);
+    const candidate = assess(action.replace(scopedAction, ''));
     if (candidate && 'question' in candidate) return candidate;
+    if (candidate) work.add(candidate.work);
     if (candidate && levels.indexOf(candidate.effort) > levels.indexOf(result?.effort ?? '')) result = candidate;
   }
+  if (result && work.size > 1) result = {...result, work:[...work].join(' ')};
   if (mode === 'chat' && access?.files && /\b(repo|workspace|codebase|files?)\b/i.test(prompt)) {
     result ??= assessCodex(prompt);
     if (result && 'question' in result) return result;
@@ -299,9 +324,9 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
 // This describes a possible next action. Only the composer can select a destination.
 /** @param {string} draft */
 export function interactionFor(draft) {
-  const text = draft.trim().replace(/^(?:(?:can|could|would) (?:you|we) |please |also,? )+/i, '');
+  const text = draft.trim().replace(/^(?:(?:can|could|would) (?:you|we) |please |also,? )+/i, '').replace(scopedAction, '');
   if (/^(?:implement|rename|change|apply|fix|refactor|build|run|edit|update|remove|replace|delete|install|migrate|add|create|write tests?)\b/i.test(text)) return 'execute';
-  if (/^(?:find|investigate|check|review|inspect|trace|search|diagnose|debug|locate|verify|audit)\b/i.test(text)) return 'inspect';
+  if (/^(?:find|investigate|check|review|inspect|trace|read|search|diagnose|debug|locate|verify|audit)\b/i.test(text)) return 'inspect';
   return 'discuss';
 }
 
