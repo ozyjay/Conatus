@@ -75,7 +75,10 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     const model = target();
     const allowedEfforts = model?.efforts ?? [];
     const candidates = () => source.draftModels?.() ?? [];
-    const candidateModels = candidates().map(({id, name, efforts}) => ({id, name, efforts}));
+    const workDefault = model => !isChat && model?.efforts.includes(model.defaultEffort)
+      ? {defaultEffort:model.defaultEffort} : {};
+    const candidate = model => ({id:model.id, name:model.name, efforts:model.efforts, ...workDefault(model)});
+    const candidateModels = candidates().map(candidate);
     const snapshot = () => JSON.stringify([selectedModel(), target(), candidates()]);
     const capabilitySnapshot = snapshot();
     const access = isChat ? chat.access : undefined;
@@ -94,10 +97,10 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     try {
       const usage = [];
       if (model?.efforts.length && !candidateModels.some(candidate => candidate.id === model.id)) {
-        candidateModels.push({id:model.id, name:model.name, efforts:model.efforts});
+        candidateModels.push(candidate(model));
       }
       const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
-        ...(model && {targetModel:model.id}),
+        ...(model && {targetModel:model.id, ...workDefault(model)}),
         ...(model && candidateModels.some(candidate => candidate.id !== model.id) &&
           {candidateModels}),
         ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),

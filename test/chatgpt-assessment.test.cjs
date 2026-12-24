@@ -569,3 +569,18 @@ test('Guide passes pasted images as Responses API image inputs', async () => {
   await service.reply({id:'fixture'}, [{role:'user', content:'Explain this', imageUrls:[image_url]}],
     'high', new AbortController().signal);
 });
+
+test('Guide and Work use distinct Luna and Sol starting points', () => {
+  const {assessmentInstructions} = require('../src/providers/model-assessment.cjs');
+  const models = {targetModel:'gpt-6-luna', candidateModels:[{id:'gpt-6.2-sol'}, {id:'gpt-6-luna'}]};
+  const guide = assessmentInstructions({...models, mode:'chat'});
+  const work = assessmentInstructions({...models, mode:'codex'});
+  assert.match(guide, /Low suits small edits/);
+  assert.doesNotMatch(guide, /Start at High|defaultEffort/);
+  assert.match(work, /gpt-6-luna: .*Start at High/);
+  assert.match(work, /gpt-6.2-sol: .*defaultEffort/);
+  assert.doesNotMatch(work, /Low suits small edits/);
+  assert.match(guide, /latency-critical/);
+  assert.match(guide, /evaluation evidence/);
+  assert.match(guide, /Compare Max with xhigh/);
+});

@@ -47,14 +47,14 @@ async function requestText(client, params, signal, onDelta, onEvent, onUsage) {
  * @param {string} model
  * @param {{draft:string, mode:string, allowedEfforts:string[], history?:object[],
  *   handover?:object, access?:object, onUsage?:(usage:object)=>void,
- *   targetModel?:string, candidateModels?:{id:string, name:string, efforts:string[]}[]}} input
+ *   defaultEffort?:string, targetModel?:string, candidateModels?:{id:string, name:string, efforts:string[]}[]}} input
  */
-async function requestAdvice(client, model, { draft, mode, allowedEfforts, history = [], handover, access, onUsage, targetModel, candidateModels }, signal) {
+async function requestAdvice(client, model, { draft, mode, allowedEfforts, history = [], handover, access, onUsage, defaultEffort, targetModel, candidateModels }, signal) {
   const { text, modelId } = await requestText(client, {
     model,
     ...(model === 'gpt-6-luna' && {reasoning:{effort:'low'}}),
-    instructions: assessmentInstructions({targetModel, candidateModels}),
-    input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts, history, handover, access, targetModel, candidateModels }) }],
+    instructions: assessmentInstructions({mode, targetModel, candidateModels}),
+    input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts, history, handover, access, defaultEffort, targetModel, candidateModels }) }],
   }, signal, undefined, undefined, onUsage);
   return { ...parseAdvice(text, allowedEfforts, candidateModels), modelId };
 }

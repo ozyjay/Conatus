@@ -25,12 +25,12 @@ test('composer and reviewed task checks cancel independently and discard late re
 });
 
 test('Work assessment validates exact pairs and cancels advice when a candidate is withdrawn', async () => {
-  const base = {id:'base', name:'Base', efforts:['medium']};
-  const alternate = {id:'alternate', name:'Alternate', efforts:['high']};
+  const base = {id:'base', name:'Base', defaultEffort:'medium', efforts:['medium']};
+  const alternate = {id:'alternate', name:'Alternate', defaultEffort:'high', efforts:['high']};
   let candidates = [base, alternate];
   /** @type {(result: object) => void} */
   let resolve = () => assert.fail('Check did not start.');
-  /** @type {{targetModel?:string,candidateModels?:object[]}} */
+  /** @type {{defaultEffort?:string,targetModel?:string,candidateModels?:object[]}} */
   let input = {};
   const messages = [];
   const host = createAssessments({
@@ -44,6 +44,7 @@ test('Work assessment validates exact pairs and cancels advice when a candidate 
   const advice = {modelId:alternate.id, effort:'high'};
   const check = host.assess(request);
   assert.equal(input.targetModel, base.id);
+  assert.equal(input.defaultEffort, base.defaultEffort);
   assert.deepEqual(input.candidateModels, candidates);
   resolve({advice, outcome:'recommendation'});
   await check;
