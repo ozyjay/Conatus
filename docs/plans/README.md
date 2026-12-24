@@ -8,6 +8,10 @@
 
 - [Guide and Work redesign](guide-work-redesign.md)
 
+## Planned
+
+- [Pair programming and passage follow-ups](pair-programming-and-passage-follow-ups.md)
+
 ## Deferred
 
 - [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md). Comparing Codex and Cona now is unlikely to inform the adaptive implementation.
