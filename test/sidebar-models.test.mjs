@@ -64,10 +64,42 @@ test('automatic mode advice leaves Send on the selected route until the user swi
   element('apply-mode').click();
   assert.equal(element('draft').value, draft + ' with a regression test');
   assert.match(element('route-label').textContent ?? '', /^Sends to Codex/);
+  assert.equal(messages.some(message => message.type === 'assessmentRequest'), false);
   submit();
   const work = messages.findLast(message => message.type === 'codexSend');
   assert.equal(work?.draft, draft + ' with a regression test');
   assert.equal(work?.effort, sol.defaultEffort);
+});
+
+test('Switch and check waits for Work and checks the unchanged draft once', async t => {
+  const {messages, receive, element, edit, state, sol} = await openSidebar(t, {chatgptTrigger:'manual'});
+  t.mock.timers.enable({apis:['setTimeout']});
+  receive({...state, modeChecker:{provider:'ollama',model:'local'}});
+  const draft = 'Reproduce the retry failure';
+  edit(draft);
+  t.mock.timers.tick(1000);
+  const modeCheck = messages.findLast(message => message.type === 'modeCheckRequest');
+  receive({...modeCheck, type:'modeCheckResult', suggestion:{mode:'codex',reason:'Reproduction needs repository work.'}});
+  element('effort-check').click();
+  assert.equal(element('switch-and-check').hidden, false);
+  element('switch-and-check').click();
+  assert.equal(element('draft').value, draft);
+  assert.equal(messages.some(message => message.type === 'assessmentRequest'), false);
+
+  const work = {type:'codexState', model:sol, entries:[], loading:false};
+  receive(work);
+  receive(work);
+  const requests = messages.filter(message => message.type === 'assessmentRequest');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].mode, 'codex');
+  assert.equal(requests[0].draft, draft);
+  assert.equal(requests[0].trigger, 'manual');
+  assert.equal(messages.some(message => message.type === 'codexSend'), false);
+  receive({type:'assessmentResult', requestId:requests[0].requestId, result:{advice:{effort:'high'}}});
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(element('effort-check').textContent, 'Suggest High');
+  assert.equal(element('effort').value, sol.defaultEffort);
 });
 
 async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) {

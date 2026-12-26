@@ -17,6 +17,8 @@ Both modes share the compact disclosure and apply action. Effort Check considers
 
 In **Settings → Automatic mode detection**, choose an installed Ollama model or Apple Foundation Models on a supported Mac. Detection is off by default and has its own model selection. After a pause in typing, the local model checks the draft and excerpts from up to four completed turns. If the other mode fits, the composer chip says **Suggest Work** or **Suggest Guide**. Open it for the reason and choose **Switch to Work** or **Switch to Guide** to keep the draft and change its destination. Send uses the selected mode while a check is running. Detection pauses for drafts over 4,000 characters and drafts with images or handover context.
 
+With Effort Check set to **On demand**, choose **Switch and check** to change the destination and run Effort Check there using the configured checker. Review and apply the new advice from the chip. With **Automatically** selected, switching schedules the check for you.
+
 Choose a **Brief provider**, **Brief model** and **Brief effort** independently of Guide, Codex and Effort Check. ChatGPT initially uses the Guide reply model. Ollama lists installed local completion models. Apple Foundation Models uses the on-device model on supported Macs. Effort starts at **Model default** and only offers supported overrides. Changing these settings cancels pending generation and keeps existing edits. Only the generate button sends the selection to the chosen provider.
 
 **Finish and return to Guide** opens a review of a previously delegated Codex task and its follow-ups. Escape leaves the current mode and draft intact. **Attach and continue** returns to Guide with the approved context and focuses the draft. Sending remains a separate action.

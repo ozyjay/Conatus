@@ -65,6 +65,7 @@ const clarifyNext = byId('effort-clarify-next');
 const apply = byId('apply-effort');
 const modeReason = byId('mode-check-reason');
 const applyMode = byId('apply-mode');
+const switchAndCheck = byId('switch-and-check');
 const checkEffort = byId('check-effort');
 const modeCheckStatus = byId('mode-check-status');
 const send = byId('send');
@@ -164,6 +165,8 @@ continueReply.addEventListener('click', () => {
 const modeInputs = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="mode"]'));
 let openAdvice = null;
 let openModeAdvice = null;
+/** @type {{mode:string, draft:string} | undefined} */
+let pendingSwitchCheck;
 let renderedModel;
 const handover = new HandoverView({
   preferences: saved.briefSettings, persist,
@@ -330,6 +333,7 @@ function render() {
   renderAssessmentSource();
   renderAdvice();
   if (openModeAdvice && !openAdvice && composer.advice) openDetails();
+  checkSwitchedDraft();
 }
 
 function renderAssessmentSource() {
@@ -450,6 +454,7 @@ function openDetails(selected = false) {
   modeReason.hidden = applyMode.hidden = !openModeAdvice;
   modeReason.textContent = openModeAdvice?.reason ?? '';
   applyMode.textContent = 'Switch to ' + (openModeAdvice?.mode === 'codex' ? 'Work' : 'Guide');
+  switchAndCheck.hidden = !openModeAdvice || composer.assessmentTrigger !== 'manual';
   checkEffort.hidden = !!openAdvice || composer.assessmentTrigger !== 'manual';
   if (!openAdvice) {
     byId('effort-title').textContent = 'Mode suggestion';
@@ -601,6 +606,7 @@ window.addEventListener('message', ({ data }) => {
   } else if (data?.type === 'codexState') {
     updateCodexPicker(data);
     rates.observe('Work', data);
+    if (!data.loading && data.error && pendingSwitchCheck?.mode === 'codex') pendingSwitchCheck = undefined;
     sessions.updateCodex(data);
     renderConversation();
   } else if (data?.type === 'chatState') {
@@ -701,13 +707,34 @@ apply.addEventListener('click', () => {
     announceSelection();
   }
 });
-applyMode.addEventListener('click', () => {
+function checkSwitchedDraft() {
+  if (!pendingSwitchCheck) return;
+  if (pendingSwitchCheck.mode !== composer.mode || pendingSwitchCheck.draft !== composer.draft ||
+      composer.pendingSubmission || composer.images.length || pastedImages.reading || handover.pending ||
+      composer.assessmentTrigger !== 'manual') {
+    pendingSwitchCheck = undefined;
+    return;
+  }
+  const work = composer.mode === 'codex';
+  if (!composer.baseModel.id || (work ? sessions.codex.loading || sessions.changingCodexModel : sessions.changingChatModel)) return;
+  pendingSwitchCheck = undefined;
+  void composer.checkDraft();
+}
+
+/** @param {boolean} check */
+function applyModeSuggestion(check) {
   if (!openModeAdvice || openModeAdvice !== modeChecks.suggestion || composer.pendingSubmission || handover.pending) return;
   const nextMode = openModeAdvice.mode;
   closeAdvice(false);
   switchMode(nextMode);
   draftField.focus();
-});
+  if (check) {
+    pendingSwitchCheck = {mode:nextMode, draft:composer.draft};
+    checkSwitchedDraft();
+  }
+}
+applyMode.addEventListener('click', () => applyModeSuggestion(false));
+switchAndCheck.addEventListener('click', () => applyModeSuggestion(true));
 checkEffort.addEventListener('click', async () => {
   checkEffort.disabled = true;
   await composer.checkDraft();
