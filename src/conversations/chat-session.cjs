@@ -399,6 +399,14 @@ class ChatSession {
     this.restoreConversation();
   }
 
+  removeTurn(index) {
+    const [entry] = this.entries.splice(index, 1);
+    if (this.#recentImages?.entryId === entry.id) this.#recentImages = undefined;
+    this.historyRevision++;
+    this.attempt++;
+    this.onChange();
+  }
+
   restoreConversation(record) {
     if (this.active) return;
     this.resetAccess(record ? 'conversation restored' : 'new conversation');

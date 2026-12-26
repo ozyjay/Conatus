@@ -23,8 +23,8 @@ test('Chat and Codex render assistant Markdown as each reply streams', async t =
   });
   await import('../media/view.mjs');
   const receive = data => window.dispatchEvent(new window.MessageEvent('message', { data }));
-  const entry = { draft: '**Keep this literal**', effort: 'low', status: 'inProgress' };
-  const chatState = reply => receive({ type: 'chatState', entries: [{ ...entry, reply }], busy: true });
+  const entry = { id:'guide-turn', draft: '**Keep this literal**', effort: 'low', status: 'inProgress' };
+  const chatState = reply => receive({ type: 'chatState', streamId:'stream', entries: [{ ...entry, reply }], busy: true });
 
   chatState('## Example\n\n```js\nconst value =');
   const rendered = document.querySelector('.turn-reply');
@@ -53,8 +53,21 @@ test('Chat and Codex render assistant Markdown as each reply streams', async t =
   assert.deepEqual([...rendered.querySelectorAll('a')].map(a => a.dataset.workspaceFile),
     ['tsconfig.json#L8-L15', 'src/view.mjs#L2-L4', 'docs/notes.md#L5']);
 
+  const action = selector => /** @type {HTMLButtonElement} */ (document.querySelector(selector));
+  assert.equal(action('.delete-prompt').disabled, true);
+  receive({type:'chatState', streamId:'stream', entries:[{...entry, status:'completed', reply:finalReply}], busy:false});
+  const turn = {mode:'chat', streamId:'stream', turnId:entry.id};
+  action('.copy-prompt').click();
+  action('.copy-response').click();
+  action('.delete-prompt').click();
+  assert.deepEqual(messages.slice(-3), [
+    {type:'copyTurn', ...turn, part:'prompt'},
+    {type:'copyTurn', ...turn, part:'response'},
+    {type:'deleteTurn', ...turn},
+  ]);
+
   /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
-  receive({ type: 'codexState', entries: [{ ...entry, reply: '| Option | Count |\n| --- | ---: |\n| A | 4 |' }] });
+  receive({ type: 'codexState', entries: [{ ...entry, id:'work-turn', reply: '| Option | Count |\n| --- | ---: |\n| A | 4 |' }] });
   const table = /** @type {HTMLElement} */ (document.querySelector('.turn-reply .reply-table'));
   assert.equal(table.tabIndex, 0);
   assert.equal(table.querySelector('thead th')?.textContent, 'Option');

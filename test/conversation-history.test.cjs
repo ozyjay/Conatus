@@ -184,3 +184,62 @@ test('history deletion requires confirmation and removes the entire conversation
   assert.ok(reopened.stream.open(reopened.stream.groups(false)[0]));
   assert.equal(reopened.guide.entries[0].draft, 'Keep this conversation');
 });
+
+test('copy and delete address one turn in Guide or an earlier Work thread', async () => {
+  const f = fixture();
+  await send(f.guide, 'Keep this prompt');
+  await send(f.guide, 'Remove this prompt');
+  const streamId = f.stream.id('chat');
+  const guideTurn = {mode:'chat', streamId, turnId:f.guide.entries.at(-1).id};
+  const workTurn = {mode:'codex', streamId, turnId:streamId + '/0'};
+  f.stores.codex.save({streamId, threadId:'earlier-thread', entries:[
+    {draft:'Earlier Work', reply:'**Work reply**', status:'completed', taskId:'work-task'},
+    {draft:'Keep earlier Work', status:'failed'},
+  ]});
+  f.stores.codex.startNew('later-record');
+  f.stores.codex.save({streamId, threadId:'later-thread', entries:[
+    {id:'later', draft:'Later Work', status:'failed'},
+  ]});
+  f.work.restoreConversation(f.stores.codex.current());
+  f.handover.write([{id:'link', chat:streamId, codex:'later-record', chatPosition:2, codexPosition:0}]);
+  const tasks = new TaskCoordinator(f.storage, f.handover, assert.fail);
+  tasks.tasks = [{id:'work-task', chat:streamId, codex:streamId, state:'completed', index:0}];
+
+  const copied = [];
+  let confirm = false;
+  const handlers = createConversationHandlers({
+    sessions:f.sessions, connection:{}, conversation:f.stream, handover:f.handover, tasks,
+    isCurrent:() => true, cancelAssessment:() => {},
+    vscode:{
+      env:{clipboard:{writeText:async value => { copied.push(value); }}},
+      window:{setStatusBarMessage() {}, showErrorMessage:assert.fail,
+        showWarningMessage:async () => confirm ? 'Delete prompt' : undefined},
+    },
+    assessment:undefined, post:assert.fail, publish:assert.fail, signInCodex:assert.fail,
+    workspaceState:f.storage, accessKey:assert.fail, openFile:assert.fail,
+  });
+
+  await handlers.copyTurn({...guideTurn, part:'prompt'});
+  await handlers.copyTurn({...workTurn, part:'response'});
+  assert.deepEqual(copied, ['Remove this prompt', '**Work reply**']);
+  await handlers.deleteTurn(guideTurn);
+  assert.equal(f.guide.entries.length, 2);
+
+  confirm = true;
+  await handlers.deleteTurn({...guideTurn, streamId:'stale'});
+  assert.equal(f.guide.entries.length, 2);
+  await handlers.deleteTurn(guideTurn);
+  await handlers.deleteTurn(workTurn);
+  assert.deepEqual(f.guide.entries.map(entry => entry.draft), ['Keep this prompt']);
+  assert.equal(f.handover.link('chat').chatPosition, 1);
+  assert.equal(f.work.threadId, 'later-thread');
+  assert.deepEqual(tasks.tasks, []);
+  assert.equal(f.stream.findTurn('codex', streamId, streamId + '/1').entry.draft, 'Keep earlier Work');
+
+  const reopened = fixture(f.values);
+  assert.deepEqual(reopened.stream.rows('chat').map(({entry}) => entry.draft).sort(),
+    ['Keep earlier Work', 'Keep this prompt', 'Later Work']);
+  assert.equal(reopened.work.threadId, 'later-thread');
+  await send(reopened.guide, 'Follow up');
+  assert.doesNotMatch(JSON.stringify(reopened.guideInputs.at(-1)), /Remove this prompt|Work reply/);
+});

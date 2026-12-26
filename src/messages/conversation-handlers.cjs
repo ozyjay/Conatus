@@ -107,6 +107,38 @@ function createConversationHandlers({
     },
     chatSync: () => post(chat.snapshot()),
     conversationHistory: openHistory,
+    async copyTurn({mode, streamId, turnId, part}) {
+      if (!isCurrent() || !['prompt', 'response'].includes(part)) return;
+      const turn = conversation.findTurn(mode, streamId, turnId);
+      const value = part === 'prompt' ? turn?.entry.draft : turn?.entry.reply;
+      if (!value?.trim()) return;
+      try {
+        await vscode.env.clipboard.writeText(value);
+        vscode.window.setStatusBarMessage(part === 'prompt' ? 'Prompt copied' : 'Response copied', 2000);
+      } catch {
+        void vscode.window.showErrorMessage('Could not copy the message.');
+      }
+    },
+    async deleteTurn({mode, streamId, turnId}) {
+      if (!isCurrent() || chat.active || session.active) return;
+      const turn = conversation.findTurn(mode, streamId, turnId);
+      if (!turn?.record) return;
+      const revision = handover.revision();
+      const choice = await vscode.window.showWarningMessage('Delete this prompt?', {
+        modal:true,
+        detail:'The prompt and any response will be removed from Conatus history in this workspace. Codex threads and copies already shared are stored separately.',
+      }, 'Delete prompt');
+      if (choice !== 'Delete prompt' || !isCurrent() || chat.active || session.active ||
+          revision !== handover.revision()) return;
+      const current = conversation.findTurn(mode, streamId, turnId);
+      if (current?.entry !== turn.entry || current.record !== turn.record) return;
+      cancelAssessment('prompt deleted');
+      try {
+        await conversation.removeTurn(mode, current, tasks);
+      } catch {
+        void vscode.window.showErrorMessage('Could not save the prompt deletion. Some history may still be on disk.');
+      }
+    },
     task(message) {
       if (['open','stop','refresh','finish'].includes(message.action)) return tasks.handle(message);
     },

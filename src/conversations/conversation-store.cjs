@@ -1,5 +1,9 @@
 const { randomUUID } = require('node:crypto');
 
+function turnId(recordId, entry, index) {
+  return entry.id ?? recordId + '/' + index;
+}
+
 /**
  * @param {{id?: string | null, status: string, activities?: {status: string}[]}} entry
  * @param {string} recordId
@@ -7,7 +11,7 @@ const { randomUUID } = require('node:crypto');
  * @returns {void}
  */
 function restoreEntry(entry, recordId, index) {
-  entry.id ??= recordId + '/' + index;
+  entry.id = turnId(recordId, entry, index);
   if (entry.status !== 'inProgress') return;
   entry.status = 'interrupted';
   for (const activity of entry.activities ?? []) {
@@ -89,6 +93,13 @@ class ConversationStore {
     return this.flush();
   }
 
+  removeTurn(record, index) {
+    const entries = record.entries.flatMap((entry, position) => position === index ? []
+      : [entry.id == null ? {...entry, id:turnId(record.id, entry, position)} : entry]);
+    this.records.set(record.id, {...record, entries});
+    return this.flush();
+  }
+
   async replaceEntry(saved, index, entry) {
     if (this.records.get(saved.id) !== saved) return false;
     const activeId = this.activeId;
@@ -136,4 +147,4 @@ class ConversationStore {
   }
 }
 
-module.exports = { ConversationStore };
+module.exports = { ConversationStore, turnId };

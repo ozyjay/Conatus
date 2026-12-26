@@ -109,6 +109,26 @@ class TaskCoordinator {
     return this.save();
   }
 
+  removeTurn(mode, recordId, entry, index) {
+    if (mode === 'codex') {
+      const remaining = this.tasks.filter(task => task.codex !== recordId || task.id !== entry.taskId);
+      if (remaining.length === this.tasks.length) return;
+      this.tasks = remaining;
+      this.preview = undefined;
+    } else {
+      const affected = this.tasks.filter(task => task.chat === recordId && task.index >= index);
+      if (!affected.length) return;
+      for (const task of affected) {
+        if (task.index === index) {
+          task.origin ??= entry.id;
+          task.index = -1;
+        } else task.index--;
+      }
+      this.preview = undefined;
+    }
+    return this.save();
+  }
+
   review(index) {
     const entry = this.chat.entries[index];
     if (!Number.isSafeInteger(index) || !entry?.proposal || entry.project ||

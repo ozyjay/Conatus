@@ -159,6 +159,17 @@ class Handover {
     return write;
   }
 
+  removeTurn(mode, recordId, index) {
+    const position = mode + 'Position';
+    const link = this.link(mode, recordId);
+    const write = link?.[position] > index
+      ? this.persistLinks(this.links = this.links.map(item => item === link
+        ? {...link, [position]:link[position] - 1} : item))
+      : undefined;
+    this.changed();
+    return write;
+  }
+
   sync(stale = false) {
     this.post?.({ type: 'handoverState', chat: this.state('chat'), codex: this.state('codex'), stale });
   }

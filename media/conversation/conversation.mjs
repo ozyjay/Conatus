@@ -148,6 +148,18 @@ export function createConversation({composer, handover, research, draftField, pe
       existing.delete(id);
       if (turns.children[position] !== item) turns.insertBefore(item, turns.children[position] ?? null);
       handover.turn(item, entry, index, work ? 'codex' : 'chat');
+      const target = {mode:work ? 'codex' : 'chat', streamId:work ? codex.streamId : chat.streamId, turnId:entry.id};
+      const copyPrompt = /** @type {HTMLButtonElement} */ (item.querySelector('.copy-prompt'));
+      copyPrompt.hidden = !entry.draft?.trim();
+      copyPrompt.onclick = () => post({type:'copyTurn', ...target, part:'prompt'});
+      const copyResponse = /** @type {HTMLButtonElement} */ (item.querySelector('.copy-response'));
+      copyResponse.hidden = !entry.reply?.trim() || !!(entry.reviewTask && entry.status === 'inProgress');
+      copyResponse.onclick = () => post({type:'copyTurn', ...target, part:'response'});
+      const deletePrompt = /** @type {HTMLButtonElement} */ (item.querySelector('.delete-prompt'));
+      deletePrompt.disabled = !!(chat.busy || codex.busy);
+      deletePrompt.onclick = () => {
+        if (!isPending()) post({type:'deleteTurn', ...target});
+      };
       const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
       const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
       if (draft.textContent !== display) draft.textContent = display;
@@ -183,7 +195,10 @@ export function createConversation({composer, handover, research, draftField, pe
         persist();
       };
     }
-    for (const item of existing.values()) item.remove();
+    for (const item of existing.values()) {
+      if (item.contains(document.activeElement)) conversation.focus({preventScroll:true});
+      item.remove();
+    }
     follow();
   }
 

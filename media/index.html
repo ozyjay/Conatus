@@ -179,9 +179,24 @@
         <p class="turn-text turn-draft"></p>
         <p class="turn-images" hidden></p>
         <details class="turn-context" hidden><summary></summary><p></p></details>
+        <div class="turn-actions">
+          <button class="copy-prompt" type="button" aria-label="Copy prompt" title="Copy prompt">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg>
+          </button>
+          <button class="delete-prompt" type="button" aria-label="Delete prompt" title="Delete prompt" aria-haspopup="dialog">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>
+          </button>
+        </div>
       </div>
       <div class="turn-output">
-        <p class="turn-meta"></p>
+        <div class="turn-output-header">
+          <p class="turn-meta"></p>
+          <div class="turn-actions">
+            <button class="copy-response" type="button" aria-label="Copy response" title="Copy response">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg>
+            </button>
+          </div>
+        </div>
         <details class="turn-activity" hidden>
           <summary></summary>
           <ol class="activity-items"></ol>

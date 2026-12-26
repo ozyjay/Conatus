@@ -184,41 +184,55 @@ test('ChatGPT Guide saves returned search sources and explains missing links', a
     (event, details) => events.push({event, ...details}));
   const source = {type:'url', url:'https://example.org/public-source'};
   const search = sources => ({type:'web_search_call', status:'completed', action:{type:'search', sources}});
+  const streamed = new Map([
+    [1, [
+      {type:'response.output_item.done', item:search([source, source, {url:'file:///private'}])},
+      {type:'response.output_text.delta', delta:'Sourced findings'},
+    ]],
+    [4, [{type:'response.web_search_call.completed'}]],
+    [7, [{type:'response.web_search_call.in_progress'}]],
+    [10, [{type:'response.output_text.annotation.added', annotation:{type:'url_citation', url:source.url, title:'Source'}}]],
+  ]);
   const lookup = {type:'function_call',name:'lookup_web',call_id:'lookup',arguments:'{"query":"public topic"}'};
   const answer = text => ({type:'message',content:[{type:'output_text',text}]});
   const requestBodies = [];
   const outputs = [
-    [lookup], [search([source, source, {url:'file:///private'}]), answer('Sourced findings')], [answer('Guide reply')],
-    [lookup], [search([]), answer('Unverified findings')], [answer('Guide reply')],
+    [lookup], [], [answer('Guide reply')],
     [lookup], [answer('Unverified findings')], [answer('Guide reply')],
+    [lookup], [answer('Unverified findings')], [answer('Guide reply')],
+    [lookup], [search([{url:'https://example.org/extra'}]), answer('Cited findings')], [answer('Guide reply')],
     [answer('Guide reply')],
   ];
   t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const events = streamed.get(requestBodies.length) ?? [];
     requestBodies.push(JSON.parse(options.body));
     const response = {type:'response.completed',response:{output:outputs.shift()}};
-    return new Response('data: ' + JSON.stringify(response) + '\n\n',
+    return new Response([...events, response].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
       {headers:{'Content-Type':'text/event-stream'}});
   });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     assert.ok(chat.send('Search the web for a public topic.',''));
     while (chat.active) await new Promise(resolve => setImmediate(resolve));
   }
-  assert.deepEqual(chat.entries.map(entry => entry.status), Array(4).fill('completed'));
+  assert.deepEqual(chat.entries.map(entry => entry.status), Array(5).fill('completed'));
   assert.deepEqual(chat.entries[0].references, [{url:source.url}]);
   assert.match(chat.entries[1].searchNotice, /finished without source links/);
   assert.match(chat.entries[2].searchNotice, /did not complete a web search/);
   assert.equal(chat.entries[3].searchNotice, undefined);
-  for (const index of [1, 4, 7]) {
+  assert.deepEqual(chat.entries[3].references, [{url:source.url,title:'Source'}]);
+  assert.equal(chat.entries[4].searchNotice, undefined);
+  for (const index of [1, 4, 7, 10]) {
     assert.deepEqual(requestBodies[index].include, ['web_search_call.action.sources']);
     assert.deepEqual(requestBodies[index].input, [{role:'user',content:'public topic'}]);
   }
   assert.equal(requestBodies[2].input.at(-1).output, 'Sourced findings');
+  assert.equal(requestBodies[11].input.at(-1).output, 'Cited findings');
   for (const index of [5, 8]) {
     assert.match(requestBodies[index].input.at(-1).output, /no verifiable source links/);
   }
   const outcomes = events.filter(event => event.event === 'Chat reply finished');
   assert.deepEqual(outcomes.map(event => [event.searchOutcome, event.sourceLinks]),
-    [['sources',1], ['no-links',0], ['not-searched',0], ['not-requested',0]]);
+    [['sources',1], ['no-links',0], ['not-searched',0], ['citations',1], ['not-requested',0]]);
   assert.doesNotMatch(JSON.stringify(events), /public topic|public-source|findings/);
 });
 

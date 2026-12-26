@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const { turnId } = require('./conversation-store.cjs');
 
 const modes = ['chat', 'codex'];
 
@@ -69,6 +70,31 @@ class ConversationStream {
     return Promise.all(writes);
   }
 
+  findTurn(mode, streamId, id) {
+    if (!modes.includes(mode) || typeof streamId !== 'string' || typeof id !== 'string' ||
+        this.id(mode) !== streamId) return;
+    const store = this.stores[mode];
+    const index = this.sessions[mode].entries.findIndex(entry => entry.id === id);
+    if (index >= 0) return {entry:this.sessions[mode].entries[index], index, record:store.records.get(store.activeId)};
+    if (mode !== 'codex') return;
+    for (const record of store.records.values()) {
+      if (record.id === store.activeId || this.id(mode, record.id) !== streamId) continue;
+      const index = record.entries.findIndex((entry, position) => turnId(record.id, entry, position) === id);
+      if (index >= 0) return {entry:record.entries[index], index, record};
+    }
+  }
+
+  removeTurn(mode, {entry, record, index}, tasks) {
+    const store = this.stores[mode];
+    const writes = [store.removeTurn(record, index),
+      tasks.removeTurn(mode, record.id, entry, index),
+      this.handover.removeTurn(mode, record.id, index)];
+    if (record.id === store.activeId) this.sessions[mode].removeTurn(index);
+    else this.sessions.codex.onChange();
+    if (mode === 'codex') this.sessions.chat.onChange();
+    return Promise.all(writes);
+  }
+
   open(group) {
     if (modes.some(mode => this.sessions[mode].active)) return false;
     const id = group?.id ?? randomUUID();
@@ -102,7 +128,10 @@ class ConversationStream {
   earlierWork(id) {
     const store = this.stores.codex;
     return store.list().filter(record => record.id !== store.activeId && this.id('codex', record.id) === id)
-      .reverse().flatMap(record => record.entries.map(entry => ({entry, startedAt:entry.startedAt ?? firstTime(record)})));
+      .reverse().flatMap(record => record.entries.map((entry, index) => ({
+        entry:entry.id == null ? {...entry, id:turnId(record.id, entry, index)} : entry,
+        startedAt:entry.startedAt ?? firstTime(record),
+      })));
   }
 
   rows(mode) {

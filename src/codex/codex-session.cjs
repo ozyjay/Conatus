@@ -645,6 +645,12 @@ class CodexSession {
     this.restoreConversation();
   }
 
+  removeTurn(index) {
+    this.entries.splice(index, 1);
+    this.historyRevision++;
+    this.onChange();
+  }
+
   restoreTaskEntry(index, entry) {
     const current = this.entries[index];
     if (!current || current === this.active?.entry || current.id !== entry.id ||
