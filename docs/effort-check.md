@@ -37,6 +37,8 @@ The collapsed control occupies one slot on the composer toolbar. **Recommendatio
 
 The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. Conatus remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
 
+Under **On demand**, enable **Enter checks and applies advice** to review a text draft with Enter. A supported recommendation selects the model and effort for that draft and opens the review. A clarification opens as a question and keeps the current selection. Choose **Send** separately, or use Shift+Enter to add a line. The setting is off by default and applies in Guide and Work. **Check draft** still lets you review advice before choosing whether to apply it.
+
 ChatGPT checks include excerpts from the last four completed turns in the active conversation. This gives short follow-ups such as “go ahead” enough context to assess the work already discussed. The result shows how many recent turns were used. A newly completed turn clears earlier advice and schedules another check in automatic mode.
 
 Choose the **Codex task model** in **Settings** while in Work mode. **Automatic** shows the effective CLI model. A saved choice that is unavailable falls back to Automatic with a notice. Selecting Automatic explicitly clears that saved choice. The picker is locked during submission and while a task runs. Changes keep the conversation and draft, refresh the effort options and invalidate earlier advice.

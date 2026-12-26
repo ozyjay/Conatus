@@ -16,6 +16,7 @@ function validPreference(key, value) {
   if (key === 'fontSize') return ['auto', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22'].includes(value);
   if (key === 'responseLength') return ['concise', 'balanced', 'detailed'].includes(value);
   if (key === 'selection') return ['manual', 'recommendations'].includes(value);
+  if (key === 'checkOnEnter') return typeof value === 'boolean';
   if (['localTrigger', 'chatgptTrigger', 'ollamaTrigger', 'appleTrigger'].includes(key)) return assessmentTriggers.includes(value);
   return typeof key === 'string' && (key === 'chat' || /^codex\..{1,256}$/.test(key)) &&
     typeof value === 'string' && /^[a-z]{1,20}$/.test(value);

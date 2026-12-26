@@ -1,10 +1,6 @@
 # Conatus project plans
 
-## Next priority
-
-- Evaluate current Effort Check through the [Adaptive Intelligence Allocation plan](adaptive-intelligence-allocation.md), starting with local-rules assessment in Guide and Work.
-
-## Other active work
+## Active
 
 - [Guide and Work redesign](guide-work-redesign.md)
 
@@ -24,6 +20,7 @@
 
 ## Completed
 
+- [Adaptive Intelligence Allocation assessment](adaptive-intelligence-allocation.md)
 - [Codebase refactoring](completed/codebase-refactoring.md)
 - [Codex CLI versus Cona CLI](completed/codex-cli-vs-cona-cli.md)
 - [Conatus structure hardening](completed/conatus-structure-hardening.md)

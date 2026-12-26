@@ -207,5 +207,6 @@ export class Composer {
     }
     this.assessmentState = this.advice ? 'ready' : 'noAdvice';
     this.onChange();
+    return this.advice;
   }
 }

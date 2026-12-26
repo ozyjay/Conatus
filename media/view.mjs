@@ -49,6 +49,8 @@ const checks = new AssessmentController(message => vscode.postMessage(message), 
 
 const composerForm = byId('composer');
 const draftField = byId('draft');
+const checkOnEnter = byId('check-on-enter');
+let enterCheckRevision = 0;
 const effortSelect = byId('effort');
 const effortSelectionSelect = byId('effort-selection');
 const chip = byId('effort-check');
@@ -324,6 +326,8 @@ function renderAssessmentSource() {
   byId('compare-checkers').disabled = !!connecting || (assessment.modelOptions?.length ?? 0) < 2;
   byId('assessment-disclosure').hidden = !!localProvider || !!assessment.ollama;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
+  byId('check-on-enter-setting').hidden = composer.assessmentTrigger !== 'manual';
+  checkOnEnter.checked = preferences.checkOnEnter === true;
   const notice = (!localProvider && (error || connectionStatus)) || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
     (localProvider && 'Checks use the draft, attached context and up to four recent turns on this device.') ||
     (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
@@ -408,15 +412,15 @@ function renderAdvice() {
   if (checkStatus.textContent !== statusText) checkStatus.textContent = statusText;
 }
 
-function openDetails() {
+function openDetails(selected = false) {
   openAdvice = composer.advice;
   if (!openAdvice) return;
   const model = composer.recommendedModel(openAdvice);
   const modelChange = model && model.id !== composer.model.id;
-  const showPair = model && (modelChange || (composer.mode === 'chat' && sessions.assessment.enabled));
+  const showPair = model && (selected || modelChange || (composer.mode === 'chat' && sessions.assessment.enabled));
   const recommendation = [showPair && model.name, effortLabels[openAdvice.effort]].filter(Boolean).join(' · ');
   byId('effort-title').textContent = openAdvice.effort
-    ? 'Cona suggests ' + recommendation : 'Cona has a question';
+    ? (selected ? 'Selected ' : 'Cona suggests ') + recommendation : 'Cona has a question';
   summary.replaceChildren();
   effortModelUsed.textContent = sessions.assessment.enabled ? checkedModelLabel()
     : checks.result?.contextSource ? 'Checked using local rules and the attached brief' : 'Checked using local rules';
@@ -424,12 +428,13 @@ function openDetails() {
   question.hidden = !openAdvice.question;
   question.textContent = openAdvice.question ?? '';
   clarifyNext.hidden = !openAdvice.question;
-  clarifyNext.textContent = composer.assessmentTrigger === 'manual'
-    ? 'Edit your draft, then select Check draft again.'
-    : 'Edit your draft to check it again.';
+  clarifyNext.textContent = composer.assessmentTrigger !== 'manual' ? 'Edit your draft to check it again.'
+    : checkOnEnter.checked ? 'Edit your draft, then press Enter or select Check draft.'
+    : 'Edit your draft, then select Check draft again.';
   if (openAdvice.effort) {
     const factors = openAdvice.factors ?? [];
-    const explainsModelChoice = showPair && composer.candidateModels.some(candidate => candidate.id !== composer.model.id);
+    const explainsModelChoice = showPair && sessions.assessment.enabled &&
+      composer.candidateModels.some(candidate => candidate.id !== composer.model.id);
     const reasons = explainsModelChoice ? [...new Set([openAdvice.reason, ...factors])] : factors;
     for (const [name, value] of [
       ['Current effort', effortLabels[composer.effort] ?? 'Default'],
@@ -589,6 +594,25 @@ draftField.addEventListener('input', () => {
   composer.edit(draftField.value);
   persist();
 });
+draftField.addEventListener('keydown', async event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+      composer.assessmentTrigger !== 'manual' || !checkOnEnter.checked ||
+      !composer.draft.trim() || composer.images.length || pastedImages.reading) return;
+  event.preventDefault();
+  if (event.repeat || composer.pendingSubmission || composer.assessmentState === 'checking' || chip.disabled) return;
+  const revision = ++enterCheckRevision;
+  const effortRevision = composer.effortRevision;
+  const advice = composer.advice ?? await composer.checkDraft();
+  if (revision !== enterCheckRevision || !advice || advice !== composer.advice) return;
+  const applied = effortRevision === composer.effortRevision && composer.apply(advice);
+  openDetails(applied);
+  if (applied) announceSelection();
+});
+checkOnEnter.addEventListener('change', () => {
+  enterCheckRevision++;
+  savePreference('checkOnEnter', checkOnEnter.checked);
+  if (openAdvice?.question) openDetails();
+});
 effortSelect.addEventListener('change', () => {
   sessions.selectEffort(effortSelect.value);
 });
@@ -616,13 +640,16 @@ document.addEventListener('keydown', event => {
   } else if (openAdvice) {
     event.preventDefault();
     event.stopPropagation();
-    closeAdvice(true);
+    closeAdvice(document.activeElement !== draftField);
   }
 });
+function announceSelection() {
+  status.textContent = [composer.draftModel?.name, effortLabels[composer.effort] + ' effort selected.'].filter(Boolean).join(' · ');
+}
 apply.addEventListener('click', () => {
   if (composer.apply(openAdvice)) {
     closeAdvice(true);
-    status.textContent = [composer.draftModel?.name, effortLabels[composer.effort] + ' effort selected.'].filter(Boolean).join(' · ');
+    announceSelection();
   }
 });
 byId('unlink-correction').onclick = () => {
@@ -633,7 +660,10 @@ document.addEventListener('linkCorrection', event => {
 });
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
-  if (!usage.visible && !pastedImages.reading && drafts.send()) render();
+  if (!usage.visible && !pastedImages.reading && drafts.send()) {
+    enterCheckRevision++;
+    render();
+  }
 });
 newConversation.addEventListener('click', () => {
   handover.remove();

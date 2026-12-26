@@ -416,6 +416,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .assessment-trigger legend { margin-bottom: 3px; padding: 0; font-weight: 600; }
 .assessment-trigger label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .assessment-trigger input { margin: 0; accent-color: var(--accent); }
+#check-on-enter-setting { flex-basis: 100%; }
 .model-field { display: grid; gap: 3px; margin-top: 8px; font-weight: 600; }
 .model-field select { width: 100%; max-width: 100%; }
 

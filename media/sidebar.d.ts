@@ -103,6 +103,8 @@ interface SidebarElements {
   'work-reset-draft-model': HTMLElementTagNameMap['button'];
   'assessment-source': HTMLElementTagNameMap['summary'];
   'effort-selection': HTMLElementTagNameMap['select'];
+  'check-on-enter-setting': HTMLElementTagNameMap['label'];
+  'check-on-enter': HTMLElementTagNameMap['input'];
   'assessment-model-field': HTMLElementTagNameMap['label'];
   'assessment-model': HTMLElementTagNameMap['select'];
   'compare-checkers': HTMLElementTagNameMap['button'];

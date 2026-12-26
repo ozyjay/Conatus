@@ -84,14 +84,15 @@ test('composer sync exposes only validated composer updates and keeps response l
   const { receive, globalState, assessment, posted } = fixture();
   await globalState.update('chat.model', 'private');
   for (const [key, value] of [['responseLength', 'detailed'], ['codex.task', 'high'], ['localTrigger', 'manual'],
-    ['responseLength', 'invalid'], ['chat.model', 'bad'], ['codex.', 'low'], ['localTrigger', 'always']]) {
+    ['checkOnEnter', false], ['checkOnEnter', 'true'], ['responseLength', 'invalid'], ['chat.model', 'bad'],
+    ['codex.', 'low'], ['localTrigger', 'always']]) {
     await receive({ type: 'composerPreference', key, value });
   }
   receive({ type: 'composerSync' });
   assert.equal(assessment.responseLength, 'detailed');
   assert.equal(globalState.get('chat.model'), 'private');
   assert.deepEqual(posted, [{ type: 'composerPreferences', preferences: {
-    responseLength: 'detailed', 'codex.task': 'high', localTrigger: 'manual',
+    responseLength: 'detailed', 'codex.task': 'high', localTrigger: 'manual', checkOnEnter: false,
   } }]);
 });
 

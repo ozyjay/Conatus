@@ -71,6 +71,84 @@ async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) 
   return { messages, receive, element, change, edit, astra, sol, mini, state };
 }
 
+test('the opt-in Enter shortcut reviews and applies an exact pair before a separate Send', async t => {
+  const {messages, receive, element, edit, mini} = await openSidebar(t);
+  const draft = element('draft');
+  const pressEnter = (options = {}) => draft.dispatchEvent(
+    new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true, ...options}));
+  edit('Rename the Retry button to Try again.');
+  assert.equal(pressEnter(), true);
+  assert.equal(messages.some(message => message.type === 'assessmentRequest'), false);
+  element('check-on-enter').click();
+  assert.deepEqual(messages.at(-1), {type:'composerPreference', key:'checkOnEnter', value:true});
+  for (const options of [{shiftKey:true}, {isComposing:true}]) assert.equal(pressEnter(options), true);
+  assert.equal(pressEnter(), false);
+  const check = messages.at(-1);
+  assert.equal(check.type, 'assessmentRequest');
+  assert.equal(pressEnter({repeat:true}), false);
+  assert.equal(messages.at(-1), check);
+  assert.equal(element('effort').value, 'medium');
+  receive({type:'assessmentResult', requestId:check.requestId, result:{advice:{
+    modelId:mini.id, effort:'low', purpose:'Change copy.', work:'Rename a button.',
+  }}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element('effort-details').hidden, false);
+  assert.equal(element('effort-title').textContent, 'Selected ' + mini.name + ' · Low');
+  assert.equal(element('effort').value, 'low');
+  assert.equal(draft.value, 'Rename the Retry button to Try again.');
+  assert.equal(messages.some(message => message.type === 'chatSend'), false);
+  element('send').click();
+  assert.deepEqual([messages.at(-1).type, messages.at(-1).modelId, messages.at(-1).effort], ['chatSend', mini.id, 'low']);
+});
+
+test('Enter opens a clarification and never applies a late or superseded recommendation', async t => {
+  const {messages, receive, element, change, edit, astra, mini} = await openSidebar(t, {checkOnEnter:true});
+  const work = {type:'codexState', model:astra, candidateModels:[astra, mini], entries:[]};
+  receive(work);
+  /** @type {HTMLInputElement | null} */ (document.querySelector('input[name="mode"][value="codex"]'))?.click();
+  const pressEnter = () => {
+    element('draft').dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', cancelable:true}));
+    assert.equal(messages.at(-1).type, 'assessmentRequest');
+    return messages.at(-1).requestId;
+  };
+  const result = (requestId, advice) => receive({type:'assessmentResult', requestId, result:{advice}});
+  const recommend = {modelId:mini.id, effort:'low'};
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  edit('Improve the queue worker.');
+  result(pressEnter(), {question:'Which outcome should take priority?'});
+  await flush();
+  assert.equal(element('effort-question').textContent, 'Which outcome should take priority?');
+  assert.equal(element('effort-details').hidden, false);
+  assert.equal(element('effort').value, 'medium');
+
+  edit('Rename the Retry button to Try again.');
+  const previous = pressEnter();
+  edit('Rename the Retry button to Run again.');
+  result(previous, recommend);
+  await flush();
+  assert.equal(element('effort-details').hidden, true);
+  assert.equal(element('effort').value, 'medium');
+
+  const previousModel = pressEnter();
+  change(element('codex-model'), mini.id);
+  receive({...work, model:mini, modelPreference:mini.id});
+  result(previousModel, recommend);
+  await flush();
+  assert.equal(element('effort-details').hidden, true);
+  assert.equal(element('effort').value, 'low');
+
+  receive({...work, modelPreference:astra.id});
+  const pending = pressEnter();
+  element('send').click();
+  const turn = messages.at(-1);
+  assert.deepEqual([turn.type, turn.modelId, turn.effort], ['codexSend', astra.id, 'medium']);
+  receive({type:'submission', requestId:turn.requestId, accepted:false});
+  result(pending, recommend);
+  await flush();
+  assert.equal(element('effort-details').hidden, true);
+  assert.equal(element('effort').value, 'medium');
+});
+
 test('pasted images preview, survive rejection and go only to the selected send route', async t => {
   const {messages, receive, element, edit} = await openSidebar(t);
   receive({ type:'codexState', model:{id:'work', name:'Work model', efforts:['high'], defaultEffort:'high'}, entries:[] });
