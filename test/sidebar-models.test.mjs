@@ -101,6 +101,30 @@ test('the opt-in Enter shortcut reviews and applies an exact pair before a separ
   assert.deepEqual([messages.at(-1).type, messages.at(-1).modelId, messages.at(-1).effort], ['chatSend', mini.id, 'low']);
 });
 
+test('Guide can apply an installed Ollama candidate with its native thinking setting', async t => {
+  const {messages, receive, element, edit, state} = await openSidebar(t, {selection:'manual'});
+  const current = {id:'ollama/gemma4:12b', name:'gemma4:12b', efforts:['off','on'], defaultEffort:'on'};
+  const alternate = {...current, id:'ollama/gemma4:26b', name:'gemma4:26b'};
+  receive({type:'chatState', ollama:current.name, entries:[]});
+  receive({...state, chatModel:current, ollama:current.name, modelOptions:[], candidateModels:[current,alternate],
+    localProvider:'ollama', modelId:current.name, model:current.name});
+  assert.deepEqual([...element('effort').options].map(option => option.text), ['Thinking off','Thinking on']);
+  edit('Find out why jobs sometimes run twice after a restart.');
+  element('effort-check').click();
+  const check = messages.at(-1);
+  assert.equal(check.type, 'assessmentRequest');
+  receive({type:'assessmentResult', requestId:check.requestId, result:{advice:{modelId:alternate.id, effort:'on'}}});
+  await Promise.resolve();
+  element('effort-check').click();
+  element('apply-effort').click();
+  assert.match(element('route-label').textContent, /Sends to Ollama · gemma4:26b/);
+  assert.doesNotMatch(element('route-label').textContent, /12b/);
+  assert.match(element('send').title, /26b · Thinking on/);
+  element('send').click();
+  assert.deepEqual([messages.at(-1).type, messages.at(-1).modelId, messages.at(-1).effort],
+    ['chatSend', alternate.id, 'on']);
+});
+
 test('Enter opens a clarification and never applies a late or superseded recommendation', async t => {
   const {messages, receive, element, change, edit, astra, mini} = await openSidebar(t, {checkOnEnter:true});
   const work = {type:'codexState', model:astra, candidateModels:[astra, mini], entries:[]};

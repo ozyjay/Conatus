@@ -6,6 +6,8 @@ export const effortLabels = {
   high: 'High',
   xhigh: 'Extra high',
   max: 'Max',
+  off: 'Thinking off',
+  on: 'Thinking on',
 };
 
 /**
@@ -373,7 +375,11 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
       interactionFor(prompt) === 'execute' ? 'Prepare a proposal for review before execution.' :
         'Explain the approach within the current Guide permissions.', task.reason);
   }
-  return result && model.efforts.includes(result.effort) ? result : null;
+  if (!result) return null;
+  const effort = mode === 'chat' && model.efforts.includes('on')
+    ? (result.effort === 'low' && model.efforts.includes('off') ? 'off' : 'on')
+    : result.effort;
+  return model.efforts.includes(effort) ? {...result, effort} : null;
 }
 
 // This describes a possible next action. Only the composer can select a destination.
@@ -396,7 +402,8 @@ export function explain(advice, {draft, model, correction}) {
   if (correction) {
     const levels = Object.keys(effortLabels).filter(e => model.efforts.includes(e));
     const index = levels.indexOf(effort);
-    if (index >= 0 && index < levels.indexOf('high')) effort = levels[index + 1];
+    if (effort === 'off' && model.efforts.includes('on')) effort = 'on';
+    else if (index >= 0 && index < levels.indexOf('high')) effort = levels[index + 1];
     factors.push('You linked this correction to an unsuccessful result. Recheck the earlier approach and verify the fix.');
   }
   return {...advice, interaction:advice.interaction ?? interactionFor(draft), factors, effort};

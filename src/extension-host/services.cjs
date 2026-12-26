@@ -25,6 +25,7 @@ function createProviders(context, { post, log }) {
   let local = context.workspaceState.get(localKey);
   let localChecker = restoreLocalChecker(context.globalState.get(localCheckerKey),apple,assessWithOllama);
   const providers = {
+    localModels: [],
     get local() { return local; },
     set local(model) { local = model; },
     get checker() { return localChecker; },
@@ -35,7 +36,7 @@ function createProviders(context, { post, log }) {
   function publishAssessment() {
     post({
       ...assessment.snapshot(),
-      ...(local && {chatModel:local, ollama:local.tag, modelOptions:[], enabled:false,
+      ...(local && {chatModel:local, ollama:local.tag, modelOptions:[], candidateModels:local.automatic ? [] : providers.localModels, enabled:false,
         account:'', error:'', model:'', modelId:'', connecting:false, connectionStatus:''}),
       appleSupported: apple.supported,
       ...(localChecker && {enabled:true, model:localChecker.model, modelId:localChecker.model,
@@ -56,7 +57,7 @@ function createProviders(context, { post, log }) {
   const connection = {
     get local() { return local; },
     get chatModel() { return local ?? assessment.chatModel; },
-    get models() { return local ? [] : assessment.models; },
+    get models() { return local ? (local.automatic ? [] : providers.localModels) : assessment.models; },
     reply(model, history, effort, signal, delta, research, onUsage, review) {
       if (!local) return assessment.reply(model, history, effort, signal, delta, research, onUsage, review);
       return replyLocal(model, history, effort, signal, delta, research, assessment.responseLength, onUsage, review);

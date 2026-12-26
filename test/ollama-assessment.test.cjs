@@ -69,3 +69,26 @@ test('Ollama preserves the multiline draft and can clarify when comparing candid
   assert.equal(result.outcome, 'clarification');
   assert.deepEqual(result.advice, {question:'Which part of selection should improve?'});
 });
+
+test('Gemma rubric uses variant profiles and exact installed thinking controls', async t => {
+  const target = {id:'ollama/gemma4:12b', efforts:['off','on'], profile:'gemma4-12b'};
+  const alias = {id:'ollama/gemma4:64k', efforts:['off','on'], profile:'gemma4-26b', configuredContext:65536};
+  const context = {...input, mode:'chat', targetModel:target.id, targetProfile:target.profile,
+    allowedEfforts:target.efforts, candidateModels:[target,alias]};
+  let effort = 'on';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/show')) return Response.json({capabilities:['completion','thinking']});
+    const {messages} = JSON.parse(options.body);
+    assert.match(messages[0].content, /gemma4:12b: Gemma 4 12B Unified/);
+    assert.match(messages[0].content, /gemma4:64k: Gemma 4 26B A4B/);
+    assert.match(messages[0].content, /use off for narrow writing.*on for investigation/);
+    return Response.json({done:true, message:{content:JSON.stringify({
+      kind:'recommend', modelId:alias.id, effort, purpose:'Explain the failure.',
+      work:'Trace the restart path.', reason:'The diagnosis needs multiple steps.',
+    })}});
+  });
+  const result = await assessWithOllama('checker',context,AbortSignal.timeout(5000));
+  assert.equal(result.advice?.effort, 'on');
+  effort = 'high';
+  assert.equal((await assessWithOllama('checker',context,AbortSignal.timeout(5000))).outcome, 'unsupported-effort');
+});

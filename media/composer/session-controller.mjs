@@ -14,7 +14,8 @@ export function createSessionController({ composer, settings, post, render }) {
   let changingChatModel = false;
   let changingCodexModel = false;
 
-  const guideModels = state => state.ollama ? [] : (state.modelOptions ?? []).filter(model => model.efforts?.length);
+  const guideModels = state => ((state.ollama ? state.candidateModels : state.modelOptions) ?? [])
+    .filter(model => model.efforts?.length);
   const workModels = state => state.candidateModels ?? [];
 
   function useMode(mode) {

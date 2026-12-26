@@ -9,6 +9,44 @@ const {qwenProfiles} = require('../src/providers/local-routing.cjs');
 const tag = 'example:local';
 const info = {capabilities:['completion','tools'], thinking:{values:[false,'low','high'],default:'high'}};
 
+test('local Guide uses the selected Gemma tag and its native boolean thinking control', async t => {
+  const signal = new AbortController().signal;
+  const originalTag = 'gemma4:12b';
+  const alternateTag = 'gemma4:64k';
+  const show = {
+    capabilities:['completion','tools','vision'],
+    details:{family:'gemma4',parameter_size:'26.2B'},
+    parameters:'num_ctx                        65536',
+    thinking:{values:[false,true],default:true},
+  };
+  const calls = [];
+  let supported = true;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (url.endsWith('/show')) return Response.json(supported ? show : {...show, thinking:{values:[true],default:true}});
+    calls.push([body.model,body.think]);
+    return Response.json({message:{content:'Test reply'},done:true});
+  });
+  const original = await localChatModel(originalTag, signal);
+  const alternate = await localChatModel(alternateTag, signal);
+  assert.deepEqual(alternate.efforts, ['off','on']);
+  assert.equal(alternate.defaultEffort, 'on');
+  assert.equal(alternate.profile, 'gemma4-26b');
+  assert.equal(alternate.configuredContext, 65536);
+  const chat = new ChatSession({local:original,chatModel:original,models:[alternate],reply:replyLocal}, () => {});
+  assert.equal(chat.send('Rewrite this sentence.', 'off', undefined, undefined, {modelId:alternate.id}), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [[alternateTag,false]]);
+  assert.equal(chat.entries[0].ollama, alternateTag);
+  assert.equal(chat.connection.chatModel.id, original.id);
+  assert.equal(await replyLocal(alternate, [], 'on', signal, () => {}, undefined, 'balanced', undefined, undefined), 'Test reply');
+  assert.deepEqual(calls.at(-1), [alternateTag,true]);
+  supported = false;
+  await assert.rejects(replyLocal(alternate, [], 'off', signal, () => {}, undefined, 'balanced', undefined, undefined),
+    {code:'ollama_unsupported_effort'});
+  assert.equal(calls.length, 2);
+});
+
 test('Ollama Guide requires vision and sends image bytes to its local model', async t => {
   const signal = new AbortController().signal;
   let vision = false;

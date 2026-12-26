@@ -191,7 +191,7 @@ class ChatSession {
     if (selected.efforts.length ? !selected.efforts.includes(effort) : effort !== '') return false;
     const local = this.connection.local;
     const route = local?.automatic ? guideRoute(entry.draft, entry.reviewTask || options.reviewPrompt) : undefined;
-    const tag = (route && continuing && entry.ollama) || route?.tag || local?.tag;
+    const tag = local && ((route && continuing && entry.ollama) || route?.tag || selected.tag || local.tag);
     const model = tag && tag !== selected.tag ? {...selected, id:'ollama/' + tag, tag, name:tag} : selected;
     const images = options.images ?? (continuing && this.#recentImages?.entryId === entry.id ? this.#recentImages?.urls : undefined);
     const recent = this.#recentImages;

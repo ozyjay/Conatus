@@ -62,6 +62,8 @@ const apply = byId('apply-effort');
 const send = byId('send');
 const stop = byId('stop');
 const status = byId('status');
+const selectedEffortLabel = effort => effort === 'off' || effort === 'on'
+  ? effortLabels[effort] : (effortLabels[effort] ?? 'Default') + ' effort';
 const codexStatus = byId('codex-status');
 const codexNotice = byId('codex-notice');
 const codexSettings = byId('codex-settings');
@@ -235,7 +237,7 @@ function render() {
   const local = assessment.ollama;
   const destination = isCodex ? 'Codex' : local ? 'Ollama' : 'ChatGPT';
   const sendLabel = 'Send to ' + destination;
-  send.title = [sendLabel, composer.draftModel?.name, (effortLabels[composer.effort] ?? 'Default') + ' effort'].filter(Boolean).join(' · ');
+  send.title = [sendLabel, composer.draftModel?.name, selectedEffortLabel(composer.effort)].filter(Boolean).join(' · ');
   send.setAttribute('aria-label', sendLabel);
   stop.hidden = !send.hidden;
   stop.disabled = session.stopping;
@@ -247,7 +249,7 @@ function render() {
   continueReply.hidden = isCodex || session.busy || !Number.isSafeInteger(chat.continuationId);
   continueReply.disabled = !model || !!pendingSubmission || changingChatModel;
   continueReply.title = model
-    ? 'Continue this reply with ' + model.name + ' · ' + (effortLabels[composer.draftModel ? composer.preferredEffort : composer.effort] ?? 'Default') + ' effort'
+    ? 'Continue this reply with ' + model.name + ' · ' + selectedEffortLabel(composer.draftModel ? composer.preferredEffort : composer.effort)
     : 'Connect to ChatGPT to continue';
   timeline.updateControls();
   codexStatus.hidden = !isCodex;
@@ -264,7 +266,6 @@ function render() {
     ? 'Ollama · ' + local + '. Local inference. Codex tools and commands can still use the network.'
     : 'ChatGPT and configured Codex';
   byId('chat-model-field').hidden = !!local;
-  refreshControls.chat.button.hidden = refreshControls.chat.status.hidden = !!local;
   refreshControls.chat.button.disabled = !!(refreshControls.chat.pending || assessment.connecting || chat.busy || changingChatModel || pendingSubmission);
   refreshControls.codex.button.disabled = !!(refreshControls.codex.pending || codex.loading || codex.busy || changingCodexModel || pendingSubmission);
   byId('chat-plan').hidden = !!local;
@@ -644,7 +645,7 @@ document.addEventListener('keydown', event => {
   }
 });
 function announceSelection() {
-  status.textContent = [composer.draftModel?.name, effortLabels[composer.effort] + ' effort selected.'].filter(Boolean).join(' · ');
+  status.textContent = [composer.draftModel?.name, selectedEffortLabel(composer.effort) + ' selected.'].filter(Boolean).join(' · ');
 }
 apply.addEventListener('click', () => {
   if (composer.apply(openAdvice)) {

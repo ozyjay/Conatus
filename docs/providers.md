@@ -16,6 +16,10 @@ Start Ollama on this computer. In **Settings → Guide and Work provider**, choo
 - **Work** uses the same model through the Codex CLI. Use a model with tool support and an Ollama server supporting the Responses API. Open one trusted local folder. The usual Codex approval and sandbox settings apply. Commands and connected tools may use the network.
 - Local inference needs no ChatGPT sign-in. Conatus stops on local errors without retrying through OpenAI. Effort Check uses local rules unless you select a local checker. Brief generation has a separate local model picker.
 
+For a fixed Ollama provider, **Settings → Guide → Refresh models** reads the installed tags and their capabilities again. Guide shows **Thinking off** and **Thinking on** when the tag exposes an on/off control. With a model-backed Effort Check, Guide can recommend another installed tag for the draft. Applying that advice keeps the saved provider and Work model. Conatus checks the tag and thinking control again before submitting a reply to Ollama. [Ollama model details](https://docs.ollama.com/api-reference/show-model-details) · [Thinking controls](https://docs.ollama.com/capabilities/thinking)
+
+Gemma 4 12B Unified and 26B A4B get distinct guidance from Google’s model card. Conatus uses the installed tag’s metadata for supported features and thinking controls. A custom context setting belongs to the tag. The model card informs task fit, and local measurements establish latency and recommendation quality. [Gemma 4 model card](https://gemma.ai/models/gemma-4/model-card/)
+
 ### Automatic Qwen4 profiles and local web search
 
 Install the four named Ollama models below, then choose **Automatic · Qwen4 profiles** in **Settings → Guide and Work provider → Use Ollama**. The option appears when all four profiles are installed.

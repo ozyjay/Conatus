@@ -45,6 +45,12 @@ const workStarts = new Map(Object.entries({
   'gpt-6-luna': 'Start at High.',
 }));
 
+// Google Gemma 4 model card: https://gemma.ai/models/gemma-4/model-card/
+const localGuidance = new Map([
+  ['gemma4-12b', 'Gemma 4 12B Unified is a dense model with native text, image and audio understanding.'],
+  ['gemma4-26b', 'Gemma 4 26B A4B is a text-and-image mixture-of-experts model. Google reports stronger coding and reasoning benchmark results than 12B Unified.'],
+]);
+
 const allocationInstructions = '\n' + [
   'First decide whether the draft specifies an outcome. If a missing decision would change the work, return clarify before considering any model. Naming a component to improve does not specify what should improve. A direct question about how code works already specifies an outcome.',
   'When candidateModels are supplied, compare the available reply or task models for this draft before choosing effort.',
@@ -55,13 +61,21 @@ const allocationInstructions = '\n' + [
   'Return {"kind":"none"} if no supported pair fits.',
 ].join('\n');
 
-function assessmentInstructions({mode, targetModel, candidateModels}, base = instructions) {
+/** @param {{mode:string, targetModel?:string, candidateModels?:{id:string, efforts?:string[], profile?:string}[],
+ *   allowedEfforts?:string[], targetProfile?:string}} input */
+function assessmentInstructions({mode, targetModel = '', candidateModels, allowedEfforts, targetProfile}, base = instructions) {
   const ids = new Set([targetModel, ...((candidateModels ?? []).map(candidate => candidate.id))]);
   const profiles = [...ids].filter(id => modelGuidance.has(id)).map(id => {
     const start = mode === 'codex' ? workStarts.get(id)
       : id === 'gpt-6-luna' ? 'Low suits small edits or clear field extraction.' : undefined;
     return [id + ': ' + modelGuidance.get(id), start].filter(Boolean).join(' ');
   });
+  const localProfiles = new Map((candidateModels ?? []).map(model => [model.id, model.profile ?? '']));
+  if (targetProfile) localProfiles.set(targetModel, targetProfile);
+  const localNotes = [...localProfiles].filter(([,profile]) => localGuidance.has(profile))
+    .map(([id,profile]) => id + ': ' + localGuidance.get(profile));
+  const thinkingToggle = [allowedEfforts ?? [], ...(candidateModels ?? []).map(model => model.efforts ?? [])]
+    .some(efforts => efforts.includes('off') || efforts.includes('on'));
   return [
     base,
     effortGuidance,
@@ -70,6 +84,11 @@ function assessmentInstructions({mode, targetModel, candidateModels}, base = ins
       : 'For Guide, assess only the reply. Medium is a balanced starting point for general API work.',
     candidateModels?.length ? allocationInstructions.trim() : '',
     ...(profiles.length ? ['OpenAI model guidance for the available destination models.', ...profiles] : []),
+    ...(localNotes.length ? [
+      'Google model-card guidance for these Ollama destinations. Use it as task-fit evidence. Do not assume local speed, quality or app support. Tags of the same variant can differ in configured context.',
+      ...localNotes,
+    ] : []),
+    thinkingToggle ? 'For an Ollama destination with a thinking toggle, use off for narrow writing or simple extraction and on for investigation or multi-step reasoning, when supported. Return the exact value. Use the supplied tool and context metadata when it affects the task. Do not translate these controls to named effort levels.' : '',
     candidateModels?.length ? 'Start with targetModel. Switch only for a concrete benefit on this draft. Candidate order carries no preference.' : '',
     'Recommend for direct questions and requests to explain, trace or design something. Missing facts to investigate belong in work. Clarify only when the user must choose the outcome.',
   ].filter(Boolean).join('\n');

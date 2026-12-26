@@ -25,6 +25,23 @@ function createProviderHandlers({
   const { cancelAssessment } = checks;
   let choosingModel = false;
   let comparison;
+  async function localGuideModels(names) {
+    const signal = AbortSignal.timeout(5000);
+    const models = await Promise.all(names.map(tag => localChatModel(tag, signal).catch(() => undefined)));
+    return models.filter(Boolean);
+  }
+  async function refreshLocalGuide() {
+    const previous = providers.local;
+    if (!previous || chat.active || choosingModel) return false;
+    const models = await localGuideModels(await listLocalModels());
+    if (!isCurrent() || providers.local !== previous || chat.active) return false;
+    const current = models.find(model => model.tag === previous.tag);
+    providers.localModels = models;
+    if (current) providers.local = previous.automatic ? {...current, automatic:true} : current;
+    cancelAssessment('Ollama catalogue refreshed');
+    publishAssessment();
+    return !!current;
+  }
   function selectChecker(id) {
     if (typeof id === 'string' && assessment.selectAssessmentModel(id)) {
       cancelAssessment('checking model changed');
@@ -60,7 +77,8 @@ function createProviderHandlers({
     return compareCheckers();
   }
   async function firstRun() {
-    if (providers.local || providers.checker || globalState.get(setupKey) ||
+    if (providers.local) return refreshLocalGuide().catch(() => false);
+    if (providers.checker || globalState.get(setupKey) ||
         globalState.get(assessmentModelKey) !== undefined || globalState.get(consentKey)) return;
     const choice = await window.showInformationMessage(
       'Compare ChatGPT models for Effort Check? Conatus can run built-in examples using your ChatGPT plan.',
@@ -118,14 +136,18 @@ function createProviderHandlers({
     choosingModel = true;
     try {
       let next;
+      let localModels = [];
       if (useOllama) {
-        const names = await listLocalModels();
+        localModels = await localGuideModels(await listLocalModels());
+        const names = localModels.map(model => model.tag);
         if (!names.length) throw Error('No installed models.');
         const automatic = 'Automatic · Qwen4 profiles';
         const choices = Object.values(qwenProfiles).every(tag => names.includes(tag)) ? [automatic, ...names] : names;
         const choice = await window.showQuickPick(choices, {title:'Ollama · Guide and Work', placeHolder:'Choose automatic profiles or a fixed local model'});
         if (!choice) return;
-        const model = await localChatModel(choice === automatic ? qwenProfiles.guide : choice, AbortSignal.timeout(5000));
+        const tag = choice === automatic ? qwenProfiles.guide : choice;
+        const model = await localChatModel(tag, AbortSignal.timeout(5000));
+        localModels = localModels.map(item => item.tag === tag ? model : item);
         next = choice === automatic ? {...model, automatic:true} : model;
       }
       if (!isCurrent() || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
@@ -134,6 +156,7 @@ function createProviderHandlers({
       assessment.disable();
       session.server?.close?.();
       providers.local = next;
+      providers.localModels = localModels;
       session.ollama = workProfile(next);
       session.threadLoaded = false;
       chat.resetAccess('provider changed');
@@ -189,7 +212,8 @@ function createProviderHandlers({
       if (mode !== 'chat' && mode !== 'codex') return;
       let ok = false;
       try {
-        if (!providers.local && !isSigningOut()) {
+        if (providers.local && mode === 'chat') ok = await refreshLocalGuide();
+        else if (!providers.local && !isSigningOut()) {
           if (mode === 'codex') ok = await session.refreshModelList();
           else if (globalState.get(consentKey) && assessment.chatModel && !chat.active && !assessment.connection) {
             ok = await assessment.refreshModelList();

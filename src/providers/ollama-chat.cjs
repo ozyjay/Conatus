@@ -10,8 +10,22 @@ async function localChatModel(tag, signal) {
   const info = await localInfo(tag, signal);
   const values = Array.isArray(info.thinking?.values) ? info.thinking.values : [];
   const efforts = levels.filter(value => values.includes(value));
+  if (!efforts.length && values.includes(true)) {
+    if (values.includes(false)) efforts.push('off');
+    efforts.push('on');
+  }
+  const thinkingDefault = typeof info.thinking?.default === 'boolean'
+    ? (info.thinking.default ? 'on' : 'off') : info.thinking?.default;
+  const family = info.details?.family;
+  const size = info.details?.parameter_size;
+  const profile = family === 'gemma4_unified' && /^12(?:\.\d+)?B$/i.test(size) ? 'gemma4-12b'
+    : family === 'gemma4' && /^26(?:\.\d+)?B$/i.test(size) ? 'gemma4-26b' : undefined;
+  const configuredContext = typeof info.parameters === 'string'
+    ? Number(info.parameters.match(/^num_ctx\s+(\d+)$/m)?.[1]) : NaN;
   return {id:'ollama/' + tag, tag, name:tag, efforts,
-    defaultEffort:efforts.includes(info.thinking?.default) ? info.thinking.default : efforts[0] ?? '',
+    defaultEffort:efforts.includes(thinkingDefault) ? thinkingDefault : efforts[0] ?? '',
+    ...(profile && {profile}),
+    ...(Number.isSafeInteger(configuredContext) && configuredContext > 0 && {configuredContext}),
     tools:info.capabilities.includes('tools'), vision:info.capabilities.includes('vision')};
 }
 
@@ -72,7 +86,8 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
     if (repairing) research?.check(signal);
     const response = await fetch('http://127.0.0.1:11434/api/chat', {
       method:'POST', signal, redirect:'error', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:model.tag, messages:input, stream:true, tools, ...(effort && {think:effort}),
+      body:JSON.stringify({model:model.tag, messages:input, stream:true, tools,
+        ...(effort && {think:effort === 'off' ? false : effort === 'on' ? true : effort}),
         ...(review?.format && !tools.length && {format:review.format})}),
     });
     signal.throwIfAborted();

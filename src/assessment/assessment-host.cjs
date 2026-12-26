@@ -77,7 +77,12 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     const candidates = () => source.draftModels?.() ?? [];
     const workDefault = model => !isChat && model?.efforts.includes(model.defaultEffort)
       ? {defaultEffort:model.defaultEffort} : {};
-    const candidate = model => ({id:model.id, name:model.name, efforts:model.efforts, ...workDefault(model)});
+    const candidate = model => ({
+      id:model.id, name:model.name, efforts:model.efforts, ...workDefault(model),
+      ...(model.tag && {tools:model.tools, vision:model.vision}),
+      ...(model.profile && {profile:model.profile}),
+      ...(model.configuredContext && {configuredContext:model.configuredContext}),
+    });
     const candidateModels = candidates().map(candidate);
     const snapshot = () => JSON.stringify([selectedModel(), target(), candidates()]);
     const capabilitySnapshot = snapshot();
@@ -100,7 +105,7 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
         candidateModels.push(candidate(model));
       }
       const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
-        ...(model && {targetModel:model.id, ...workDefault(model)}),
+        ...(model && {targetModel:model.id, ...workDefault(model), ...(model.profile && {targetProfile:model.profile})}),
         ...(model && candidateModels.some(candidate => candidate.id !== model.id) &&
           {candidateModels}),
         ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
