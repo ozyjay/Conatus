@@ -318,6 +318,11 @@ class ChatSession {
       signal.throwIfAborted();
       if (research?.publicSearchOutcome === 'empty') entry.searchNotice = searchEmpty;
       if (research?.publicSearchOutcome === 'rejected') entry.searchNotice = searchNotRun;
+      if (research?.hostedSearch?.outcome === 'no-links') {
+        entry.searchNotice = 'Web search finished without source links.';
+      } else if (research?.hostedSearch?.outcome === 'not-searched') {
+        entry.searchNotice = 'ChatGPT did not complete a web search for this reply.';
+      }
       if (reply) entry.reply = prefix + reply;
       if (!entry.reply.slice(prefix.length).trim()) {
         if (research?.emptyOutput) this.log('Chat empty output', {attempt, types:research.emptyOutput});
@@ -367,6 +372,10 @@ class ChatSession {
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
         status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started,
+        ...(!local && research?.access.web && {
+          searchOutcome:research.hostedSearch?.outcome === 'pending' ? entry.status : research.hostedSearch?.outcome ?? 'not-requested',
+          sourceLinks:research.hostedSearch?.links ?? 0,
+        }),
         ...(local && {
           profile:diagnosticProfile(entry.ollama), searchDecision, lookups:research?.publicSearchDispatched ? 1 : 0,
           searchOutcome:research?.publicSearchOutcome ??

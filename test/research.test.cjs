@@ -175,6 +175,53 @@ test('empty responses report only known output types and no content', async () =
   assert.deepEqual(research.emptyOutput, ['reasoning','other']);
 });
 
+test('ChatGPT Guide saves returned search sources and explains missing links', async t => {
+  const {ChatGptConnection} = require('../src/providers/chatgpt-assessment.cjs');
+  const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
+  connection.chatModel = {id:'fixture', efforts:[]};
+  const events = [];
+  const chat = new ChatSession(connection, () => {}, undefined, undefined,
+    (event, details) => events.push({event, ...details}));
+  const source = {type:'url', url:'https://example.org/public-source'};
+  const search = sources => ({type:'web_search_call', status:'completed', action:{type:'search', sources}});
+  const lookup = {type:'function_call',name:'lookup_web',call_id:'lookup',arguments:'{"query":"public topic"}'};
+  const answer = text => ({type:'message',content:[{type:'output_text',text}]});
+  const requestBodies = [];
+  const outputs = [
+    [lookup], [search([source, source, {url:'file:///private'}]), answer('Sourced findings')], [answer('Guide reply')],
+    [lookup], [search([]), answer('Unverified findings')], [answer('Guide reply')],
+    [lookup], [answer('Unverified findings')], [answer('Guide reply')],
+    [answer('Guide reply')],
+  ];
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    requestBodies.push(JSON.parse(options.body));
+    const response = {type:'response.completed',response:{output:outputs.shift()}};
+    return new Response('data: ' + JSON.stringify(response) + '\n\n',
+      {headers:{'Content-Type':'text/event-stream'}});
+  });
+  for (let i = 0; i < 4; i++) {
+    assert.ok(chat.send('Search the web for a public topic.',''));
+    while (chat.active) await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.deepEqual(chat.entries.map(entry => entry.status), Array(4).fill('completed'));
+  assert.deepEqual(chat.entries[0].references, [{url:source.url}]);
+  assert.match(chat.entries[1].searchNotice, /finished without source links/);
+  assert.match(chat.entries[2].searchNotice, /did not complete a web search/);
+  assert.equal(chat.entries[3].searchNotice, undefined);
+  for (const index of [1, 4, 7]) {
+    assert.deepEqual(requestBodies[index].include, ['web_search_call.action.sources']);
+    assert.deepEqual(requestBodies[index].input, [{role:'user',content:'public topic'}]);
+  }
+  assert.equal(requestBodies[2].input.at(-1).output, 'Sourced findings');
+  for (const index of [5, 8]) {
+    assert.match(requestBodies[index].input.at(-1).output, /no verifiable source links/);
+  }
+  const outcomes = events.filter(event => event.event === 'Chat reply finished');
+  assert.deepEqual(outcomes.map(event => [event.searchOutcome, event.sourceLinks]),
+    [['sources',1], ['no-links',0], ['not-searched',0], ['not-requested',0]]);
+  assert.doesNotMatch(JSON.stringify(events), /public topic|public-source|findings/);
+});
+
 test('Chat logs only safe HTTP and stream failure fields through the SDK', async t => {
   const {ChatGptConnection} = require('../src/providers/chatgpt-assessment.cjs');
   const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
