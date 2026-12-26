@@ -14,6 +14,12 @@ export function createResearch(post) {
     skills.checked = !!chat.access?.skills;
     skills.disabled = chat.busy || !chat.workspaceAvailable || !chat.access?.files;
     skills.onchange = () => post({type:'chatAccess', web:web.checked, skills:skills.checked, root:chat.root});
+    const automatic = el('automatic-file-changes');
+    automatic.checked = !!chat.access?.automaticFileChanges;
+    automatic.disabled = chat.busy || !chat.workspaceAvailable || !chat.access?.files;
+    automatic.onchange = () => post({
+      type:'chatAccess', web:web.checked, automaticFileChanges:automatic.checked, root:chat.root,
+    });
     el('file-choice').hidden = !connected || !chat.askFiles || chat.busy;
     el('allow-files').onclick = () => choose(true);
     el('deny-files').onclick = () => choose(false);
@@ -27,6 +33,7 @@ export function createResearch(post) {
         : chat.ollama ? 'Choose automatic Qwen4 profiles to enable SearXNG search.' : '',
       !chat.workspaceAvailable && 'Files require one trusted local folder.',
       chat.workspaceAvailable && !chat.ollama && 'Workspace reads share names, matches and excerpts with OpenAI.',
+      chat.workspaceAvailable && 'Automatic file changes apply requested edits immediately and move deleted files to Trash.',
       chat.workspaceAvailable && 'Enabling skills shares skill files with Guide.',
       codex.error || (codex.needsLogin && 'Sign in to Codex to run tasks.'),
     ].filter(Boolean).join(' ');
@@ -36,12 +43,13 @@ export function createResearch(post) {
     const record = chat.tasks?.find(t => t.index === index);
     const activity = record?.live ? codex.entries?.find(e => e.taskId === record.id)?.activities ?? [] : [];
     const signature = JSON.stringify([record, activity.length, activity.at(-1)?.status,
-      entry.references, entry.searchNotice, codex.stopping, record?.live && codex.taskStatus]);
+      entry.references, entry.fileChanges, entry.searchNotice, codex.stopping, record?.live && codex.taskStatus]);
     if (container.renderKey === signature) return;
     container.renderKey = signature;
     const expanded = container.querySelector('.task-activity')?.open;
+    const changesExpanded = container.querySelector('.guide-file-changes')?.open;
     container.replaceChildren();
-    container.hidden = !record && !entry.references?.length && !entry.searchNotice;
+    container.hidden = !record && !entry.references?.length && !entry.fileChanges?.length && !entry.searchNotice;
     if (container.hidden) return;
     const add = (tag, text, parent = container) => {
       const node = document.createElement(tag);
@@ -50,6 +58,14 @@ export function createResearch(post) {
       return node;
     };
     if (entry.searchNotice) add('p', entry.searchNotice);
+    if (entry.fileChanges?.length) {
+      const details = add('details','');
+      details.className = 'guide-file-changes';
+      details.open = !!changesExpanded;
+      add('summary', 'Workspace changes · ' + entry.fileChanges.length, details);
+      const actions = {create:'Created', update:'Updated', delete:'Moved to Trash'};
+      for (const change of entry.fileChanges) add('p', actions[change.action] + ' · ' + change.path, details);
+    }
     if (entry.references?.length) {
       const details = add('details','');
       add('summary', 'Research · ' + entry.references.length, details);

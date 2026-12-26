@@ -20,11 +20,13 @@ const workspace = {type:'namespace', name:'workspace', description:'Read-only wo
   tool('read', 'Read a bounded text excerpt from a one-based line', {path:file, line:{type:'integer'}}),
 ]};
 const text = {type:'string'};
-const fileEdits = [
+const fileEdits = automatic => [
   tool('create', 'Create a new UTF-8 file in an existing workspace directory. Only use when the user explicitly asks to create the file in the current message. Writes immediately and never overwrites.', {path:file, content:text}),
-  tool('update', 'Propose replacing one exact, unique text fragment in an existing workspace file. Read the file first. Requires user approval in VS Code.',
+  tool('update', 'Replace one exact, unique text fragment in an existing workspace file. Read the file first. Only use when requested in the current user message. ' +
+    (automatic ? 'Applies immediately.' : 'Requires user approval in VS Code.'),
     {path:file, old_text:text, new_text:text}),
-  tool('delete', 'Propose moving an existing workspace file to Trash. Requires user approval in VS Code.', {path:file}),
+  tool('delete', 'Move an existing workspace file to Trash. Only use when requested in the current user message. ' +
+    (automatic ? 'Applies immediately.' : 'Requires user approval in VS Code.'), {path:file}),
 ];
 
 const clock = {type:'namespace', name:'conatus_clock', description:'Local computer clock', tools:[
@@ -44,8 +46,9 @@ class Research {
   publicSearchDispatched = false;
 
   /** @param {(name:string, outcome:string) => void} [logTool]
-   * @param {import('./guide-file-edits.cjs').GuideFileEdit} [editFile] */
-  constructor(access, root, authorised, report, logTool = () => {}, editFile) {
+   * @param {import('./guide-file-edits.cjs').GuideFileEdit} [editFile]
+   * @param {(change:{action:string, path:string}) => void} [reportChange] */
+  constructor(access, root, authorised, report, logTool = () => {}, editFile, reportChange) {
     this.access = access;
     this.root = root;
     this.authorised = authorised;
@@ -55,8 +58,10 @@ class Research {
     this.scans = 2000;
     this.bytes = 32 * 1024 * 1024;
     this.editFile = access.files ? editFile : undefined;
+    this.automaticFileChanges = access.automaticFileChanges === true;
+    this.reportChange = reportChange;
     const fileTools = this.editFile
-      ? {...workspace, description:'Workspace research and file changes', tools:[...workspace.tools, ...fileEdits]}
+      ? {...workspace, description:'Workspace research and file changes', tools:[...workspace.tools, ...fileEdits(this.automaticFileChanges)]}
       : workspace;
     this.tools = [clock, ...(access.files ? [fileTools] : []), ...(access.web ? [web] : [])];
   }
@@ -202,7 +207,7 @@ class Research {
       this.logTool(call.name, 'completed');
       return this.clockReading;
     }
-    if (this.editFile && call.namespace === 'workspace' && fileEdits.some(tool => tool.name === call.name)) {
+    if (this.editFile && call.namespace === 'workspace' && ['create','update','delete'].includes(call.name)) {
       try {
         const args = JSON.parse(call.arguments);
         const relative = args?.path;
@@ -213,9 +218,10 @@ class Research {
           const parent = await this.resolve(path.posix.dirname(relative), signal);
           this.check(signal);
           return path.join(parent, path.posix.basename(relative));
-        }, signal);
-        this.logTool(call.name, call.name === 'create' ? 'completed' : 'reviewed');
-        return result;
+        }, signal, this.automaticFileChanges);
+        if (result.changed) this.reportChange?.({action:call.name, path:relative});
+        this.logTool(call.name, result.changed ? 'completed' : 'unchanged');
+        return result.message;
       } catch (error) {
         this.check(signal);
         this.logTool(call.name, 'unavailable');

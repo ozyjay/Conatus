@@ -88,19 +88,19 @@ function createGuideFileEdits(vscode, context) {
   }
 
   /** @type {GuideFileEdit} */
-  return async (name, args, resolve, signal) => {
+  return async (name, args, resolve, signal, automatic) => {
     const target = await resolve();
     checkEditor(target);
     const original = await snapshot(target);
     if (name === 'create' ? original : !original) {
-      return name === 'create' ? 'This file already exists.' : 'This file does not exist.';
+      return {message:name === 'create' ? 'This file already exists.' : 'This file does not exist.'};
     }
     const before = original?.text ?? '';
     const after = name === 'create' ? args.content : name === 'update' ? replacement(before, args.old_text, args.new_text) : '';
     if (typeof after !== 'string' || after.includes('\0') || Buffer.byteLength(after) > maxBytes) throw new GuideFileEditError(blocked);
-    if (name === 'update' && before === after) return 'The file already has the requested content.';
-    if (name !== 'create' && !await review(name, target, before, after, signal)) {
-      return 'The user did not approve this file change.';
+    if (name === 'update' && before === after) return {message:'The file already has the requested content.'};
+    if (name !== 'create' && !automatic && !await review(name, target, before, after, signal)) {
+      return {message:'The user did not approve this file change.'};
     }
 
     async function verify() {
@@ -110,7 +110,9 @@ function createGuideFileEdits(vscode, context) {
       if (await resolve() !== target || current?.text !== original?.text ||
           current?.stat.ino !== original?.stat.ino || current?.stat.dev !== original?.stat.dev ||
           current?.stat.ctimeMs !== original?.stat.ctimeMs) {
-        throw new GuideFileEditError('The file changed after the preview. Review a new proposal.');
+        throw new GuideFileEditError(automatic
+          ? 'The file changed before Guide could apply the change. Read it and try again.'
+          : 'The file changed after the preview. Review a new proposal.');
       }
       checkEditor(target);
       signal.throwIfAborted();
@@ -119,7 +121,7 @@ function createGuideFileEdits(vscode, context) {
     if (name === 'delete') {
       await verify();
       await vscode.workspace.fs.delete(vscode.Uri.file(target), {recursive:false,useTrash:true});
-      return 'Moved the file to Trash.';
+      return {message:'Moved the file to Trash.', changed:true};
     }
 
     // Stage in the same directory so publishing the contents is atomic.
@@ -139,11 +141,12 @@ function createGuideFileEdits(vscode, context) {
     } finally {
       await fs.unlink(temporary).catch(() => {});
     }
-    return name === 'create' ? 'Created the file.' : 'Updated the file.';
+    return {message:name === 'create' ? 'Created the file.' : 'Updated the file.', changed:true};
   };
 }
 
 /** @typedef {(name:string, args:{content?:unknown, old_text?:unknown, new_text?:unknown},
- * resolve:() => Promise<string>, signal:AbortSignal) => Promise<string>} GuideFileEdit */
+ * resolve:() => Promise<string>, signal:AbortSignal, automatic:boolean) =>
+ * Promise<{message:string, changed?:boolean}>} GuideFileEdit */
 
 module.exports = {createGuideFileEdits, GuideFileEditError};

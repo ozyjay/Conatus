@@ -85,6 +85,7 @@ interface SidebarElements {
   'permissions': HTMLElementTagNameMap['div'];
   'access-web': HTMLElementTagNameMap['input'];
   'access-files': HTMLElementTagNameMap['input'];
+  'automatic-file-changes': HTMLElementTagNameMap['input'];
   'access-skills': HTMLElementTagNameMap['input'];
   'access-hint': HTMLElementTagNameMap['p'];
   'chat-model-field': HTMLElementTagNameMap['label'];

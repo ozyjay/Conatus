@@ -1096,6 +1096,25 @@ test('Guide keeps Chat routing during a check and leaves permissions unchanged',
   receive({type:'submission',accepted:true,requestId:messages.at(-1).requestId});
 });
 
+test('Guide displays the automatic file permission and completed changes on the turn', async t => {
+  const {messages,receive,element} = await openSidebar(t);
+  const state = {type:'chatState', entries:[], root:'/project', workspaceAvailable:true};
+  receive({...state,access:{web:false,files:false}});
+  const automatic = element('automatic-file-changes');
+  assert.equal(automatic.disabled,true);
+  receive({...state,access:{web:false,files:true}});
+  assert.equal(automatic.disabled,false);
+  automatic.click();
+  assert.deepEqual(messages.at(-1),{type:'chatAccess', web:false, root:'/project', automaticFileChanges:true});
+  receive({...state,access:{web:false,files:true,automaticFileChanges:true}, entries:[{
+    draft:'Update the report.', reply:'', status:'failed',
+    fileChanges:[{action:'update',path:'report.md'},{action:'delete',path:'draft.md'}],
+  }]});
+  assert.match(element('route-label').textContent,/Automatic file changes/);
+  assert.match(document.querySelector('.guide-file-changes')?.textContent ?? '',
+    /Workspace changes · 2Updated · report\.mdMoved to Trash · draft\.md/);
+});
+
 test('editing during brief generation discards late content and fidelity leaves the brief intact',async t => {
   const {messages,receive,element,change} = await openSidebar(t);
   element('handover').showModal = () => {};

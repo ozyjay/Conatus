@@ -76,7 +76,7 @@ class ChatSession {
 
   /** @type {(() => string | false | undefined) | undefined} */
   workspace;
-  /** @type {(() => {web?:boolean, files?:boolean, skills?:boolean, root?:string}) | undefined} */
+  /** @type {(() => {web?:boolean, files?:boolean, skills?:boolean, automaticFileChanges?:boolean, root?:string}) | undefined} */
   preferences;
   /** @type {(() => object[]) | undefined} */
   tasks;
@@ -107,7 +107,7 @@ class ChatSession {
     this.conversationInfo = options.conversationInfo;
     this.nextConversationTurn = options.nextConversationTurn;
     this.editFile = options.editFile;
-    /** @type {{web:boolean, files:boolean, skills?:boolean}} */
+    /** @type {{web:boolean, files:boolean, skills?:boolean, automaticFileChanges?:boolean}} */
     this.access = {web:!connection.local, files:false};
     this.attempt = 0;
     this.entries = [];
@@ -115,16 +115,18 @@ class ChatSession {
     this.conversationRevision = 0;
   }
 
-  /** @param {{web:boolean, files?:boolean, skills?:boolean, root?:string}} access */
-  setAccess({web, files, skills, root}) {
+  /** @param {{web:boolean, files?:boolean, skills?:boolean, automaticFileChanges?:boolean, root?:string}} access */
+  setAccess({web, files, skills, automaticFileChanges, root}) {
     if (this.active || typeof web !== 'boolean') return false;
     const folder = this.workspace?.();
     if (files !== undefined && (typeof files !== 'boolean' || !folder || root !== folder)) return false;
-    if (skills !== undefined && (typeof skills !== 'boolean' || !folder || root !== folder ||
-        folder !== this.chosenRoot || !this.access.files)) return false;
+    if ([skills, automaticFileChanges].some(value => value !== undefined &&
+        (typeof value !== 'boolean' || !folder || root !== folder || folder !== this.chosenRoot || !this.access.files))) return false;
     const enabled = files ?? this.access.files;
     const includeSkills = enabled && folder === this.chosenRoot && (skills ?? this.access.skills);
-    this.access = {web:(!this.connection.local || this.connection.local.automatic === true) && web, files:enabled, ...(includeSkills && {skills:true})};
+    const automatic = enabled && folder === this.chosenRoot && (automaticFileChanges ?? this.access.automaticFileChanges);
+    this.access = {web:(!this.connection.local || this.connection.local.automatic === true) && web, files:enabled,
+      ...(includeSkills && {skills:true}), ...(automatic && {automaticFileChanges:true})};
     if (files !== undefined) this.chosenRoot = folder;
     this.log('Chat access selected', this.access);
     this.onChange();
@@ -136,7 +138,9 @@ class ChatSession {
     const saved = this.preferences?.();
     this.chosenRoot = folder && saved?.root === folder ? folder : undefined;
     const files = !!this.chosenRoot && saved?.files === true;
-    this.access = {web:this.connection.local ? this.connection.local.automatic === true && saved?.web === true : saved?.web !== false, files, ...(files && saved?.skills === true && {skills:true})};
+    this.access = {web:this.connection.local ? this.connection.local.automatic === true && saved?.web === true : saved?.web !== false, files,
+      ...(files && saved?.skills === true && {skills:true}),
+      ...(files && saved?.automaticFileChanges === true && {automaticFileChanges:true})};
     this.log('Chat access reset', {reason, ...this.access});
   }
 
@@ -289,7 +293,11 @@ class ChatSession {
         }, (tool, outcome) => {
           toolCalls++;
           this.log('Chat research tool', {attempt, tool, outcome});
-        }, options.reviewPrompt || entry.reviewTask ? undefined : this.editFile);
+        }, options.reviewPrompt || entry.reviewTask ? undefined : this.editFile, change => {
+          if (this.active !== controller) return;
+          (entry.fileChanges ??= []).push(change);
+          if (!signal.aborted) this.#scheduleStreamUpdate();
+        });
       if (research && publicSearch) research.localSearchDraft = entry.draft;
       if (searchDecision === 'attachment') {
         entry.searchNotice = 'Web search was skipped for this attachment. Send a separate public request to look it up.';

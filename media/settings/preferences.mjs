@@ -54,7 +54,8 @@ export function renderRoute({modeInputs, correction, composer, chat, codex}) {
   const parts = isCodex
     ? ['Sends to Codex', codex.cwd, codex.threadId || 'New thread']
     : [chat.ollama ? 'Sends to Ollama' : 'Sends to ChatGPT', !access?.web && !access?.files && 'Web and files off', access?.web && 'Web search',
-      access?.files && 'Workspace files', access?.skills && 'Skills', chat.root?.split(/[\\/]/).at(-1), (guidedLabel[interaction] ?? 'Suggests next steps')];
+      access?.files && (access.automaticFileChanges ? 'Automatic file changes' : 'Workspace files'),
+      access?.skills && 'Skills', chat.root?.split(/[\\/]/).at(-1), (guidedLabel[interaction] ?? 'Suggests next steps')];
   if (!isCodex && chat.ollama) {
     parts.splice(1, 0, composer.draftModel?.name ?? (chat.automaticOllama ? 'Automatic Qwen4' : chat.ollama));
   } else if (composer.draftModel) {
