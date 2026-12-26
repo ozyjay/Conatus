@@ -2,82 +2,49 @@
 
 ## Goal
 
-Make adaptive intelligence allocation the primary long-term purpose of Conatus: dynamically allocate local and cloud capabilities, reasoning effort and relevant context throughout a task to achieve reliable outcomes with minimum unnecessary resource consumption.
-
-**Next priority** · Evaluate the bounded policy and its baselines. The [Codex versus Cona comparison](vscode-codex-vs-cona.md) remains a separate benchmark.
-
-[Codebase refactoring](completed/codebase-refactoring.md) is complete. Context allocation and adaptive execution follow the initial advisory scope.
-
-Maintain the unified Guide/Work experience as the secondary objective and first host for the allocation engine. Continue improving that experience while a suitable unified ChatGPT/Codex interface is unavailable; reassess its role as supported external integrations evolve. Do not recreate Codex execution capabilities unnecessarily.
+Evaluate how well current Effort Check helps people choose a suitable model and reasoning effort for a draft in Guide or Work. Keep the checker, recommended destination and committed selection distinct. A user can apply advice to the draft and choose separately whether to send it.
 
 ## Milestones
 
-- [x] M1 - **Establish the Effort Check baseline and define the model and effort recommendation contract**
-- [x] M2 - **Recommend and apply a supported model and effort pair in Effort Check**
-- [x] M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
-- [x] M4 - **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
-- [x] M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
-- [ ] M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
+- [ ] M1 - Establish the current local-rules baseline for Guide and Work.
+- [ ] M2 - Verify that local model checkers receive the intended draft and capabilities.
+- [ ] M3 - Evaluate effort and model recommendations on matched drafts.
+- [ ] M4 - Verify the composer’s check and apply behaviour in Guide and Work.
+- [ ] M5 - Verify assessment context boundaries and recovery from checker failures.
+- [ ] M6 - Decide which Effort Check behaviours to retain or revise.
 
 ## Decisions and dependencies
 
-Use the [Effort Check baseline and recommendation contract](../adaptive-intelligence-allocation.md) when comparing fixed defaults, effort-only advice and model-and-effort recommendations. Work, Guide and reviewed Work previews each use their own capability lists. Keep the checker independent of the execution target. The user applies advice to the current draft, then sends separately.
+All six milestones cover assessment only, using synthetic drafts and the assessment tests in the Conatus checkout. Guide and Work identify the destination whose capabilities are being assessed. Drafts that ask for commands, edits or research are inputs to the checker. Leave Send and Run in Codex untouched in live checks. Use simulated providers or sessions to inspect outbound messages and assert that checking and applying start no Guide reply or Work task.
 
-Keep context preparation, adaptive execution, outcome feedback and budget policies in their later milestones. The [design and evaluation criteria](../adaptive-intelligence-allocation.md#design-and-evaluation-criteria) retain scope, privacy, verification and measurement requirements. Keep automated blocker recovery in the [Guide and Work redesign](guide-work-redesign.md).
+Start with local rules and use available Apple Foundation Models or an installed Ollama tag for local model checks. Record the checker independently of the selected and recommended target models. Keep the core evaluation local. Any later live cloud checker comparison or evaluation of completed answers and code changes can be scoped separately. [Current UX](../effort-check.md) · [Draft assessment architecture](../architecture.md#draft-assessment)
+
+The [archived CLI pilot](retired/adaptive-intelligence-allocation-cli.md) preserves the original milestone titles, verification records and queue benchmark results. Those results describe the saved-plan runner and automatic Guide review used by the pilot.
 
 ## Next action
 
-M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
+M1 - Establish the current local-rules baseline for Guide and Work.
 
-## Activity
+### M1 · Local rules
 
-### 2026-12-18 · Plan queued
+Run `npm run --silent cona -- check-prompts` and record the revision, Node.js version and captured target catalogue. Use the [prompt bank](../effort-check-model-prompts.md) and the precise edit, intermittent failure and ambiguous request from the [Effort Check UX](../effort-check.md#examples). Record the suggested effort, clarification or abstention and whether the result fits the target’s supported levels. Keep reserved capability probes separate. Treat the prompt bank’s proposed levels as hypotheses.
 
-Recorded the agreed strategic direction: adaptive intelligence allocation is the primary objective; unified collaborative and agentic interaction remains the secondary objective. Milestone sequencing and evaluation safeguards are proposed for review at activation. No runtime changes are authorised by this entry.
+### M2 · Local model inputs
 
-### 2026-12-20 · Initial Effort Check scope
+Use G02 and W06 as the initial smoke check. Compare the same draft with the selected target alone and with eligible alternatives, keeping its starting model and supported efforts fixed. Use the provider fixture for the single-target comparison. CLI filters select prompt rows and still supply the bank’s candidate catalogue. Check that multiline drafts, mode and capabilities reach the checker intact. Record input or validation failures separately from judgement errors. [Live suite](../effort-check-live-tests.md#apple-input-check) · [CLI procedure](../cli.md)
 
-- Updated · M1 - **Establish the Effort Check baseline and define the model and effort recommendation contract**
-- Evidence · The current UX and assessment host validate effort against one selected target. The first delivery keeps the existing explicit apply and Send actions and extends advice to a model and effort pair.
+### M3 · Recommendation quality
 
-### 2026-12-21 · Verification
+Compare local rules and the selected local model checker on the same Guide and Work drafts, with empty history, no attachments and research off. Define acceptable effort ranges before scoring. Score purpose, work, supported pairs, focused clarification and appropriate abstention. Record model switches separately from effort changes. Start with the [core live-test cases](../effort-check-live-tests.md#recommendation-quality), repeat model checks in rotating order and record latency, failures and usage where available. Report scores as assessment evidence.
 
-- Verified · M1 - **Establish the Effort Check baseline and define the model and effort recommendation contract**
-- Evidence · The Work local rules returned Low, High and a focused clarification on the three reference drafts. The failure case produced no suggestion when High was unavailable. All 73 focused checks and all 401 tests in `npm run check` passed. The generated Codex CLI 0.178.0 schema confirmed the relevant catalogue and turn fields.
-- Documentation · [Baseline and M2 contract](../adaptive-intelligence-allocation.md). Live composer checks are part of M2 implementation verification.
+### M4 · Composer behaviour
 
-### 2026-12-21 · Verification
+Use **Run and Debug → Run Conatus** to check the compact chip, keyboard disclosure, Escape and explicit application in both modes. Confirm that Check leaves the selection alone, Apply updates the draft selection together and saved defaults stay available. Exercise edits and mode, target or catalogue changes during pending assessment. Use existing simulated submission tests to verify that Send would use the committed selection, including while a check is pending, and that stale pairs preserve the draft.
 
-- Verified · M2 - **Recommend and apply a supported model and effort pair in Effort Check**
-- Evidence · All 406 tests and the extension bundle passed. Work, Guide and reviewed Work tests covered applying a pair, rejecting a withdrawn candidate and sending with the chosen pair. The development host showed the live Work catalogue, keyboard disclosure, Escape and Low effort applied to a draft. The Apple checker built and returned a supported pair for the precise edit. ChatGPT assessment stayed on Connecting in the development host, so cross-model Send was verified with fixtures.
-- Documentation · [Effort Check UX](../effort-check.md#composer) and [draft assessment architecture](../architecture.md#draft-assessment).
+### M5 · Context and failures
 
-### 2026-12-21 · Local evaluation
+Use synthetic history and attachments to verify what reaches each checker. Check destination isolation, bounded completed history, attachment changes and redacted logs. Exercise cancelled, late, unavailable and malformed checks and unsupported recommendations. Confirm that the draft and selected pair stay available, the user can check again and a local checker failure preserves local routing.
 
-- Verified · M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
-- Evidence · The six conditions produced 72 observations. Model-and-effort advice with original context matched the rubric in 12 of 12 trials and passed nine independent acceptance checks. Fixed Low passed ten. Seven of 12 generated briefs preserved all required facts, and adding preparation lowered accepted results to six while raising total tokens and elapsed time. Keep brief generation and model advice opt-in.
-- Documentation · [M3 local evaluation](../adaptive-intelligence-allocation.md#m3-local-evaluation).
+### M6 · Decisions
 
-### 2026-12-21 · Bounded allocation verification
-
-- Verified · M4 - **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
-- Evidence · CLI integration dispatched an approved higher-effort checkpoint with the existing model. Policy tests exercised reduction, reported and uncertain evidence, unsupported effort and the approved maximum. Sidebar integration checked explicit opt-in and invalid budgets. Conatus opened its sidebar in the isolated Extension Development Host.
-- Documentation · [Bounded Work allocation](../adaptive-intelligence-allocation.md#m4-and-m5-bounded-work-allocation).
-
-### 2026-12-21 · Budget verification
-
-- Verified · M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
-- Evidence · CLI integration correlated an escalation with observed test and token records and retained Work evidence when the budget stopped Guide. A live fixture exceeded its 250,000-token cap in its first Work turn. The CLI recorded 786,078 tokens and observed verification, then paused before the next request. Unit checks covered tool and elapsed limits and missing observations.
-- Documentation · [Local usage and quality](../architecture.md#local-usage-and-quality).
-
-### 2026-12-21 · End-to-end local evidence
-
-- Evaluated · M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
-- Evidence · The matched local CLI arms paused safely and preserved the existing regression checks. The fixed arm passed independent label and restart checks; existing adaptive effort and bounded allocation passed the label check. Recovery did not replay unresolved Work. A regression test verifies fresh approval for corrections. The named Sol and Astra comparison awaits approval for synthetic requests to the connected Codex account.
-- Documentation · [M6 end-to-end evaluation](../adaptive-intelligence-allocation.md#m6-end-to-end-evaluation).
-
-### 2026-12-21 · Completed bounded repeat
-
-- Evaluated · M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
-- Evidence · A fresh repeat completed all three queue milestones with observed tests, passed all independent acceptance checks and kept the same Ollama model at Low, High and Low. The CLI export recorded zero corrections and 1,940,833 reported tokens. The read-only Codex catalogue check confirmed the exact Sol and Astra effort pairs for the pending cloud comparison.
-- Documentation · [Matched runs and bounded repeat](../adaptive-intelligence-allocation.md#matched-runs-after-the-review-repair).
+Summarise results by mode and checker. Record where local rules suffice, where a local model adds value, where the checker should ask or abstain and which issues warrant follow-up. Record evidence gaps and any later evaluation needed to validate downstream task quality. Update the current test procedure or UX guidance where the findings warrant it.

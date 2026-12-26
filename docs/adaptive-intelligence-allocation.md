@@ -1,6 +1,6 @@
 # Adaptive Intelligence Allocation design
 
-[Project plan](plans/adaptive-intelligence-allocation.md)
+Use the [current assessment-only plan](plans/adaptive-intelligence-allocation.md) for active milestones. The dated results and original M1–M6 labels on this page refer to the [archived CLI pilot](plans/retired/adaptive-intelligence-allocation-cli.md).
 
 ## M1 Effort Check baseline
 
@@ -67,6 +67,8 @@ Keep reviewed briefs available on demand. Use original reviewed context for auto
 
 ## M4 and M5 bounded Work allocation
 
+This section describes the pilot’s retired runner and sidebar controls.
+
 Choose **Run until complete → Adapt later Work effort → Require observed usage and set allocation limits** when reviewing a plan. The limits bind to that approved sequence and cover Work, automatic Guide reviews and review checks. Review the destination and initial Work effort before dispatch. Pausing, restarting or changing the linked conversations withdraws live continuation. A resumed Guide review requires a fresh Work approval for the next sequence.
 
 The policy uses the next checklist title and the previous Work exchange’s structured verification after Guide accepts a milestone. Routine follow-ups can de-escalate after an observed clean pass. Riskier milestones can escalate within the approved Low to High range. A reported pass or successful rerun retains the current effort if the next title would otherwise lower it. Unclear scope, unresolved evidence or an unsupported effort returns to task review. The next title remains the Work request. Guide’s suggestions remain background, and the same Work provider, model, thread and permission settings apply. No Work task is replayed automatically.
@@ -77,7 +79,7 @@ Usage links the model, effort decision, task status and verification evidence th
 
 ## M6 end-to-end evaluation
 
-The [local fixture procedure](benchmarks.md#compare-bounded-work-allocation-locally) freezes the baseline and acceptance checks separately from Guide. The checks require the new label, an idempotent restart after a failed save, README coverage and preservation of the existing tests and scope. The queue implementation and checklist were identical across each matched set. Codex CLI 0.178.0 used `workspace-write`, `on-request` and the `user` reviewer. Work and Guide used `qwen4-review:64k` through Ollama 0.40.25 with initial Low effort. Web search, unrelated plug-ins and MCP servers were disabled for the matched runs. CLI dispatch used `--run-until-complete` with no milestone commits. Guide workspace reads were initially off and then enabled for all arms in the next matched set.
+The historical run used the [synthetic queue fixture](benchmarks/allocation-work-fixture.sh), with acceptance checks separate from Guide. The checks require the new label, an idempotent restart after a failed save, README coverage and preservation of the existing tests and scope. The queue implementation and checklist were identical across each matched set. Codex CLI 0.178.0 used `workspace-write`, `on-request` and the `user` reviewer. Work and Guide used `qwen4-review:64k` through Ollama 0.40.25 with initial Low effort. Web search, unrelated plug-ins and MCP servers were disabled for the matched runs. CLI dispatch used `--run-until-complete` with no milestone commits. Guide workspace reads were initially off and then enabled for all arms in the next matched set.
 
 With Guide reads off, the fixed arm paused at an evidence gap after 791,594 reported tokens. The bounded arm retained the independently accepted label change and paused before Guide after the first Work turn reported 786,078 tokens against a 250,000-token limit. The legacy arm exposed a CLI approval bug. After an unverified proposal, the CLI dispatched a second turn without fresh approval. The run was stopped. The CLI now requires fresh interactive approval at that stage, with a regression test covering headless refusal.
 
@@ -106,7 +108,7 @@ A fresh bounded repeat from the same baseline and settings completed all three m
 - Keep bounded execution opt-in for verified checklist continuation on the same model and provider. The completed repeat exercised both effort transitions, while the earlier runs exposed the effects of incomplete evidence, invalid reviews and budget exhaustion.
 - Retain observed usage and verification evidence alongside allocation decisions. Distinguish partial, failed and unknown outcomes. Keep automatic corrections behind fresh approval, and base limits on recorded provider measurements at request boundaries.
 
-The signed-in Codex App Server catalogue advertises `gpt-6.2-sol` at Medium and High and `gpt-6.2-astra` at Medium. The matched comparison awaits approval for 36 synthetic requests using the connected Codex allowance. These cover the four M3 fixtures, each setting and three repetitions. The catalogue check opened no model turn. The local comparison uses installed Qwen tags and cannot establish a Sol or Astra result.
+At the time of the pilot, the signed-in Codex App Server catalogue advertised `gpt-6.2-sol` at Medium and High and `gpt-6.2-astra` at Medium. The proposed comparison covered the four historical M3 fixtures, each setting and three repetitions. The recorded evidence covers the catalogue check and local Qwen runs. The active plan evaluates the current checker with assessment-only drafts.
 
 ## Design and evaluation criteria
 
@@ -126,7 +128,7 @@ Use the active mode’s current catalogue to limit candidates to the selected pr
 
 Keep the composer chip compact. The disclosure shows the model and effort in one action, such as **Use GPT‑6.2 Sol · Medium**. Applying sets both for the current draft and updates the visible selection. Send remains a separate action and uses the current committed selection when assessment is pending. Reuse the existing per-draft effort and submission lifecycle so applying a recommendation preserves the user’s saved defaults. A draft, mode, provider, catalogue, selected model or context change invalidates earlier advice. Revalidate the whole pair before applying it. If model support changes, keep the existing selection and make a fresh check available.
 
-For the first evaluation, compare fixed defaults and current effort-only advice with model-and-effort advice on the same drafts and clean Work fixtures. Include a precise edit, an intermittent failure and an ambiguous request. Compare Sol at Medium with Sol at High to isolate the effort setting, and Sol at Medium with Astra at Medium to compare model choice at the same named setting. Record verified completion, retries, assessment overhead, total usage and elapsed time. Use focused tests for unsupported pairs, stale responses, cancellation and applying a pair atomically. Verify keyboard use, narrow-sidebar layout and sending before or after applying in the VS Code development host.
+For the current evaluation, compare local rules and available local model checkers on the same Guide and Work drafts. Include a precise edit, an intermittent failure and an ambiguous request. Use the [assessment-only plan](plans/adaptive-intelligence-allocation.md) for the scope and acceptance checks.
 
 ### Principles
 

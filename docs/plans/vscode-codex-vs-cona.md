@@ -15,7 +15,7 @@ Compare acceptance, usage and intervention across three local workflows. Run a p
 
 ## Decisions and dependencies
 
-**Deferred** · Implement [Adaptive Intelligence Allocation](adaptive-intelligence-allocation.md) first. Pause benchmark preflights, measured runs and comparisons. A comparison at this stage is unlikely to inform the adaptive implementation. Revisit the benchmark when the adaptive implementation is ready to evaluate.
+**Deferred** · The current priority is the [assessment-only Effort Check evaluation](adaptive-intelligence-allocation.md). The execution comparison has its own fixture, preflight and run criteria below.
 
 Generate the three queue checkouts with `sh docs/benchmarks/allocation-work-fixture.sh comparison`. The script prints the directory containing `codex-cli`, `vscode-codex`, `vscode-cona`, their shared `objective.txt` and the independent `accept.cjs` verifier. Use `queue.md` in the Cona checkout. Record the common Git revision and objective digest before dispatch. Use a fresh conversation per arm and confirm in preflight that Guide can see evidence from the standalone `npm test` check. [Fixture procedure](../benchmarks.md#prepare-the-queue-fixture)
 

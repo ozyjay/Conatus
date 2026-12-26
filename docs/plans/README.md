@@ -2,7 +2,7 @@
 
 ## Next priority
 
-- Implement [Adaptive Intelligence Allocation](adaptive-intelligence-allocation.md), starting with Effort Check model and effort recommendations. Defer further benchmark testing and comparisons until the adaptive implementation is ready to evaluate.
+- Evaluate current Effort Check through the [Adaptive Intelligence Allocation plan](adaptive-intelligence-allocation.md), starting with local-rules assessment in Guide and Work.
 
 ## Other active work
 
@@ -14,10 +14,11 @@
 
 ## Deferred
 
-- [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md). Comparing Codex and Cona now is unlikely to inform the adaptive implementation.
+- [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md)
 
 ## Retired benchmark setups
 
+- [Adaptive Intelligence Allocation benchmark and CLI pilot](retired/adaptive-intelligence-allocation-cli.md)
 - [Local Qwen4 Lean inventory benchmark with capacity proofs](retired/local-qwen4-lean-inventory.md)
 - [Original Lean setup for the VS Code comparison](retired/vscode-codex-vs-cona-lean.md). The deferred comparison now uses the queue fixture.
 
