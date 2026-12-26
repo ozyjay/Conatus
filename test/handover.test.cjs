@@ -29,6 +29,7 @@ function fixture(values = new Map()) {
   codex.model = model;
   codex.server = { async request(method, params) {
     if (method === 'thread/start') return { thread: { id: 'thread' } };
+    if (method === 'thread/name/set') return {};
     if (method === 'thread/resume') return {thread:{id:params.threadId}};
     calls.push(params);
     return { turn: { id: 'turn', status: 'completed', items: [{ id: 'reply', type: 'agentMessage', text: 'Built the schema' }] } };
@@ -398,6 +399,7 @@ test('Chat dispatches a confirmed proposal once, with a durable ID, and keeps Ch
   assert.ok(codex.server);
   codex.server.request = async (method, params) => {
     if (method === 'thread/start') return {thread:{id:'t'}};
+    if (method === 'thread/name/set') return {};
     turns++;
     assert.equal(values.get('codex.taskJournal')[0].threadId, 't');
     assert.equal(params.clientUserMessageId, request.id);
@@ -449,7 +451,7 @@ test('a lost response reconciles by client message ID without replaying the turn
   assert.equal(tasks.visible()[0].state,'unknown');
   await tasks.reconcile();
   assert.equal(tasks.visible()[0].state,'completed');
-  assert.deepEqual(methods,['thread/start','turn/start','thread/read']);
+  assert.deepEqual(methods,['thread/start','thread/name/set','turn/start','thread/read']);
 });
 
 test('task return policy survives reopening and excludes raw Codex messages', async () => {
@@ -1047,7 +1049,7 @@ test('failed and interrupted Work turns remain terminal without linking or start
     await f.run();
     await finish();
     await f.tasks.handle({action:'refresh',id:f.request.id});
-    assert.deepEqual(methods,['thread/start','turn/start']);
+    assert.deepEqual(methods,['thread/start','thread/name/set','turn/start']);
     assert.equal(f.values.get('codex.taskJournal')[0].state,status);
     assert.equal(f.stores.codex.current().entries[0].status,status);
     assert.equal(f.service.link('chat'),undefined);

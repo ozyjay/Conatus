@@ -75,10 +75,10 @@ class AppServer {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
-        // A missing usage sample must never disconnect a live turn.
-        if (method === 'account/rateLimits/read') {
+        // Optional metadata requests must never disconnect a live turn.
+        if (method === 'account/rateLimits/read' || method === 'thread/name/set') {
           this.pending.delete(id);
-          reject(Error('Allowance unavailable.'));
+          reject(Error(method === 'account/rateLimits/read' ? 'Allowance unavailable.' : 'Codex thread naming timed out.'));
           return;
         }
         this.close(new Error(`Codex App Server timed out during ${method}.`));

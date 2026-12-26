@@ -12,6 +12,7 @@
  *   'account/login/cancel': import('codex-protocol/v2/CancelLoginAccountResponse').CancelLoginAccountResponse,
  *   'mcpServerStatus/list': import('codex-protocol/v2/ListMcpServerStatusResponse').ListMcpServerStatusResponse,
  *   'thread/start': import('codex-protocol/v2/ThreadStartResponse').ThreadStartResponse,
+ *   'thread/name/set': import('codex-protocol/v2/ThreadSetNameResponse').ThreadSetNameResponse,
  *   'thread/resume': import('codex-protocol/v2/ThreadResumeResponse').ThreadResumeResponse,
  *   'thread/read': import('codex-protocol/v2/ThreadReadResponse').ThreadReadResponse,
  *   'turn/start': import('codex-protocol/v2/TurnStartResponse').TurnStartResponse,
@@ -114,6 +115,8 @@ class CodexClient {
     r.data.every(/** @param {unknown} s */ s => object(s) && typeof s.name === 'string' && object(s.tools))); }
   /** @param {string} cwd @param {string} model @param {string} developerInstructions */
   start(cwd, model, developerInstructions) { return this.call('thread/start', {cwd, model, developerInstructions}, r => object(r.thread) && typeof r.thread.id === 'string' && r.thread.id.length > 0); }
+  /** @param {string} threadId @param {string} name */
+  setThreadName(threadId, name) { return this.call('thread/name/set', {threadId, name}); }
   /** @param {string} threadId @param {string} cwd @param {string} model @param {string} developerInstructions */
   resume(threadId, cwd, model, developerInstructions) { return this.call('thread/resume', {threadId, cwd, model, developerInstructions}, r => object(r.thread) && r.thread.id === threadId); }
   /** @param {string} threadId */

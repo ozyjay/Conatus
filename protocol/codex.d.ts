@@ -255,6 +255,10 @@ approvalsReviewer: ApprovalsReviewer, /**
 sandbox: SandboxPolicy, reasoningEffort: ReasoningEffort | null};
 }
 
+declare module "codex-protocol/v2/ThreadSetNameResponse" {
+export type ThreadSetNameResponse = Record<string, never>;
+}
+
 declare module "codex-protocol/v2/ThreadResumeResponse" {
 import type { AbsolutePathBuf } from "codex-protocol/AbsolutePathBuf";
 import type { ReasoningEffort } from "codex-protocol/ReasoningEffort";

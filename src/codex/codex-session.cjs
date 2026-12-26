@@ -392,6 +392,9 @@ class CodexSession {
         this.threadCwd = this.cwd;
         this.threadLoaded = true;
         this.saveConversation();
+        const title = active.entry.draft.trim().replace(/\s+/g, ' ').match(/^.{1,80}/u)?.[0].trimEnd() || 'Pasted image';
+        // Naming is optional metadata and should never delay the first turn.
+        void client.setThreadName(this.threadId, 'Cona · ' + title).catch(() => {});
       } else if (!this.threadLoaded) {
         const result = await client.resume(this.threadId, this.cwd, active.model.id, this.developerInstructions ?? workInstructions);
         if (this.active !== active) return;

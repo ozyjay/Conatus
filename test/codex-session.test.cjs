@@ -32,6 +32,7 @@ test('an unlisted configured model keeps its identity and sends with Codex defau
     async request(method, params) {
       calls.push({ method, params });
       if (method === 'thread/start') return { thread: { id: 'thread' } };
+      if (method === 'thread/name/set') throw Error('Thread naming unavailable');
       return { turn: { id: 'turn', status: 'completed' } };
     },
   };
@@ -41,6 +42,7 @@ test('an unlisted configured model keeps its identity and sends with Codex defau
   await completed;
   assert.deepEqual(calls, [
     { method: 'thread/start', params: { cwd: process.cwd(), model: 'custom', developerInstructions } },
+    { method: 'thread/name/set', params: { threadId: 'thread', name: 'Cona · Draft' } },
     {
       method: 'turn/start',
       params: { threadId: 'thread', model: 'custom', input: [{ type: 'text', text: 'Draft', text_elements: [] }] },
@@ -68,6 +70,7 @@ test('Work sends pasted images on turn/start and saves only their count', async 
   const url = 'data:image/png;base64,iVBORw0KGgo=';
   assert.equal(session.send('', 'high', undefined, undefined, {images:[url]}), true);
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls[1], {method:'thread/name/set', params:{threadId:'thread', name:'Cona · Pasted image'}});
   assert.deepEqual(calls.at(-1), {method:'turn/start', params:{
     threadId:'thread', model:'listed', effort:'high', input:[{type:'image', url}],
   }});
@@ -260,6 +263,7 @@ test('Codex restores visible preferences and sends the selected model on the sam
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls.map(c => [c.method, c.threadId, c.model, c.effort]), [
     ['thread/start', undefined, 'alternate', undefined],
+    ['thread/name/set', 'shared', undefined, undefined],
     ['turn/start', 'shared', 'alternate', 'max'],
     ['turn/start', 'shared', 'listed', 'low'],
   ]);
@@ -344,13 +348,13 @@ test('a rejected fallback stays excluded across catalogue checks without automat
   }};
   assert.ok(session.send('Draft','low'));
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls,['model/list','thread/start','turn/start']);
+  assert.deepEqual(calls,['model/list','thread/start','thread/name/set','turn/start']);
   assert.match(session.entries[0].error,/rejected listed/);
   assert.equal(session.model.id,'other');
   assert.equal(session.selectModel('listed'),false);
   assert.ok(session.send('Reviewed retry','high'));
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls.slice(3),['model/list','turn/start']);
+  assert.deepEqual(calls.slice(4),['model/list','turn/start']);
   assert.equal(session.entries[1].status,'completed');
   assert.equal(session.selectModel('listed'),false);
 });

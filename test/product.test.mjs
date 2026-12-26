@@ -77,8 +77,11 @@ test('an observed thread counts cumulative updates once and ignores stale turns'
   session.metrics = metrics;
   session.model = model;
   let n = 0;
-  session.server = {request:async method => method === 'thread/start' ? {thread:{id:'thread'}} :
-    {turn:{id:String(++n),status:'inProgress'}}};
+  session.server = {async request(method) {
+    if (method === 'thread/start') return {thread:{id:'thread'}};
+    if (method === 'thread/name/set') return {};
+    return {turn:{id:String(++n),status:'inProgress'}};
+  }};
   const notify = (turnId,tokens) => session.notify('thread/tokenUsage/updated',{threadId:'thread',turnId,
     tokenUsage:{total:{inputTokens:tokens,outputTokens:tokens,totalTokens:tokens*2,cachedInputTokens:0,reasoningOutputTokens:0}}});
   for (const turnId of ['1','2']) {
