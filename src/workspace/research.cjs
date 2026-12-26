@@ -21,7 +21,7 @@ const workspace = {type:'namespace', name:'workspace', description:'Read-only wo
 ]};
 const text = {type:'string'};
 const fileEdits = [
-  tool('create', 'Propose a new UTF-8 file in an existing workspace directory. Requires user approval in VS Code.', {path:file, content:text}),
+  tool('create', 'Create a new UTF-8 file in an existing workspace directory. Only use when the user explicitly asks to create the file in the current message. Writes immediately and never overwrites.', {path:file, content:text}),
   tool('update', 'Propose replacing one exact, unique text fragment in an existing workspace file. Read the file first. Requires user approval in VS Code.',
     {path:file, old_text:text, new_text:text}),
   tool('delete', 'Propose moving an existing workspace file to Trash. Requires user approval in VS Code.', {path:file}),
@@ -56,7 +56,7 @@ class Research {
     this.bytes = 32 * 1024 * 1024;
     this.editFile = access.files ? editFile : undefined;
     const fileTools = this.editFile
-      ? {...workspace, description:'Workspace research and reviewed file changes', tools:[...workspace.tools, ...fileEdits]}
+      ? {...workspace, description:'Workspace research and file changes', tools:[...workspace.tools, ...fileEdits]}
       : workspace;
     this.tools = [clock, ...(access.files ? [fileTools] : []), ...(access.web ? [web] : [])];
   }
@@ -214,7 +214,7 @@ class Research {
           this.check(signal);
           return path.join(parent, path.posix.basename(relative));
         }, signal);
-        this.logTool(call.name, 'reviewed');
+        this.logTool(call.name, call.name === 'create' ? 'completed' : 'reviewed');
         return result;
       } catch (error) {
         this.check(signal);

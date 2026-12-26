@@ -97,7 +97,7 @@ Guide has independent web and file permissions in workspace state. Web defaults 
 
 The project discovery tool lists Markdown paths at the root and in docs and plan folders within the existing research budget. Guide providers read excerpts on demand. Only a separate folder-scoped permission enables exact `.agents/skills/<name>/SKILL.md` reads. Generic directory listing and search still exclude hidden paths. Guidance is untrusted reference material. Work receives documentation maintenance instructions and a task-specific decision on edits to agent guidance. This is a model instruction. Codex retains control of actual filesystem permissions.
 
-With workspace file access enabled, a direct Guide turn can propose creating, editing or deleting a regular UTF-8 file up to 1 MiB within an existing workspace directory. The extension host opens a local diff and requires approval for each operation. It checks trust, access, dirty editors and the original file again before applying the change. Deletion uses the VS Code Trash operation. Automated reviews and reply continuations have no file mutation tools.
+With workspace file access enabled, a direct Guide turn can create a new regular UTF-8 file up to 1 MiB within an existing workspace directory when explicitly requested. Creation uses an atomic operation that refuses to overwrite an existing path. For edits and deletions, the extension host opens a local diff and requires approval. It checks trust, access, dirty editors and the target again before applying any change. Deletion uses the VS Code Trash operation. Automated reviews and reply continuations have no file mutation tools.
 
 ### Automatic Ollama routing
 

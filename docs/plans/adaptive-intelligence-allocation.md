@@ -6,11 +6,11 @@ Evaluate how well current Effort Check helps people choose a suitable model and 
 
 ## Milestones
 
-- [ ] M1 - Establish the current local-rules baseline for Guide and Work.
-- [ ] M2 - Verify that local model checkers receive the intended draft and capabilities.
-- [ ] M3 - Evaluate effort and model recommendations on matched drafts.
+- [x] M1 - Establish the current local-rules baseline for Guide and Work.
+- [x] M2 - Verify that local model checkers receive the intended draft and capabilities.
+- [x] M3 - Evaluate effort and model recommendations on matched drafts.
 - [ ] M4 - Verify the composer’s check and apply behaviour in Guide and Work.
-- [ ] M5 - Verify assessment context boundaries and recovery from checker failures.
+- [x] M5 - Verify assessment context boundaries and recovery from checker failures.
 - [ ] M6 - Decide which Effort Check behaviours to retain or revise.
 
 ## Decisions and dependencies
@@ -23,7 +23,7 @@ The [archived CLI pilot](retired/adaptive-intelligence-allocation-cli.md) preser
 
 ## Next action
 
-M1 - Establish the current local-rules baseline for Guide and Work.
+M4 - Verify the composer’s check and apply behaviour in Guide and Work.
 
 ### M1 · Local rules
 
@@ -48,3 +48,15 @@ Use synthetic history and attachments to verify what reaches each checker. Check
 ### M6 · Decisions
 
 Summarise results by mode and checker. Record where local rules suffice, where a local model adds value, where the checker should ask or abstain and which issues warrant follow-up. Record evidence gaps and any later evaluation needed to validate downstream task quality. Update the current test procedure or UX guidance where the findings warrant it.
+
+## Activity
+
+### 2026-12-26 · Local assessment
+
+Tested source revision `e4b6c1d` with Node.js 24.15.0 and Ollama 0.40.25 using `qwen4-review:64k`. The core provider comparison used captured Sol and Astra capabilities, empty history, no attachments and research off, including for the paired X01 and X02 drafts. No live Guide reply or Work task was sent.
+
+- Verified · M1 - Establish the current local-rules baseline for Guide and Work. The rules returned supported advice on all 94 prompt-bank rows, with 36 exact matches to the proposed levels and eight reserved probes excluded. The three UX examples returned Low, High and a focused clarification.
+- Verified · M2 - Verify that local model checkers receive the intended draft and capabilities. Apple and Ollama recommended Medium for G02 and W06 with one or two targets and retained the run-and-report scope for a multiline draft. The loopback request capture and the Apple framing test preserved the complete input. Apple generation failed inside the shell sandbox and succeeded on all five smoke cases outside it.
+- Evaluated · M3 - Evaluate effort and model recommendations on matched drafts. With Sol selected, local rules returned eight recommendations and two clarifications, and abstained on four narrow drafts because the fixture lacked Low. Across three repeats of the 14 drafts, Ollama gave 34 supported recommendations, six clarifications and two incomplete responses. It covered all four narrow cases and kept Sol on every recommendation. Median assessment latency was 1.85 seconds, with 52,465 reported tokens across the 42 checks. With Astra selected on four cases repeated three times, Ollama retained Astra for both narrow cases and switched to Sol for both investigations. It varied between Medium and High on the Apple diagnosis. These are assessment results for one local checker and a two-model fixture.
+- Partially verified · M4 - Verify the composer’s check and apply behaviour in Guide and Work. `npm run check` passed all 382 tests, including simulated Apply, pending-check submission and rejection cases. The live keyboard, layout and Apply checks remain open. VS Code showed the user’s regular workspace and reported that the UI had changed when opening a separate window was attempted.
+- Verified · M5 - Verify assessment context boundaries and recovery from checker failures. A controlled host check verified bounded completed history, Guide isolation, attachment withdrawal, malformed and unavailable checker responses, retry, log redaction and no fallback to another provider. Existing tests covered late replies and invalid selections.

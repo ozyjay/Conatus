@@ -64,7 +64,7 @@ function createGuideFileEdits(vscode, context) {
       scheme:'conatus-file-preview', path:'/' + id + '/' + side + '/' + path.basename(target),
     });
     const left = preview('before'), right = preview('after');
-    const action = name === 'delete' ? 'Move to Trash' : name === 'create' ? 'Create file' : 'Apply edit';
+    const action = name === 'delete' ? 'Move to Trash' : 'Apply edit';
     const choice = {label:action, detail:target};
     const cancellation = new vscode.CancellationTokenSource();
     const abort = () => cancellation.cancel();
@@ -99,11 +99,14 @@ function createGuideFileEdits(vscode, context) {
     const after = name === 'create' ? args.content : name === 'update' ? replacement(before, args.old_text, args.new_text) : '';
     if (typeof after !== 'string' || after.includes('\0') || Buffer.byteLength(after) > maxBytes) throw new GuideFileEditError(blocked);
     if (name === 'update' && before === after) return 'The file already has the requested content.';
-    if (!await review(name, target, before, after, signal)) return 'The user did not approve this file change.';
+    if (name !== 'create' && !await review(name, target, before, after, signal)) {
+      return 'The user did not approve this file change.';
+    }
 
     async function verify() {
       if (await resolve() !== target) throw new GuideFileEditError('The workspace path changed. Review a new proposal.');
       const current = await snapshot(target);
+      if (name === 'create' && current) throw new GuideFileEditError('This file already exists.');
       if (await resolve() !== target || current?.text !== original?.text ||
           current?.stat.ino !== original?.stat.ino || current?.stat.dev !== original?.stat.dev ||
           current?.stat.ctimeMs !== original?.stat.ctimeMs) {

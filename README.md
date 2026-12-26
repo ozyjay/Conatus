@@ -22,7 +22,7 @@ Guide and Work can run at the same time. Each busy mode gets a subtle running in
 
 Paste a screenshot into the message field in either mode. You can preview or remove it before sending and add text if you like. The selected model must support images. Cona accepts up to four PNG, JPEG or WebP images totalling 5 MiB per message.
 
-To create, edit or delete a text file in Guide, enable **Settings → Guide → Workspace files**, then ask Guide for the change. Review the diff in VS Code and approve it to apply the change. Deletion moves the file to Trash.
+To create, edit or delete a text file in Guide, enable **Settings → Guide → Workspace files**, then ask Guide for the change. Guide creates new files directly. To edit an existing file or move it to Trash, review the diff and approve the change in VS Code.
 
 ## Get started
 

@@ -53,9 +53,10 @@ async function fixture(t) {
   };
 }
 
-test('Guide can propose and apply create, update and Trash through workspace tools', async t => {
-  const {root,research,controller,execute,previews,trash} = await fixture(t);
+test('Guide creates files directly and reviews updates and moves to Trash', async t => {
+  const {root,research,controller,execute,previews,trash,respond} = await fixture(t);
   const file = path.join(root,'plan.md');
+  respond(() => assert.fail('Creation must not open a review prompt.'));
   let requests = 0;
   const reply = await researchReply(async params => {
     assert.ok(params.tools.some(tool => tool.name === 'workspace_create'));
@@ -67,14 +68,17 @@ test('Guide can propose and apply create, update and Trash through workspace too
     return {text:'Created the plan.',output:[]};
   },{input:[]},research,controller.signal,() => {},() => {});
   assert.equal(reply,'Created the plan.');
+  assert.equal(await execute('create',{path:'plan.md',content:'Replacement'}),'This file already exists.');
   assert.equal(await fs.readFile(file,'utf8'),'# Plan\r\nNext\r\n');
+  assert.deepEqual(previews,[]);
 
+  respond(async () => true);
   assert.equal(await execute('update',{path:'plan.md',old_text:'# Plan\nNext',new_text:'# Plan\nDone'}),'Updated the file.');
   assert.equal(await fs.readFile(file,'utf8'),'# Plan\r\nDone\r\n');
   assert.equal(await execute('delete',{path:'plan.md'}),'Moved the file to Trash.');
   await assert.rejects(fs.stat(file),{code:'ENOENT'});
   assert.deepEqual(trash,[{recursive:false,useTrash:true}]);
-  assert.deepEqual(previews,[['','# Plan\r\nNext\r\n'],['# Plan\r\nNext\r\n','# Plan\r\nDone\r\n'],['# Plan\r\nDone\r\n','']]);
+  assert.deepEqual(previews,[['# Plan\r\nNext\r\n','# Plan\r\nDone\r\n'],['# Plan\r\nDone\r\n','']]);
 });
 
 test('Guide respects a declined proposal and rechecks file changes, editor state and cancellation', async t => {

@@ -23,6 +23,8 @@
 
 ### Changed
 
+- Guide creates new files directly when asked with Workspace files enabled. Editing an existing file or moving it to Trash still requires approval.
+
 - Moved Usage to an icon button beside Settings in the header. It stays there when the report opens and closes.
 
 - Replaced the Guide and Work labels in the composer with icons and kept the names in tooltips and screen reader labels.
