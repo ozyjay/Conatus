@@ -30,11 +30,13 @@ const svg = name => document.createElementNS('http://www.w3.org/2000/svg',name);
 function rowFor(name) {
   const row = document.createElement('div');
   row.className = 'rate-row';
-  row.title = 'Estimated reply speed in tokens per second. The first number covers the last second. The second is the 10-second average.';
+  const tooltip = 'Estimated reply speed in tokens per second. The first number covers the last second. The second is the 10-second average.';
   const label = document.createElement('strong');
   label.textContent = name;
   const current = document.createElement('span');
   const average = document.createElement('span');
+  current.title = tooltip;
+  average.title = tooltip;
   const total = document.createElement('span');
   const chart = svg('svg');
   chart.setAttribute('viewBox','0 0 300 40');

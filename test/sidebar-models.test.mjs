@@ -1357,6 +1357,7 @@ test('live usage is optional, follows concurrent streams and stops with the last
   assert.deepEqual(messages.at(-1),{type:'composerPreference',key:'liveUsage',value:'text'});
   assert.ok(!panel.hidden);
   assert.match(panel.textContent,/Guide≈0.0 tok\/s10s avg 0.0/);
+  assert.deepEqual([...panel.querySelectorAll('[title]')].map(node => node.textContent), ['≈0.0 tok/s','10s avg 0.0']);
   assert.equal(panel.querySelector('svg')?.getAttribute('display'),'none');
   stream('codexState','');
   stream('codexState','Generated code');
