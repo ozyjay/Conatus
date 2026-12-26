@@ -97,6 +97,11 @@ byId('usage-settings').onclick = () => {
 };
 const rates = liveRates(byId('live-rates'));
 const liveUsage = byId('liveUsage');
+const workActions = byId('workActions');
+workActions.onchange = () => {
+  savePreference('workActions', workActions.value);
+  renderConversation();
+};
 function setLiveUsage(value) {
   liveUsage.value = ['text','graph'].includes(value) ? value : 'off';
   rates.configure(liveUsage.value, sessions.chat, sessions.codex);
@@ -205,7 +210,7 @@ const timeline = createConversation({composer, handover, research, draftField, p
   isPending:() => !!composer.pendingSubmission, post:message => vscode.postMessage(message)});
 function renderConversation() {
   const { chat, codex } = sessions;
-  timeline.renderConversation({chat, codex});
+  timeline.renderConversation({chat, codex, workActions:workActions.value});
 }
 
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
@@ -553,6 +558,8 @@ window.addEventListener('message', ({ data }) => {
     responseLength.value = preferences.responseLength ?? 'balanced';
     sessions.refreshPreferences();
     setLiveUsage(preferences.liveUsage);
+    workActions.value = ['inline','hidden'].includes(preferences.workActions) ? preferences.workActions : 'grouped';
+    renderConversation();
     handover.request('sync');
     vscode.postMessage({ type: 'assessmentSync' });
     vscode.postMessage({ type: 'codexSync' });

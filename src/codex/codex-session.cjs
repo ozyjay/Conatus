@@ -15,6 +15,11 @@ const {diagnosticProfile} = require('../providers/local-routing.cjs');
 const supportedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const supportsEffort = (model, effort) => model.efforts.length ? model.efforts.includes(effort) : effort === '';
 const activityTypes = new Set(['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall']);
+const itemLabels = {
+  reasoning: 'Thinking…', agentMessage: 'Writing a response…',
+  commandExecution: 'Running a command…', fileChange: 'Editing files…',
+  mcpToolCall: 'Using a tool…', webSearch: 'Searching the web…',
+};
 
 function displayPath(file, directories) {
   if (!path.isAbsolute(file)) return file;
@@ -120,6 +125,9 @@ class CodexSession {
   }
 
   snapshot() {
+    const threadReasoningTokens = this.active?.tokens?.reasoningOutputTokens;
+    const reasoningTokens = this.active ? difference(this.active.baseline, this.active.tokens)?.reasoning
+      : this.lastReasoning?.id === this.entries.at(-1)?.id ? this.lastReasoning?.count : undefined;
     return {
       type: 'codexState', threadId:this.threadId,
       ...this.conversationInfo?.(),
@@ -137,6 +145,8 @@ class CodexSession {
       busy: !!this.active,
       stopping: !!this.active?.cancelled,
       taskStatus: this.active?.cancelled ? 'Stopping…' : this.active?.taskStatus ?? '',
+      reasoningTokens,
+      threadReasoningTokens: reasoningTokens === undefined ? threadReasoningTokens : undefined,
     };
   }
 
@@ -468,7 +478,9 @@ class CodexSession {
     }
     if (!active.turnId) return;
     if (method === 'thread/tokenUsage/updated') {
+      const previous = active.tokens?.reasoningOutputTokens;
       active.tokens = params.tokenUsage?.total;
+      if (previous !== active.tokens?.reasoningOutputTokens) this.onChange();
       return;
     }
     if (method === 'error') {
@@ -479,14 +491,8 @@ class CodexSession {
       } else this.setTaskStatus(active, 'Codex reported an error. Waiting for the task to finish…');
       return;
     }
-    if (method === 'item/started') {
-      const labels = {
-        reasoning: 'Thinking…', agentMessage: 'Writing a response…',
-        commandExecution: 'Running a command…', fileChange: 'Editing files…',
-        mcpToolCall: 'Using a tool…', webSearch: 'Searching the web…',
-      };
-      this.setTaskStatus(active, labels[params.item?.type] ?? 'Working…');
-    }
+    const itemLabel = itemLabels[params.item?.type];
+    if (method === 'item/started') this.setTaskStatus(active, itemLabel ?? 'Working…');
     if (method === 'item/reasoning/summaryTextDelta') {
       this.setTaskStatus(active, 'Thinking…');
     }
@@ -494,6 +500,10 @@ class CodexSession {
       if (method === 'item/started') active.approvalItems.set(params.item.id, params.item);
       else active.approvalItems.delete(params.item.id);
       this.recordActivity(active, params.item, method === 'item/started');
+      if (method === 'item/completed' && active.taskStatus === itemLabel) {
+        const running = [...active.approvalItems.values()].at(-1);
+        active.taskStatus = itemLabels[running?.type] ?? 'Working…';
+      }
       this.onChange();
     } else if (method === 'item/agentMessage/delta') {
       active.parts.set(params.itemId, (active.parts.get(params.itemId) ?? '') + params.delta);
@@ -506,7 +516,7 @@ class CodexSession {
     }
   }
 
-  recordActivity(active, item, starting = false) {
+  recordActivity(active, item, starting = false, afterReply = active.parts.size) {
     const command = item.type === 'commandExecution';
     const directories = this.activityDirectories;
     const tool = item.type === 'webSearch' || item.type === 'mcpToolCall';
@@ -514,8 +524,11 @@ class CodexSession {
       const file = displayPath(change.path, directories);
       return change.kind.move_path ? file + ' → ' + displayPath(change.kind.move_path, directories) : file;
     });
+    const activities = active.entry.activities;
+    const index = activities.findIndex(previous => previous.id === item.id);
     const activity = {
       id: item.id,
+      afterReply: activities[index]?.afterReply ?? afterReply,
       kind: tool ? 'tool' : command ? 'command' : 'files',
       status: item.status ?? (starting ? 'inProgress' : 'completed'),
       lines,
@@ -525,18 +538,21 @@ class CodexSession {
       }),
       exitCode: command ? item.exitCode : null,
     };
-    const activities = active.entry.activities;
-    const index = activities.findIndex(previous => previous.id === item.id);
     if (index === -1) activities.push(activity);
     else activities[index] = activity;
   }
 
   applyItems(active, turn) {
+    if (!turn.items?.length && !active.parts.size) return;
+    let replyParts = 0;
     for (const item of turn.items ?? []) {
-      if (item.type === 'agentMessage') active.parts.set(item.id, item.text);
-      if (activityTypes.has(item.type)) this.recordActivity(active, item);
+      if (item.type === 'agentMessage') {
+        active.parts.set(item.id, item.text);
+        replyParts++;
+      }
+      if (activityTypes.has(item.type)) this.recordActivity(active, item, false, replyParts);
     }
-    active.entry.reply = [...active.parts.values()].join('\n\n');
+    this.syncReply(active);
   }
 
   settleEntry(entry, status, error) {
@@ -561,8 +577,15 @@ class CodexSession {
     this.finish(active, turn.status, turn.error?.message);
   }
 
+  syncReply(active) {
+    const parts = [...active.parts.values()];
+    active.entry.reply = parts.join('\n\n');
+    let end = -2;
+    active.entry.replyBreaks = parts.map(part => end += part.length + 2);
+  }
+
   updateReply(active) {
-    active.entry.reply = [...active.parts.values()].join('\n\n');
+    this.syncReply(active);
     active.taskStatus = 'Writing a response…';
     this.onChange();
   }
@@ -588,6 +611,8 @@ class CodexSession {
         (this.model ? 'Review the selected model before retrying.' : 'Reconnect to check available models.');
     }
     if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
+    const usage = difference(active.baseline,active.tokens);
+    this.lastReasoning = {id:active.entry.id,count:usage?.reasoning};
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
     this.metrics?.record('codex', {
@@ -598,7 +623,7 @@ class CodexSession {
       applied:active.task?.applied ?? active.options?.applied,
       toolCalls:active.entry.activities.length, verification:verificationEvidence(active.entry).outcome,
       ...activityCounts(active.entry),
-      usage:[difference(active.baseline,active.tokens)],
+      usage:[usage],
     });
     // A journalled terminal result has one writer. The coordinator checkpoints it
     // before replacing the saved exchange and advancing the handover link.
@@ -665,6 +690,7 @@ class CodexSession {
   restoreConversation(record) {
     if (this.active) return;
     this.tokenTotal = undefined;
+    this.lastReasoning = undefined;
     this.threadId = record?.threadId;
     this.threadCwd = record?.cwd;
     this.threadLoaded = false;

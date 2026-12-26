@@ -183,18 +183,21 @@ test('tool activity updates in place and stays scoped to the active turn', () =>
   session.notify('turn/started', { threadId: 'thread', turn: { id: 'turn' } });
   session.notify('item/started', { ...event, turnId: 'old-turn', item: command });
   assert.deepEqual(session.snapshot().entries[0].activities, []);
+  session.notify('item/agentMessage/delta', { ...event, itemId:'intro', delta:'Checking tests.' });
   session.notify('item/started', { ...event, item: command });
   session.notify('item/completed', { ...event, item: { ...command, status: 'failed', exitCode: 1 } });
   session.notify('item/started', { ...event, item: changedFile });
+  session.notify('item/agentMessage/delta', { ...event, itemId:'result', delta:'Found a failure.' });
   session.notify('turn/completed', { threadId: 'thread', turn: { id: 'turn', status: 'interrupted' } });
 
   assert.deepEqual(session.snapshot().entries[0].activities, [
-    { id: 'command', kind: 'command', status: 'failed', lines: ['npm test'], exitCode: 1 },
+    { id: 'command', afterReply:1, kind: 'command', status: 'failed', lines: ['npm test'], exitCode: 1 },
     {
-      id: 'patch', kind: 'files', status: 'interrupted',
+      id: 'patch', afterReply:1, kind: 'files', status: 'interrupted',
       lines: ['old name.js → new name.js'], exitCode: null,
     },
   ]);
+  assert.deepEqual(session.snapshot().entries[0].replyBreaks, [15,33]);
 });
 
 test('a restored Codex conversation resumes its original thread before sending', async () => {

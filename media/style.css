@@ -1131,6 +1131,12 @@ select {
 .rate-row strong { margin-right: auto; }
 .rate-row span { color: var(--accent); }
 .rate-row span + span { color: var(--muted); }
+.rate-row .rate-status { color: var(--muted); }
+.rate-row .rate-response { color: var(--accent); }
+.rate-row .rate-reasoning { color: var(--vscode-charts-yellow, var(--text)); }
+.rate-reasoning-point { fill: var(--vscode-charts-yellow, var(--text)); }
+.rate-row .rate-tool-key { color: var(--vscode-charts-blue, var(--accent)); }
+.rate-tool-band { fill: none; stroke: var(--vscode-charts-blue, var(--accent)); stroke-width: 3; }
 .rate-row svg {
   width: 100%;
   height: 36px;
@@ -1139,4 +1145,4 @@ select {
   border-radius: 4px;
 }
 .rate-row polyline { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.rate-row polyline + polyline { stroke: var(--muted); stroke-dasharray: 4 3; }
+.rate-row .rate-reasoning-line { stroke: var(--vscode-charts-yellow, var(--text)); stroke-dasharray: 4 3; }

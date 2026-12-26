@@ -72,7 +72,10 @@ test('overlapping work counts once and totals distinguish partial and missing co
 
 test('an observed thread counts cumulative updates once and ignores stale turns', async () => {
   const {CodexSession} = await import('../src/codex/codex-session.cjs');
-  const session = new CodexSession({canUseWorkspace:()=>true,onChange(){}});
+  const published = [];
+  const session = new CodexSession({canUseWorkspace:()=>true,onChange(){
+    published.push(session.snapshot().reasoningTokens);
+  }});
   const metrics = new Metrics({get:()=>undefined},()=>{},assert.fail);
   session.metrics = metrics;
   session.model = model;
@@ -83,16 +86,22 @@ test('an observed thread counts cumulative updates once and ignores stale turns'
     return {turn:{id:String(++n),status:'inProgress'}};
   }};
   const notify = (turnId,tokens) => session.notify('thread/tokenUsage/updated',{threadId:'thread',turnId,
-    tokenUsage:{total:{inputTokens:tokens,outputTokens:tokens,totalTokens:tokens*2,cachedInputTokens:0,reasoningOutputTokens:0}}});
+    tokenUsage:{total:{inputTokens:tokens,outputTokens:tokens,totalTokens:tokens*2,cachedInputTokens:0,reasoningOutputTokens:tokens/2}}});
   for (const turnId of ['1','2']) {
     assert.equal(session.send('Test','medium'),true);
     await new Promise(setImmediate);
+    assert.equal(session.snapshot().reasoningTokens,undefined);
+    const beforeUsage = published.length;
     notify(turnId,Number(turnId)*10);
     notify(turnId,Number(turnId)*10);
     notify('unrelated',500);
+    assert.deepEqual(published.slice(beforeUsage),[5]);
     session.notify('turn/completed',{threadId:'thread',turn:{id:turnId,status:'completed',items:[]}});
   }
   assert.deepEqual(metrics.rows.map(r=>r.total),[20,20]);
+  assert.equal(session.snapshot().reasoningTokens,5);
+  session.newConversation();
+  assert.equal(session.snapshot().reasoningTokens,undefined);
 });
 
 test('storage failures leave measurement and conversation processing available', async () => {

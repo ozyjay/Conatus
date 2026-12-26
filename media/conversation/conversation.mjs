@@ -22,14 +22,25 @@ const starterDrafts = {
   ],
 };
 
-function renderActivity(details, activities) {
+function renderActivity(details, activities, inline = false) {
   details.hidden = !activities.length;
   if (details.hidden) return;
   const summary = details.querySelector('summary');
   const list = details.querySelector('.activity-items');
   const inProgress = activities.filter(activity => activity.status === 'inProgress').length;
   const count = activities.length + (activities.length === 1 ? ' action' : ' actions');
-  const summaryText = inProgress ? count + ' · ' + inProgress + ' in progress' : count;
+  const outcomes = inline ? ['failed','declined','interrupted','incomplete'].flatMap(status => {
+    const number = activities.filter(activity => activity.status === status).length;
+    return number ? [number + ' ' + activityStatuses[status].toLowerCase()] : [];
+  }) : [];
+  const kinds = inline ? [['command','command'],['files','file change'],['tool','tool call']].flatMap(([kind,label]) => {
+    const number = activities.filter(activity => activity.kind === kind).length;
+    return number ? [number + ' ' + label + (number === 1 ? '' : 's')] : [];
+  }) : [];
+  const current = inline && activities.findLast(activity => activity.status === 'inProgress')?.lines[0];
+  const summaryText = [kinds.join(', ') || count, inProgress && inProgress + ' in progress', ...outcomes,
+    current && (current.length > 90 ? current.slice(0, 89) + '…' : current)]
+    .filter(Boolean).join(' · ');
   if (summary.textContent !== summaryText) summary.textContent = summaryText;
 
   for (const [index, activity] of activities.entries()) {
@@ -48,6 +59,67 @@ function renderActivity(details, activities) {
     if (row.firstElementChild.textContent !== label) row.firstElementChild.textContent = label;
     if (row.lastElementChild.textContent !== text) row.lastElementChild.textContent = text;
   }
+  while (list.children.length > activities.length) list.lastElementChild.remove();
+}
+
+function renderTurnContent(item, entry, actionDisplay) {
+  const grouped = item.querySelector('.turn-activity');
+  const flatReply = item.querySelector('.turn-reply');
+  const inline = item.querySelector('.turn-inline');
+  const reply = entry.reply ?? '';
+  const streaming = entry.status === 'inProgress';
+  const breaks = entry.replyBreaks ?? [];
+  const activities = entry.activities ?? [];
+  const canInterleave = activities.length > 0 && (breaks.at(-1) ?? 0) === reply.length &&
+    activities.every(activity => Number.isSafeInteger(activity.afterReply) &&
+      activity.afterReply >= 0 && activity.afterReply <= breaks.length);
+  const showInline = actionDisplay === 'inline' && canInterleave;
+  inline.hidden = !showInline;
+  renderActivity(grouped, actionDisplay === 'hidden' || showInline ? [] : activities);
+  if (!showInline) {
+    renderReply(flatReply, entry.reviewTask && streaming ? 'Reviewing progress…' : reply, streaming);
+    return;
+  }
+  renderReply(flatReply);
+
+  const byPosition = new Map();
+  for (const activity of activities) {
+    const position = activity.afterReply;
+    if (!byPosition.has(position)) byPosition.set(position, []);
+    byPosition.get(position).push(activity);
+  }
+  const existing = new Map([...inline.children].map(node => [node.getAttribute('data-block'),node]));
+  let index = 0;
+  function block(key, make) {
+    const node = existing.get(key) ?? make();
+    existing.delete(key);
+    node.setAttribute('data-block', key);
+    if (inline.children[index] !== node) inline.insertBefore(node, inline.children[index] ?? null);
+    index++;
+    return node;
+  }
+  for (let position = 0; position <= breaks.length; position++) {
+    const actions = byPosition.get(position);
+    if (actions) {
+      const disclosure = block('actions-' + position, () => {
+        const node = grouped.cloneNode(true);
+        node.removeAttribute('open');
+        node.querySelector('ol').replaceChildren();
+        return node;
+      });
+      renderActivity(disclosure, actions, true);
+    }
+    if (position < breaks.length) {
+      const start = position === 0 ? 0 : breaks[position - 1] + 2;
+      const body = block('reply-' + position, () => {
+        const node = document.createElement('div');
+        node.className = 'turn-reply';
+        return node;
+      });
+      renderReply(body, reply.slice(start, breaks[position]), streaming);
+    }
+  }
+  for (const node of existing.values()) node.remove();
 }
 
 export function createConversation({composer, handover, research, draftField, persist, isPending, post, switchMode}) {
@@ -97,7 +169,7 @@ export function createConversation({composer, handover, research, draftField, pe
     starters.hidden = !!composer.draft.trim() || !!composer.images.length;
   }
 
-  function renderConversation({chat, codex}) {
+  function renderConversation({chat, codex, workActions}) {
     const isCodex = composer.mode === 'codex';
     const entries = [
       ...chat.entries.map((entry, index) => ({entry, index, work:false, startedAt:entry.startedAt ?? chat.firstAt ?? 0})),
@@ -176,8 +248,7 @@ export function createConversation({composer, handover, research, draftField, pe
       const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
       const label = [work ? 'Work' : 'Guide', phase, model, effort, effort && entry.fallback && 'Fallback effort'].filter(Boolean).join(' · ');
       if (metadata.textContent !== label) metadata.textContent = label;
-      renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
-      renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');
+      renderTurnContent(item, entry, work ? workActions : 'grouped');
       if (!work) research.result(item.querySelector('.research-result'), entry, index, chat, codex);
       const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
       if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';

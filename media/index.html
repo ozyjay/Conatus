@@ -116,7 +116,7 @@
       <button id="follow-active" class="follow primary" type="button" aria-controls="conversation" hidden>↓ Resume auto-scroll</button>
     </div>
   </div>
-  <section id="live-rates" aria-label="Estimated output speed" hidden></section>
+  <section id="live-rates" aria-label="Live activity and usage" hidden></section>
   <p id="handover-notice" role="status" hidden></p>
   <form id="composer" aria-label="Composer">
     <button type="button" id="unlink-correction" hidden>Linked correction · Remove</button>
@@ -202,6 +202,7 @@
           <ol class="activity-items"></ol>
         </details>
         <div class="turn-reply" hidden></div>
+        <div class="turn-inline" hidden></div>
         <div class="research-result" hidden></div>
         <p class="turn-error" hidden></p>
         <button class="restore-draft" type="button" hidden>Restore draft</button>
@@ -319,6 +320,14 @@
         <button id="refresh-work-models" type="button">Refresh models</button>
         <span id="work-refresh-status" role="status"></span>
         <button id="work-reset-draft-model" type="button" hidden>Use saved model and effort</button>
+        <label class="model-field">Work actions
+          <select id="workActions" aria-describedby="work-actions-description">
+            <option value="grouped">Grouped above response</option>
+            <option value="inline">Inline with progress updates</option>
+            <option value="hidden">Hidden</option>
+          </select>
+        </label>
+        <p id="work-actions-description">Choose where commands, tools and file changes appear in Work replies.</p>
       </details>
       <details>
         <summary id="assessment-source">Effort Check · Local</summary>
@@ -365,7 +374,7 @@
             <option value="graph">Graph</option>
           </select>
         </label>
-        <p id="rate-description">Estimated reply speed and token count.</p>
+        <p id="rate-description">Estimated reply speed and token counts. Graph plots visible reply tokens and reported reasoning tokens for Guide and Work.</p>
         <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
         <p>No conversation text. Turning this off deletes saved metrics.</p>
         <button id="clear-usage">Clear metrics</button>

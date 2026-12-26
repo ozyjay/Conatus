@@ -166,6 +166,7 @@ class ChatSession {
       conversationRevision: this.conversationRevision,
       busy: !!this.active,
       stopping: !!this.active?.signal.aborted,
+      reasoningTokens: this.entries.at(-1)?.id === this.usageEntryId ? this.reasoningTokens : undefined,
     };
   }
 
@@ -243,6 +244,8 @@ class ChatSession {
     }
     const controller = new AbortController();
     this.active = controller;
+    this.usageEntryId = entry.id;
+    this.reasoningTokens = undefined;
     this.attempt++;
     const continuationRevision = continuing ? this.historyRevision : undefined;
     this.onSave({ entries: this.entries }, continuationRevision);
@@ -314,7 +317,13 @@ class ChatSession {
         if (signal.aborted || this.active !== controller) return;
         entry.reply += delta;
         this.#scheduleStreamUpdate();
-      }, research, u => usage.push(u), review);
+      }, research, u => {
+        if (signal.aborted || this.active !== controller) return;
+        usage.push(u);
+        this.reasoningTokens = usage.every(item => Number.isSafeInteger(item?.reasoning) && item.reasoning >= 0)
+          ? usage.reduce((total, item) => total + item.reasoning, 0) : undefined;
+        this.#scheduleStreamUpdate();
+      }, review);
       signal.throwIfAborted();
       if (research?.publicSearchOutcome === 'empty') entry.searchNotice = searchEmpty;
       if (research?.publicSearchOutcome === 'rejected') entry.searchNotice = searchNotRun;
@@ -411,6 +420,8 @@ class ChatSession {
     if (this.active) return;
     this.resetAccess(record ? 'conversation restored' : 'new conversation');
     this.entries = record?.entries ?? [];
+    this.usageEntryId = undefined;
+    this.reasoningTokens = undefined;
     this.#recentImages = undefined;
     this.historyRevision++;
     this.attempt++;

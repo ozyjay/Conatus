@@ -160,6 +160,7 @@ test('Work approval shows the full command and sends exactly one direct decision
   receive({type:'workRequest',request:{id:'approval-id',kind:'approval',title:'Allow this command?',sections:[
     {label:'Reason',text:'Review this <command>.'},{label:'Command',text:command,code:true},
   ],options:[{label:'Decline',decision:'decline'},{label:'Allow once',decision:'accept'},
+    {label:'Allow for this session',decision:'acceptForSession',detail:'Remember this approval until the Codex session ends.'},
     {label:'Always allow this command pattern',decision:'persistCommand',advanced:true,
       detail:'Saves this command prefix in Codex for future sessions.',rule:'"xcodebuild" "-list"'}]}});
   const card = element('work-request');
@@ -169,12 +170,14 @@ test('Work approval shows the full command and sends exactly one direct decision
   const more = card.querySelector('details');
   assert.equal(more?.open,false);
   assert.equal(more?.querySelector('pre')?.textContent,'"xcodebuild" "-list"');
-  const allow = [...card.querySelectorAll('button')].find(button=>button.textContent==='Allow once');
-  assert.ok(allow);
+  const buttons = [...element('work-request-actions').querySelectorAll('button')];
+  assert.deepEqual(buttons.map(button => button.textContent), ['Decline','Allow once','Allow for this session']);
+  const allow = buttons[2];
+  assert.equal(allow.title,'Remember this approval until the Codex session ends.');
   allow.click();
   allow.click();
   assert.deepEqual(messages.filter(message=>message.type==='workRequestResponse'),[
-    {type:'workRequestResponse',id:'approval-id',response:{decision:'accept'}},
+    {type:'workRequestResponse',id:'approval-id',response:{decision:'acceptForSession'}},
   ]);
   receive({type:'workRequest',request:null});
   assert.equal(card.hidden,true);
@@ -1427,39 +1430,92 @@ test('a pending attachment is visible only in its destination across instant swi
   assert.equal(element('attachment').hidden,false);
 });
 
-test('live usage is optional, follows concurrent streams and stops with the last reply',async t => {
+test('live usage plots both token counts and briefly keeps the completed graphs',async t => {
   const {element,receive,messages,change,sol} = await openSidebar(t);
   const select = element('liveUsage');
   const panel = element('live-rates');
-  const stream = (type,reply,busy=true) => receive({type,model:sol,busy,
-    entries:[{id:type,draft:'test',status:busy ? 'inProgress' : 'completed',reply}]});
+  let now = 1000;
+  let tick = () => {};
+  t.mock.method(performance,'now',() => now);
+  t.mock.method(window,'setInterval',callback => { tick = callback; return 1; });
+  const stream = (type,reply,busy=true,reasoningTokens) => receive({type,model:sol,busy,
+    ...(type === 'codexState' && busy && {taskStatus:'Running a command…',reasoningTokens:21}),
+    ...(reasoningTokens !== undefined && {reasoningTokens}),
+    entries:[{id:type,draft:'test',status:busy ? 'inProgress' : 'completed',reply,
+      activities:type === 'codexState' && busy ? [{id:'cmd',kind:'command',status:'inProgress',lines:['npm test']}] : []}]});
   stream('chatState','Existing response');
   assert.equal(select.value,'off');
   assert.ok(panel.hidden);
   change(select,'text');
   assert.deepEqual(messages.at(-1),{type:'composerPreference',key:'liveUsage',value:'text'});
   assert.ok(!panel.hidden);
-  assert.match(panel.textContent,/Guide≈0.0 tok\/s10s avg 0.0/);
-  assert.deepEqual([...panel.querySelectorAll('[title]')].map(node => node.textContent), ['≈0.0 tok/s','10s avg 0.0']);
+  assert.match(panel.textContent,/≈0.0 tok\/s10s avg 0.0/);
+  assert.equal(panel.querySelector('.rate-reasoning')?.hasAttribute('hidden'),true);
   assert.equal(panel.querySelector('svg')?.getAttribute('display'),'none');
   stream('codexState','');
   stream('codexState','Generated code');
   assert.equal(panel.childElementCount,2);
+  now += 500;
   change(select,'graph');
   assert.equal(panel.querySelectorAll('svg[display="block"]').length,2);
   assert.equal(panel.querySelectorAll('polyline').length,4);
-  assert.match(panel.textContent,/Work≈[1-9]/);
-  assert.match(panel.textContent,/≈4 reply tokens/);
-  stream('chatState','Finished',false);
-  assert.equal(panel.childElementCount,1);
-  assert.doesNotMatch(panel.textContent,/Guide/);
-  stream('codexState','Stopped',false);
+  assert.match(panel.textContent,/WorkRunning a command…Tool activity≈4 reply tokens21 reasoning tokens/);
+  assert.match(panel.querySelector('path.rate-tool-band')?.getAttribute('d') ?? '',/^M/);
+  const [guide,work] = panel.querySelectorAll('.rate-row');
+  assert.equal(guide.querySelector('.rate-reasoning-line')?.getAttribute('points'),'');
+  assert.ok(work.querySelector('.rate-reasoning-line')?.getAttribute('points'));
+  stream('chatState','Finished',false,17);
+  stream('codexState','Stopped',false,23);
+  assert.equal(panel.childElementCount,2);
+  assert.match(guide.textContent,/≈2 reply tokens17 reasoning tokens/);
+  assert.ok(guide.querySelector('.rate-reasoning-line')?.getAttribute('points'));
+  assert.equal(guide.querySelector('.rate-reasoning-point')?.getAttribute('display'),'block');
+  assert.match(work.textContent,/≈2 reply tokens23 reasoning tokens/);
+  now += 10000;
+  tick();
   assert.ok(panel.hidden);
   assert.equal(panel.childElementCount,0);
   stream('chatState','New');
   change(select,'off');
   assert.ok(panel.hidden);
   assert.ok(!messages.some(m => m.type === 'usage' && m.action === 'retain'));
+});
+
+test('Work actions can be grouped, interleaved or hidden without changing the reply', async t => {
+  const {element,receive,messages,change,sol} = await openSidebar(t);
+  const setting = element('workActions');
+  const before = 'I’ll run the tests.';
+  const after = 'The tests failed.';
+  const activity = {id:'check',kind:'command',status:'inProgress',lines:['npm test'],afterReply:1};
+  const show = (action, status, ordered = true) => receive({type:'codexState',busy:status === 'inProgress',model:sol,
+    entries:[{id:'work',draft:'Test',status,reply:before + '\n\n' + after,
+      ...(ordered && {replyBreaks:[before.length,before.length + 2 + after.length]}),activities:[action]}]});
+  show(activity,'inProgress');
+  assert.equal(setting.value,'grouped');
+  const grouped = element('turns').querySelector('details.turn-activity');
+  assert.equal(grouped?.hasAttribute('hidden'),false);
+
+  change(setting,'inline');
+  assert.ok(messages.some(message => message.type === 'composerPreference' && message.key === 'workActions' && message.value === 'inline'));
+  assert.equal(grouped?.hasAttribute('hidden'),true);
+  const inline = element('turns').querySelector('.turn-inline');
+  assert.ok(inline);
+  assert.deepEqual([...inline.children].map(node => node.className),['turn-reply','turn-activity','turn-reply']);
+  assert.match(inline.children[1].querySelector('summary')?.textContent ?? '',/in progress · npm test/);
+  inline.children[1].setAttribute('open','');
+  show({...activity,status:'failed'},'completed');
+  assert.ok(inline.children[1].hasAttribute('open'));
+  assert.match(inline.children[1].querySelector('summary')?.textContent ?? '',/1 failed/);
+  assert.match(inline.children[2].textContent,/The tests failed/);
+
+  change(setting,'hidden');
+  assert.equal(inline.hasAttribute('hidden'),true);
+  assert.equal(grouped?.hasAttribute('hidden'),true);
+  assert.match(element('turns').querySelector('.turn-reply')?.textContent ?? '',/The tests failed/);
+  change(setting,'inline');
+  show(activity,'completed',false);
+  assert.equal(inline.hasAttribute('hidden'),true);
+  assert.equal(grouped?.hasAttribute('hidden'),false);
 });
 
 test('graph preference restores without enabling usage retention',async t => {
@@ -1531,7 +1587,7 @@ test('Usage follows background streams and Escape returns to Work without reconn
   sample();
   assert.match(element('running').textContent,/Work running/);
   assert.ok(element('dashboard').contains(element('live-rates')));
-  assert.match(element('live-rates').textContent,/Work≈[1-9]/);
+  assert.match(element('live-rates').textContent,/Work.*≈[1-9].*tok\/s/);
   document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}));
   assert.equal(document.activeElement,element('show-usage'));
   assert.equal(element('show-usage').nextElementSibling,element('open-settings'));

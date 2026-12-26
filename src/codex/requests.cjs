@@ -168,8 +168,8 @@ async function reviewRequest({pick,input,openExternal,confirmDetails,present}, m
     const network = p.networkApprovalContext;
     const command = method === 'item/commandExecution/requestApproval';
     if (!p.availableDecisions || p.availableDecisions.includes('acceptForSession')) {
-      options.push({label:'Allow for this session',decision:'acceptForSession',advanced:true,
-        detail:'Applies until the Codex session ends.'});
+      options.push({label:'Allow for this session',decision:'acceptForSession',
+        detail:'Remember this approval until the Codex session ends.'});
     }
     if (command && !network) {
       const prefix = p.availableDecisions

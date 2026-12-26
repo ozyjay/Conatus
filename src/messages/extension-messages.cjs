@@ -9,6 +9,7 @@ function composerPreferences(storage) {
 
 function validPreference(key, value) {
   if (key === 'liveUsage') return ['off', 'text', 'graph'].includes(value);
+  if (key === 'workActions') return ['grouped', 'inline', 'hidden'].includes(value);
   if (key === 'spacing') return ['compact', 'comfortable'].includes(value);
   if (key === 'palette') return ['forest', 'ocean', 'plum', 'lagoon', 'indigo', 'rose', 'ember', 'amber', 'slate'].includes(value);
   if (key === 'intensity') return ['rich','subtle'].includes(value);

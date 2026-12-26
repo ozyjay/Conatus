@@ -159,15 +159,17 @@ test('sidebar approvals grant session access and persist only the exact offered 
     availableDecisions:['accept','acceptForSession','decline',offered],
   },null,signal,async request => {
     const options = request['options'];
-    assert.ok(options.some(option => option.decision==='acceptForSession' && option.advanced));
+    assert.ok(options.some(option => option.decision==='acceptForSession' && !option.advanced));
     assert.equal(options.find(option => option.decision==='persistCommand').rule,'"xcodebuild" "-list"');
     return {decision:'persistCommand',rule:'arbitrary replacement'};
   });
   assert.deepEqual(result,{decision:offered});
-  const unavailable = await promptRequest(vscode,method,{command:'xcodebuild -list',
-    availableDecisions:['accept'],proposedExecpolicyAmendment:prefix},null,signal,
-  async () => ({decision:'persistCommand'}));
-  assert.deepEqual(unavailable,{decision:'cancel'});
+  for (const decision of ['acceptForSession','persistCommand']) {
+    const unavailable = await promptRequest(vscode,method,{command:'xcodebuild -list',
+      availableDecisions:['accept'],proposedExecpolicyAmendment:prefix},null,signal,
+    async () => ({decision}));
+    assert.deepEqual(unavailable,{decision:'cancel'});
+  }
   const networkRule = {host:'example.test',action:'allow'};
   const network = await promptRequest(vscode,method,{networkApprovalContext:{host:'example.test',protocol:'https'},
     proposedNetworkPolicyAmendments:[{host:'different.test',action:'allow'},networkRule],

@@ -233,6 +233,25 @@ test('Chat sends the selected effort and completed Chat history, discarding stop
   assert.equal(chat.snapshot().historyRevision, 3);
 });
 
+test('Guide publishes the provider reasoning count for the reply that used it', async () => {
+  const connection = {
+    chatModel: {id:'gpt-6.3-astra',efforts:['low']},
+    async reply(_model, _history, _effort, _signal, _delta, _research, usage) {
+      usage({reasoning:12});
+      assert.equal(chat.snapshot().reasoningTokens,12);
+      usage({reasoning:8});
+      return 'Finished';
+    },
+  };
+  const chat = new ChatSession(connection, () => {});
+  assert.ok(chat.send('Check the usage','low'));
+  await new Promise(setImmediate);
+  assert.equal(chat.snapshot().busy,false);
+  assert.equal(chat.snapshot().reasoningTokens,20);
+  chat.newConversation();
+  assert.equal(chat.snapshot().reasoningTokens,undefined);
+});
+
 test('Guide reuses the latest pasted images in memory and restores text-only history', async () => {
   const histories = [];
   const connection = {

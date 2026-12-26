@@ -92,7 +92,9 @@ For debugging, choose **Conatus** in the VS Code **Output** panel. The log recor
 
 Codex shows live task status below the task model, including waiting for a response, automatic retries, thinking, writing, tool activity and approval requests. Status clears when the task ends. Stop remains available during automatic retries.
 
-Work questions and approvals open in the sidebar with their full details. Answer the question or choose an approval directly. **More approval options** shows session approval where supported and the exact rule if Codex proposes a persistent command or network approval.
+Work questions and approvals open in the sidebar with their full details. Answer the question or choose an approval directly. **Allow for this session** appears alongside the one-time approval where supported. **More approval options** shows the exact rule if Codex proposes a persistent command or network approval.
+
+In Work settings, **Work actions** can be grouped above the response, shown inline between progress updates, or hidden in the transcript. Older turns with no recorded action order use the grouped display when inline is selected. **Live usage → Graph** plots estimated visible reply tokens and reported reasoning tokens in Guide and Work, with the final counts visible briefly after the turn ends.
 
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the Send control and the effort selector when visible. Purpose and work are visible on demand.
 - The selected mode is highlighted and determines where Send goes. Guide sends a conversational request. Work sends a workspace agent request. A running session adds a dot to its mode icon and includes “running” in the control’s accessible name.

@@ -111,6 +111,8 @@ interface SidebarElements {
   'refresh-work-models': HTMLElementTagNameMap['button'];
   'work-refresh-status': HTMLElementTagNameMap['span'];
   'work-reset-draft-model': HTMLElementTagNameMap['button'];
+  'workActions': HTMLElementTagNameMap['select'];
+  'work-actions-description': HTMLElementTagNameMap['p'];
   'assessment-source': HTMLElementTagNameMap['summary'];
   'effort-selection': HTMLElementTagNameMap['select'];
   'check-on-enter-setting': HTMLElementTagNameMap['label'];

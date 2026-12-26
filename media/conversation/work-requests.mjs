@@ -23,6 +23,7 @@ export function bindWorkRequests(post) {
     control.classList.toggle('work-request-primary', primary);
     if (action) control.onclick = action;
     parent.append(control);
+    return control;
   }
 
   function textField(question) {
@@ -121,7 +122,8 @@ export function bindWorkRequests(post) {
     }
     if (!request.options.some(option => option.decision === 'decline')) button('Cancel', () => respond(null));
     for (const option of request.options.filter(option => !option.advanced)) {
-      button(option.label, () => respond({decision:option.decision}), option.decision === 'accept');
+      const control = button(option.label, () => respond({decision:option.decision}), option.decision === 'accept');
+      if (option.detail) control.title = option.detail;
     }
     const advanced = request.options.filter(option => option.advanced);
     if (advanced.length) {
