@@ -71,6 +71,60 @@ async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) 
   return { messages, receive, element, change, edit, astra, sol, mini, state };
 }
 
+test('Work approval shows the full command and sends exactly one direct decision', async t => {
+  const {messages,receive,element} = await openSidebar(t);
+  const command = 'first line\nsecond line';
+  receive({type:'workRequest',request:{id:'approval-id',kind:'approval',title:'Allow this command?',sections:[
+    {label:'Reason',text:'Review this <command>.'},{label:'Command',text:command,code:true},
+  ],options:[{label:'Decline',decision:'decline'},{label:'Allow once',decision:'accept'},
+    {label:'Always allow this command pattern',decision:'persistCommand',advanced:true,
+      detail:'Saves this command prefix in Codex for future sessions.',rule:'"xcodebuild" "-list"'}]}});
+  const card = element('work-request');
+  assert.equal(card.hidden,false);
+  assert.equal(card.querySelector('pre')?.textContent,command);
+  assert.equal(card.querySelector('command'),null);
+  const more = card.querySelector('details');
+  assert.equal(more?.open,false);
+  assert.equal(more?.querySelector('pre')?.textContent,'"xcodebuild" "-list"');
+  const allow = [...card.querySelectorAll('button')].find(button=>button.textContent==='Allow once');
+  assert.ok(allow);
+  allow.click();
+  allow.click();
+  assert.deepEqual(messages.filter(message=>message.type==='workRequestResponse'),[
+    {type:'workRequestResponse',id:'approval-id',response:{decision:'accept'}},
+  ]);
+  receive({type:'workRequest',request:null});
+  assert.equal(card.hidden,true);
+});
+
+test('Work questions show options, accept a custom answer and clear fields after cancellation', async t => {
+  const {messages,receive,element} = await openSidebar(t);
+  const request = {id:'question-id',kind:'question',title:'Codex has questions',questions:[
+    {header:'Format',question:'Which format?',other:true,options:[{label:'Text',description:'Write a short note.'}]},
+    {header:'Private value',question:'What secret should I use?',secret:true,options:[]},
+  ]};
+  receive({type:'workRequest',request});
+  const card = element('work-request');
+  const [known,other,password] = card.querySelectorAll('input');
+  const answer = card.querySelector('textarea');
+  assert.ok(answer && password);
+  assert.equal(password.type,'password');
+  assert.equal(known.checked,false);
+  assert.equal(answer.hidden,true);
+  assert.match(card.textContent ?? '',/Write a short note/);
+  other.click();
+  assert.equal(answer.hidden,false);
+  answer.value = 'Custom answer';
+  password.value = 'test-secret';
+  card.dispatchEvent(new window.Event('submit',{cancelable:true}));
+  assert.deepEqual(messages.at(-1),{type:'workRequestResponse',id:'question-id',response:{answers:['Custom answer','test-secret']}});
+  receive({type:'workRequest',request:null});
+  receive({type:'workRequest',request:{...request,id:'next'}});
+  assert.equal(card.querySelectorAll('input')[2]?.value,'');
+  card.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.deepEqual(messages.at(-1),{type:'workRequestResponse',id:'next',response:null});
+});
+
 test('the opt-in Enter shortcut reviews and applies an exact pair before a separate Send', async t => {
   const {messages, receive, element, edit, mini} = await openSidebar(t);
   const draft = element('draft');

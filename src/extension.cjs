@@ -4,6 +4,7 @@ const { registerCommands } = require('./messages/commands.cjs');
 const { createExtensionServices } = require('./extension-host/services.cjs');
 const { createAccountActions, createWorkspaceActions } = require('./extension-host/actions.cjs');
 const { createSidebarState, createSidebarProvider } = require('./extension-host/sidebar.cjs');
+const { createWorkRequestView } = require('./extension-host/work-requests.cjs');
 
 /** @param {import('vscode').ExtensionContext} context */
 function activate(context) {
@@ -11,9 +12,13 @@ function activate(context) {
   const log = vscode.window.createOutputChannel('Conatus', { log: true });
   const sidebar = createSidebarState();
   const post = data => void sidebar.view?.webview.postMessage(data);
+  const workRequests = createWorkRequestView(post, () => {
+    if (sidebar.view) sidebar.view.show(true);
+    else return vscode.commands.executeCommand('conatus.conversation.focus');
+  });
   const cancelCheck = reason => sidebar.cancelAssessment?.(reason);
   const services = createExtensionServices(context, resolver, log, {
-    post,
+    post, workRequests,
     postUsage: data => { if (sidebar.showingMetrics && sidebar.view?.visible) post(data); },
   });
   const { auth, chat, session, assessment, metrics, connection, providers } = services;

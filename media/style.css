@@ -412,6 +412,83 @@ button:disabled { opacity: 0.55; cursor: default; }
 .codex-status[data-state="error"] p { color: var(--vscode-errorForeground, var(--text)); }
 #codex-retry, #chat-connect { margin-top: 5px; }
 
+.work-request {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  max-height: min(54vh, 28rem);
+  min-height: 6rem;
+  margin: 4px 10px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.work-request h2 {
+  margin: 0;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.08em;
+}
+.work-request-content {
+  display: grid;
+  gap: 12px;
+  padding: 10px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.work-request-content :is(h3, p, pre) { margin: 0; font-size: inherit; }
+.work-request-content h3 { margin-bottom: 3px; color: var(--muted); font-size: 0.9em; }
+.work-request-content :is(p, pre) { white-space: pre-wrap; }
+.work-request-content pre {
+  padding: 6px 8px;
+  background: var(--input);
+  border-radius: 4px;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.work-request-content fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.work-request-content legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.work-question-header, .work-question-description { display: block; color: var(--muted); font-weight: normal; }
+.work-question-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.work-question-option:hover { background: var(--hover); }
+.work-question-option input { accent-color: var(--accent); }
+.work-request-content :is(textarea, input[type="password"]) {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 7px;
+  font: inherit;
+  color: var(--text);
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.work-request-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.work-request-actions button.work-request-primary {
+  color: var(--vscode-button-foreground, ButtonText);
+  background: var(--vscode-button-background, ButtonFace);
+}
+.work-request-actions button.work-request-primary:hover:enabled {
+  background: var(--vscode-button-hoverBackground, var(--hover));
+}
+.work-request-more summary { cursor: pointer; }
+.work-request-more > div { display: grid; gap: 6px; margin-top: 9px; }
+.work-request-more p { color: var(--muted); }
+.work-request-more button { justify-self: start; max-width: 100%; white-space: normal; text-align: start; }
+
 .assessment-trigger { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 9px 0 0; padding: 0; border: 0; }
 .assessment-trigger legend { margin-bottom: 3px; padding: 0; font-weight: 600; }
 .assessment-trigger label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }

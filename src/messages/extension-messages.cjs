@@ -22,10 +22,13 @@ function validPreference(key, value) {
     typeof value === 'string' && /^[a-z]{1,20}$/.test(value);
 }
 
-function createMessageHandler({ conversations, providers, globalState, assessment, post, log, metrics, setShowingMetrics }) {
+function createMessageHandler({ conversations, providers, globalState, assessment, post, log, metrics, setShowingMetrics,
+  workRequests = /** @type {ReturnType<typeof import('../extension-host/work-requests.cjs').createWorkRequestView> | undefined} */ (undefined) }) {
   const handlers = {
     ...conversations,
     ...providers,
+    workRequestSync() { workRequests?.sync(); },
+    workRequestResponse(message) { workRequests?.respond(message); },
     usage(message) {
       const visible = message.action !== 'close';
       setShowingMetrics(visible);

@@ -30,7 +30,7 @@ const svg = name => document.createElementNS('http://www.w3.org/2000/svg',name);
 function rowFor(name) {
   const row = document.createElement('div');
   row.className = 'rate-row';
-  row.title = 'Estimated output speed · 1 second and 10 seconds · roughly four characters per token';
+  row.title = 'Estimated reply speed in tokens per second. The first number covers the last second. The second is the 10-second average.';
   const label = document.createElement('strong');
   label.textContent = name;
   const current = document.createElement('span');

@@ -23,7 +23,7 @@ function createSidebarState() {
 
 function createSidebarProvider(context, sidebar, log, services, account) {
   const { chat, session, tasks, handover, conversation, codexStore, assessment, metrics, sessions,
-    connection, publish, publishAssessment, accessKey, providers } = services;
+    connection, publish, publishAssessment, accessKey, providers, workRequests } = services;
   const { signInCodex, connectChatGPT, manageUsage, isSigningOut } = account;
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   return {
@@ -50,7 +50,7 @@ function createSidebarProvider(context, sidebar, log, services, account) {
         window: vscode.window, progressLocation:vscode.ProgressLocation.Notification, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
       });
       const messages = webview.onDidReceiveMessage(createMessageHandler({
-        conversations, providers: providerHandlers, globalState, assessment, post, log, metrics,
+        conversations, providers: providerHandlers, globalState, assessment, post, log, metrics, workRequests,
         setShowingMetrics: visible => { sidebar.showingMetrics = visible; },
       }));
       const visibility = view.onDidChangeVisibility(() => {

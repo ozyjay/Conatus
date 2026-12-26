@@ -38,7 +38,8 @@ class RequestCoordinator {
   }
 }
 
-async function promptRequest(vscode, method, p, item, signal) {
+/** @param {(request:object, signal:AbortSignal) => Promise<any>} [present] */
+async function promptRequest(vscode, method, p, item, signal, present) {
   const source = new vscode.CancellationTokenSource();
   const stop = () => source.cancel();
   signal.addEventListener('abort', stop);
@@ -52,12 +53,8 @@ async function promptRequest(vscode, method, p, item, signal) {
   };
   try {
     return await reviewRequest({
-      pick, input,
+      pick, input, present,
       openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
-      confirmDetails: async details => await vscode.window.showInputBox({
-        title:'Review Codex request · Enter for choices · Esc to cancel',
-        value:JSON.stringify(details), valueSelection:[0,0], ignoreFocusOut:true,
-      },source.token) === JSON.stringify(details),
     },method,p,item,signal);
   } finally {
     signal.removeEventListener('abort', stop);
@@ -65,10 +62,27 @@ async function promptRequest(vscode, method, p, item, signal) {
   }
 }
 
-async function reviewRequest({pick,input,openExternal,confirmDetails}, method, p, item, signal) {
+/** @param {{pick:Function, input:Function, openExternal:Function, confirmDetails?:Function,
+ *   present?:(request:object, signal:AbortSignal) => Promise<any>}} ui */
+async function reviewRequest({pick,input,openExternal,confirmDetails,present}, method, p, item, signal) {
   signal.throwIfAborted();
   if (method === question) {
     const answers = Object.create(null);
+    if (present) {
+      if (!p.questions?.length) return;
+      const questions = p.questions.map(q => ({
+        header:q.header, question:q.question, secret:!!q.isSecret, other:!!q.isOther,
+        options:q.options?.map(o => ({label:o.label, description:o.description})) ?? [],
+      }));
+      const response = await present({kind:'question', title:questions.length === 1 ? 'Codex has a question' : 'Codex has questions', questions},signal);
+      if (!Array.isArray(response?.answers) || response.answers.length !== p.questions.length) return;
+      for (const [index,q] of p.questions.entries()) {
+        const answer = response.answers[index];
+        if (typeof answer !== 'string' || (q.options?.length && !q.isOther && !q.options.some(o => o.label === answer))) return;
+        answers[q.id] = {answers:[answer]};
+      }
+      return {answers};
+    }
     for (const q of p.questions) {
       let answer;
       if (q.options?.length) {
@@ -144,14 +158,61 @@ async function reviewRequest({pick,input,openExternal,confirmDetails}, method, p
     item?.changes?.map(c => [c.kind.type,c.path,c.kind.move_path].filter(Boolean).join(' ')).join('\n'),
     p.permissions && JSON.stringify(p.permissions)].filter(Boolean).join('\n');
   if (!details) return;
-  const grant = method === permission ? 'Allow for this turn' :
-    p.grantRoot ? 'Allow access to this root for the session' : 'Allow once';
+  const grant = method === permission ? 'Allow for this turn' : 'Allow once';
+  /** @type {{label:string, decision:string, advanced?:boolean, detail?:string, rule?:string}[]} */
   const options = [{label:'Decline', decision:'decline'}, {label:grant, decision:'accept'}]
     .filter(o => !p.availableDecisions || p.availableDecisions.includes(o.decision));
-  if (!await confirmDetails(details)) return;
-  const choice = await pick('Codex · ' + method, options.map(o => ({...o, detail:details})));
-  if (method !== permission) return {decision:choice?.decision ?? 'cancel'};
-  if (choice?.decision === 'accept') return {permissions:Object.fromEntries(
-    Object.entries(p.permissions).filter(([k,v]) => ['fileSystem','network'].includes(k) && v)), scope:'turn'};
+  let decision;
+  const persistent = new Map();
+  if (present) {
+    const network = p.networkApprovalContext;
+    const command = method === 'item/commandExecution/requestApproval';
+    if (!p.availableDecisions || p.availableDecisions.includes('acceptForSession')) {
+      options.push({label:'Allow for this session',decision:'acceptForSession',advanced:true,
+        detail:'Applies until the Codex session ends.'});
+    }
+    if (command && !network) {
+      const prefix = p.availableDecisions
+        ? p.availableDecisions.find(value => value?.acceptWithExecpolicyAmendment)?.acceptWithExecpolicyAmendment?.execpolicy_amendment
+        : p.proposedExecpolicyAmendment;
+      if (Array.isArray(prefix) && prefix.length && prefix.every(value => typeof value === 'string') && prefix[0]) {
+        persistent.set('persistCommand',{acceptWithExecpolicyAmendment:{execpolicy_amendment:prefix}});
+        options.push({label:'Always allow this command pattern',decision:'persistCommand',advanced:true,
+          detail:'Saves this command prefix in Codex for future sessions.',rule:prefix.map(value => JSON.stringify(value)).join(' ')});
+      }
+    }
+    if (command && network?.host) {
+      const proposed = p.availableDecisions
+        ? p.availableDecisions.map(value => value?.applyNetworkPolicyAmendment?.network_policy_amendment)
+        : p.proposedNetworkPolicyAmendments ?? [];
+      const rule = proposed.find(value => value?.host === network.host && value?.action === 'allow');
+      if (rule) {
+        persistent.set('persistNetwork',{applyNetworkPolicyAmendment:{network_policy_amendment:{host:rule.host,action:'allow'}}});
+        options.push({label:'Always allow this network destination',decision:'persistNetwork',advanced:true,
+          detail:'Saves this destination in Codex for future sessions.',rule:rule.host});
+      }
+    }
+    const title = network ? 'Allow network access?' : method === permission ? 'Grant extra permissions?'
+      : method === 'item/fileChange/requestApproval' ? 'Allow file changes?' : 'Allow this command?';
+    const sections = [
+      {label:'Reason', text:p.reason},
+      {label:'Destination', text:network && [network.host, network.protocol].filter(Boolean).join(' · ')},
+      {label:'Command', text:p.command ?? item?.command, code:true},
+      {label:'Working directory', text:p.cwd ?? item?.cwd, code:true},
+      {label:'Files', text:item?.changes?.map(c => [c.kind.type,c.path,c.kind.move_path].filter(Boolean).join(' ')).join('\n'), code:true},
+      {label:'Session access root', text:p.grantRoot, code:true},
+      {label:'Requested permissions', text:JSON.stringify(p.permissions ?? p.additionalPermissions, null, 2), code:true},
+    ].filter(section => section.text);
+    const response = await present({kind:'approval', title, sections, options},signal);
+    decision = options.find(option => option.decision === response?.decision)?.decision;
+  } else {
+    if (!await confirmDetails?.(details)) return;
+    const choice = await pick('Codex · ' + method, options.map(o => ({...o, detail:details})));
+    decision = choice?.decision;
+  }
+  if (method !== permission) return {decision:persistent.get(decision) ?? decision ?? 'cancel'};
+  if (decision === 'accept' || decision === 'acceptForSession') return {permissions:Object.fromEntries(
+    Object.entries(p.permissions).filter(([k,v]) => ['fileSystem','network'].includes(k) && v)),
+  scope:decision === 'acceptForSession' ? 'session' : 'turn'};
 }
 module.exports = {RequestCoordinator, promptRequest, reviewRequest, supported};

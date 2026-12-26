@@ -10,6 +10,7 @@ import { createSessionController, disconnectedModel } from './composer/session-c
 import { Composer } from './composer/composer.mjs';
 import { bindPastedImages } from './composer/pasted-images.mjs';
 import { createConversation } from './conversation/conversation.mjs';
+import { bindWorkRequests } from './conversation/work-requests.mjs';
 import { createPreferences, renderRoute } from './settings/preferences.mjs';
 
 const vscode = acquireVsCodeApi();
@@ -42,6 +43,7 @@ const assessmentMessages = {
 const saved = /** @type {{mode?:string, draft?:string, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
 const post = message => vscode.postMessage(message);
+bindWorkRequests(post);
 const profile = createPreferences(saved, post);
 const { preferences, assessmentTriggers, savePreference, restorePreferences } = profile;
 let nextRequestId = 0;

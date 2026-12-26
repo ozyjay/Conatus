@@ -27,6 +27,12 @@
       </button>
     </div>
   </header>
+  <p id="work-request-status" class="visually-hidden" role="status"></p>
+  <form id="work-request" class="work-request" aria-labelledby="work-request-title" hidden>
+    <h2 id="work-request-title"></h2>
+    <div id="work-request-content" class="work-request-content"></div>
+    <div id="work-request-actions" class="work-request-actions"></div>
+  </form>
   <main id="dashboard" aria-label="Usage" hidden>
     <div class="report-controls">
       <select aria-label="Usage report" id="report">

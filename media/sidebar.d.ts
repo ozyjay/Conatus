@@ -4,6 +4,11 @@ interface SidebarElements {
   'open-settings': HTMLElementTagNameMap['button'];
   'conversation-history': HTMLElementTagNameMap['button'];
   'new-conversation': HTMLElementTagNameMap['button'];
+  'work-request-status': HTMLElementTagNameMap['p'];
+  'work-request': HTMLElementTagNameMap['form'];
+  'work-request-title': HTMLElementTagNameMap['h2'];
+  'work-request-content': HTMLElementTagNameMap['div'];
+  'work-request-actions': HTMLElementTagNameMap['div'];
   'dashboard': HTMLElementTagNameMap['main'];
   'report': HTMLElementTagNameMap['select'];
   'period': HTMLElementTagNameMap['select'];

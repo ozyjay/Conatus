@@ -67,7 +67,7 @@ function createProviders(context, { post, log }) {
   return { auth, providers, accessKey, assessment, connection, publishAssessment };
 }
 
-function createSessions(context, resolver, log, { connection, accessKey, metrics, post, saveChat, saveWork, conversation }) {
+function createSessions(context, resolver, log, { connection, accessKey, metrics, post, saveChat, saveWork, conversation, workRequests }) {
   const chat = new ChatSession(connection, () => post(chat.snapshot()),
     saveChat, (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details), {
@@ -88,7 +88,7 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
     onChange: publish,
     onSave: saveWork,
     log: (event, details) => log.info(event, details),
-    approve: (...args) => promptRequest(vscode, ...args),
+    approve: (method, params, item, signal) => promptRequest(vscode, method, params, item, signal, workRequests.present),
     ollama: workProfile(connection.local),
     metrics,
     conversationContext: conversation.workContext,
@@ -98,7 +98,7 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
   return { sessions: { chat, codex }, publish };
 }
 
-function createExtensionServices(context, resolver, log, { post, postUsage }) {
+function createExtensionServices(context, resolver, log, { post, postUsage, workRequests }) {
   const providerServices = createProviders(context, { post, log });
   const { workspaceState } = context;
   for (const key of ['conversations.chat', 'conversations.codex', 'conversationLinks', 'codex.taskJournal']) {
@@ -109,7 +109,7 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
     () => warn('Could not update local metrics. Check retention or clear metrics again.'));
   const { sessions, publish } = createSessions(context, resolver, log, {
     connection: providerServices.connection,
-    accessKey: providerServices.accessKey,
+    accessKey: providerServices.accessKey, workRequests,
     metrics, post,
     saveChat: (record, revision) => handover.save('chat', record, revision),
     saveWork: record => {
@@ -137,7 +137,7 @@ function createExtensionServices(context, resolver, log, { post, postUsage }) {
   conversation.restore(!!providerServices.providers.local);
 
   return { ...providerServices, chat, session, sessions, publish, metrics,
-    chatStore, codexStore, handover, conversation, tasks };
+    chatStore, codexStore, handover, conversation, tasks, workRequests };
 }
 
 module.exports = { createExtensionServices };
