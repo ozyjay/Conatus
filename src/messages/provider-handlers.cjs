@@ -5,6 +5,7 @@ const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
 const localKey = 'ollama.workspaceModel';
 const localCheckerKey = 'effortCheck.localChecker';
+const modeCheckerKey = 'modeCheck.localChecker';
 const consentKey = 'chatgpt.privacy.v3';
 
 function restoreLocalChecker(saved, apple, assessWithOllama) {
@@ -16,10 +17,20 @@ function restoreLocalChecker(saved, apple, assessWithOllama) {
   }
 }
 
+function restoreModeChecker(saved, apple, checkModeWithOllama) {
+  if (saved?.provider === 'apple' && apple.supported) {
+    return {provider:'apple', model:apple.model, suggest:apple.suggestMode};
+  }
+  if (saved?.provider === 'ollama' && typeof saved.model === 'string' && saved.model.trim()) {
+    const model = saved.model;
+    return {provider:'ollama', model, suggest:(input, signal) => checkModeWithOllama(model, input, signal)};
+  }
+}
+
 function createProviderHandlers({
   providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
   publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
-  window, progressLocation, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
+  window, progressLocation, apple, listLocalModels, localChatModel, assessWithOllama, checkModeWithOllama, qwenProfiles, workProfile,
 }) {
   const { chat, codex: session } = sessions;
   const { cancelAssessment } = checks;
@@ -131,6 +142,44 @@ function createProviderHandlers({
       choosingModel = false;
     }
   }
+  async function chooseModeChecker() {
+    if (choosingModel) return;
+    choosingModel = true;
+    try {
+      const choices = [
+        ...(apple.supported ? [{label:apple.model, provider:'apple'}] : []),
+        {label:'Ollama', provider:'ollama'},
+        {label:'Off', provider:'off'},
+      ];
+      const choice = await window.showQuickPick(choices, {title:'Automatic mode detection'});
+      if (!choice || !isCurrent()) return;
+      let saved;
+      if (choice.provider === 'apple') {
+        if (await apple.availability() !== 'available') {
+          void window.showWarningMessage('Apple Foundation Models is unavailable. Check Apple Intelligence in System Settings.');
+          return;
+        }
+        saved = {provider:'apple'};
+      } else if (choice.provider === 'ollama') {
+        const names = await listLocalModels();
+        if (!names.length) {
+          void window.showInformationMessage('Install a local chat model in Ollama, then choose it again.');
+          return;
+        }
+        const model = await window.showQuickPick(names, {title:'Automatic mode detection · Ollama'});
+        if (!model) return;
+        saved = {provider:'ollama', model};
+      }
+      if (!isCurrent()) return;
+      await globalState.update(modeCheckerKey, saved);
+      providers.modeChecker = restoreModeChecker(saved, apple, checkModeWithOllama);
+      publishAssessment();
+    } catch {
+      void window.showWarningMessage('Could not configure automatic mode detection. Check the local model and try again.');
+    } finally {
+      choosingModel = false;
+    }
+  }
   async function chooseProvider(useOllama) {
     if (choosingModel || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
     choosingModel = true;
@@ -185,6 +234,8 @@ function createProviderHandlers({
     },
     chooseOllama: () => chooseLocalModel('ollama'),
     chooseApple: () => chooseLocalModel('apple'),
+    chooseModeChecker,
+    modeCheckRequest: message => checks.checkMode(message),
     chatRestore() {
       if (!providers.local && !isSigningOut() && globalState.get(consentKey)) return assessment.connect(false);
     },
@@ -251,4 +302,4 @@ function createProviderHandlers({
   };
 }
 
-module.exports = { createProviderHandlers, restoreLocalChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, consentKey };
+module.exports = { createProviderHandlers, restoreLocalChecker, restoreModeChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, modeCheckerKey, consentKey };

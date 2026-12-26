@@ -4,6 +4,7 @@ import { usagePanel } from './usage/usage.mjs';
 import { createResearch } from './workflow/research.mjs';
 import { HandoverView } from './handover/handover.mjs';
 import { AssessmentController } from './assessment/assessment-controller.mjs';
+import { ModeCheckController } from './assessment/mode-check-controller.mjs';
 import { effortLabels } from './assessment/assessment.mjs';
 import { createDraftController } from './composer/draft-controller.mjs';
 import { createSessionController, disconnectedModel } from './composer/session-controller.mjs';
@@ -48,6 +49,7 @@ const profile = createPreferences(saved, post);
 const { preferences, assessmentTriggers, savePreference, restorePreferences } = profile;
 let nextRequestId = 0;
 const checks = new AssessmentController(message => vscode.postMessage(message), () => ++nextRequestId);
+const modeChecks = new ModeCheckController(post, () => ++nextRequestId);
 
 const composerForm = byId('composer');
 const draftField = byId('draft');
@@ -61,6 +63,10 @@ const summary = byId('effort-summary');
 const question = byId('effort-question');
 const clarifyNext = byId('effort-clarify-next');
 const apply = byId('apply-effort');
+const modeReason = byId('mode-check-reason');
+const applyMode = byId('apply-mode');
+const checkEffort = byId('check-effort');
+const modeCheckStatus = byId('mode-check-status');
 const send = byId('send');
 const stop = byId('stop');
 const status = byId('status');
@@ -109,7 +115,7 @@ const appearance = /** @type {const} */ (['spacing', 'palette', 'intensity', 'fo
 });
 responseLength.addEventListener('change', () => savePreference('responseLength', responseLength.value));
 openSettings.addEventListener('click', () => {
-  if (openAdvice) closeAdvice(false);
+  if (openAdvice || openModeAdvice) closeAdvice(false);
   settings.showModal();
 });
 closeSettings.addEventListener('click', () => settings.close());
@@ -157,6 +163,7 @@ continueReply.addEventListener('click', () => {
 });
 const modeInputs = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="mode"]'));
 let openAdvice = null;
+let openModeAdvice = null;
 let renderedModel;
 const handover = new HandoverView({
   preferences: saved.briefSettings, persist,
@@ -207,6 +214,20 @@ function render() {
   const { chat, codex, assessment, changingChatModel, changingCodexModel } = sessions;
   const { pendingSubmission, correction } = composer;
   handover.render(composer.mode, chat.busy || codex.busy, !!pendingSubmission);
+  const modeChecker = assessment.modeChecker;
+  modeChecks.update(modeChecker && composer.draft.trim() && composer.draft.length <= 4000 &&
+    !pendingSubmission && !handover.pending && !composer.images.length && !pastedImages.reading ? {
+      checker:modeChecker, draft:composer.draft, mode:composer.mode,
+      streamId:chat.streamId, workStreamId:codex.streamId,
+      historyRevision:chat.historyRevision, workHistoryRevision:codex.historyRevision,
+      conversationRevision:chat.conversationRevision, workConversationRevision:codex.conversationRevision,
+      workspaceAvailable:chat.workspaceAvailable,
+    } : undefined);
+  const modeStatus = modeChecker
+    ? (modeChecker.provider === 'ollama' ? 'Ollama · ' : '') + modeChecker.model +
+      (modeChecks.unavailable ? ' · Check unavailable' : '')
+    : 'Off';
+  if (modeCheckStatus.textContent !== modeStatus) modeCheckStatus.textContent = modeStatus;
   const isCodex = composer.mode === 'codex';
   const finish = byId('finish-guided');
   const taskId = isCodex && codex.entries?.findLast(entry => entry.taskId)?.taskId;
@@ -308,6 +329,7 @@ function render() {
   chatConnect.textContent = assessment.connecting ? 'Cancel connection' : 'Continue with ChatGPT';
   renderAssessmentSource();
   renderAdvice();
+  if (openModeAdvice && !openAdvice && composer.advice) openDetails();
 }
 
 function renderAssessmentSource() {
@@ -363,15 +385,16 @@ function persist() {
 
 function renderAdvice() {
   const { advice } = composer;
+  const modeAdvice = modeChecks.suggestion;
   const manual = composer.assessmentTrigger === 'manual' && !!composer.draft.trim() && !composer.images.length;
   const checking = composer.assessmentState === 'checking';
   const checked = composer.assessmentState === 'noAdvice';
   const failure = checked ? assessmentMessages[checks.error] : '';
   const unratedLocal = checked && manual && !sessions.assessment.enabled && !checks.error;
   const chipHadFocus = document.activeElement === chip;
-  chip.hidden = unratedLocal || (checked && checks.error === 'too-long') || (!advice && !manual && !failure && !checking);
+  chip.hidden = !modeAdvice && (unratedLocal || (checked && checks.error === 'too-long') || (!advice && !manual && !failure && !checking));
   chip.disabled = composer.mode === 'chat' ? sessions.changingChatModel : sessions.changingCodexModel;
-  if (openAdvice && openAdvice !== advice) closeAdvice(false);
+  if ((openAdvice && openAdvice !== advice) || (openModeAdvice && openModeAdvice !== modeAdvice)) closeAdvice(false);
   let text = 'Check draft';
   let announcement = '';
   if (advice) {
@@ -392,14 +415,18 @@ function renderAdvice() {
     text = 'Check again';
     announcement = failure || 'No effort suggestion for this draft.';
   }
+  if (modeAdvice) {
+    text = 'Suggest ' + (modeAdvice.mode === 'codex' ? 'Work' : 'Guide');
+    announcement = text + '.';
+  }
   if (chip.textContent !== text) chip.textContent = text;
-  chip.title = checked && !checks.error ? 'No effort suggestion for this draft' : advice ? announcement : text;
-  chip.setAttribute('aria-label', advice ? announcement : text);
-  if (checking) chip.setAttribute('aria-disabled', 'true');
+  chip.title = modeAdvice ? announcement : checked && !checks.error ? 'No effort suggestion for this draft' : advice ? announcement : text;
+  chip.setAttribute('aria-label', advice || modeAdvice ? announcement : text);
+  if (checking && !modeAdvice) chip.setAttribute('aria-disabled', 'true');
   else chip.removeAttribute('aria-disabled');
-  if (advice) {
+  if (advice || modeAdvice) {
     chip.setAttribute('aria-controls', 'effort-details');
-    chip.setAttribute('aria-expanded', String(!!openAdvice));
+    chip.setAttribute('aria-expanded', String(!!(openAdvice || openModeAdvice)));
   } else {
     chip.removeAttribute('aria-controls');
     chip.removeAttribute('aria-expanded');
@@ -409,15 +436,28 @@ function renderAdvice() {
       (openAdvice.effort === composer.effort && composer.recommendedModel(openAdvice)?.id === composer.model.id);
     apply.disabled = chip.disabled;
   }
+  checkEffort.disabled = checking || chip.disabled;
   if (chip.hidden && chipHadFocus) draftField.focus();
   checkStatus.classList.toggle('visually-hidden', !failure && !unratedLocal);
-  const statusText = manual || failure || checking ? announcement : '';
+  const statusText = modeAdvice || manual || failure || checking ? announcement : '';
   if (checkStatus.textContent !== statusText) checkStatus.textContent = statusText;
 }
 
 function openDetails(selected = false) {
   openAdvice = composer.advice;
-  if (!openAdvice) return;
+  openModeAdvice = modeChecks.suggestion;
+  if (!openAdvice && !openModeAdvice) return;
+  modeReason.hidden = applyMode.hidden = !openModeAdvice;
+  modeReason.textContent = openModeAdvice?.reason ?? '';
+  applyMode.textContent = 'Switch to ' + (openModeAdvice?.mode === 'codex' ? 'Work' : 'Guide');
+  checkEffort.hidden = !!openAdvice || composer.assessmentTrigger !== 'manual';
+  if (!openAdvice) {
+    byId('effort-title').textContent = 'Mode suggestion';
+    effortModelUsed.hidden = summary.hidden = question.hidden = clarifyNext.hidden = apply.hidden = true;
+    details.hidden = false;
+    renderAdvice();
+    return;
+  }
   const model = composer.recommendedModel(openAdvice);
   const modelChange = model && model.id !== composer.model.id;
   const showPair = model && (selected || modelChange || (composer.mode === 'chat' && sessions.assessment.enabled));
@@ -466,6 +506,7 @@ function openDetails(selected = false) {
 function closeAdvice(restoreFocus) {
   const focusInside = details.contains(document.activeElement);
   openAdvice = null;
+  openModeAdvice = null;
   details.hidden = true;
   chip.setAttribute('aria-expanded', 'false');
   if (restoreFocus || focusInside) (chip.hidden ? draftField : chip).focus();
@@ -552,6 +593,11 @@ window.addEventListener('message', ({ data }) => {
     sessions.chatModelSelected();
   } else if (data?.type === 'assessmentResult') {
     if (checks.receive(data) && data.error === 'usage') /** @type {HTMLDetailsElement} */ (assessmentSource.closest('details')).open = true;
+  } else if (data?.type === 'modeCheckResult') {
+    if (modeChecks.receive(data)) {
+      render();
+      if (openAdvice && modeChecks.suggestion) openDetails();
+    }
   } else if (data?.type === 'codexState') {
     updateCodexPicker(data);
     rates.observe('Work', data);
@@ -586,7 +632,7 @@ function switchMode(nextMode) {
 
 
 byId('show-usage').onclick = () => {
-  if (openAdvice) closeAdvice(false);
+  if (openAdvice || openModeAdvice) closeAdvice(false);
   usage.show(!usage.visible);
 };
 for (const input of modeInputs) {
@@ -630,8 +676,8 @@ for (const input of triggerInputs) {
   });
 }
 chip.addEventListener('click', () => {
-  if (openAdvice) closeAdvice(false);
-  else if (composer.advice) openDetails();
+  if (openAdvice || openModeAdvice) closeAdvice(false);
+  else if (composer.advice || modeChecks.suggestion) openDetails();
   else if (!chip.hidden) void composer.checkDraft();
 });
 document.addEventListener('keydown', event => {
@@ -640,7 +686,7 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     usage.show(false);
     byId('show-usage').focus();
-  } else if (openAdvice) {
+  } else if (openAdvice || openModeAdvice) {
     event.preventDefault();
     event.stopPropagation();
     closeAdvice(document.activeElement !== draftField);
@@ -653,6 +699,22 @@ apply.addEventListener('click', () => {
   if (composer.apply(openAdvice)) {
     closeAdvice(true);
     announceSelection();
+  }
+});
+applyMode.addEventListener('click', () => {
+  if (!openModeAdvice || openModeAdvice !== modeChecks.suggestion || composer.pendingSubmission || handover.pending) return;
+  const nextMode = openModeAdvice.mode;
+  closeAdvice(false);
+  switchMode(nextMode);
+  draftField.focus();
+});
+checkEffort.addEventListener('click', async () => {
+  checkEffort.disabled = true;
+  await composer.checkDraft();
+  if (openModeAdvice) {
+    const focused = document.activeElement === checkEffort;
+    openDetails();
+    if (focused && checkEffort.hidden) (apply.hidden ? applyMode : apply).focus();
   }
 });
 byId('unlink-correction').onclick = () => {
@@ -696,6 +758,7 @@ chatModelSelect.addEventListener('change', () => {
 });
 chooseOllama.addEventListener('click', () => vscode.postMessage({ type: 'chooseOllama' }));
 chooseApple.addEventListener('click', () => vscode.postMessage({ type: 'chooseApple' }));
+byId('choose-mode-checker').addEventListener('click', () => post({type:'chooseModeChecker'}));
 assessmentToggle.addEventListener('click', () => {
   const { assessment } = sessions;
   const type = assessment.enabled || assessment.connecting ? 'assessmentDisable' : 'assessmentEnable';

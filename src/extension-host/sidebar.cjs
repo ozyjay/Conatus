@@ -5,7 +5,7 @@ const { createConversationHandlers } = require('../messages/conversation-handler
 const { createProviderHandlers } = require('../messages/provider-handlers.cjs');
 const { createMessageHandler } = require('../messages/extension-messages.cjs');
 const { qwenProfiles, workProfile } = require('../providers/local-routing.cjs');
-const { listLocalModels, assessWithOllama } = require('../providers/ollama-assessment.cjs');
+const { listLocalModels, assessWithOllama, checkModeWithOllama } = require('../providers/ollama-assessment.cjs');
 const { localChatModel } = require('../providers/ollama-chat.cjs');
 const apple = require('../providers/apple-assessment.cjs');
 const { localWorkspace } = require('../runtime/runtime-host.cjs');
@@ -34,6 +34,7 @@ function createSidebarProvider(context, sidebar, log, services, account) {
       const post = data => void webview.postMessage(data);
       const checks = createAssessments({
         webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, conversation, getChecker:() => providers.checker,
+        getModeChecker:() => providers.modeChecker, canUseWork:() => !!(vscode.workspace.isTrusted && localWorkspace()),
       });
       const { cancelAssessment } = checks;
       sidebar.cancelAssessment = cancelAssessment;
@@ -47,7 +48,8 @@ function createSidebarProvider(context, sidebar, log, services, account) {
       const providerHandlers = createProviderHandlers({
         providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
         publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
-        window: vscode.window, progressLocation:vscode.ProgressLocation.Notification, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
+        window: vscode.window, progressLocation:vscode.ProgressLocation.Notification, apple, listLocalModels, localChatModel,
+        assessWithOllama, checkModeWithOllama, qwenProfiles, workProfile,
       });
       const messages = webview.onDidReceiveMessage(createMessageHandler({
         conversations, providers: providerHandlers, globalState, assessment, post, log, metrics, workRequests,

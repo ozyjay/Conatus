@@ -152,11 +152,14 @@
       <button id="effort-check" class="chip" type="button" hidden></button>
       <div id="effort-details" class="details" role="region" aria-labelledby="effort-title" hidden>
         <h2 id="effort-title" class="effort-title">Effort Check</h2>
+        <p id="mode-check-reason" hidden></p>
+        <button id="apply-mode" type="button" hidden></button>
         <p id="effort-model-used" hidden></p>
         <dl id="effort-summary"></dl>
         <p id="effort-question" hidden></p>
         <p id="effort-clarify-next" hidden></p>
         <button id="apply-effort" class="primary" type="button" hidden></button>
+        <button id="check-effort" type="button" hidden>Check effort</button>
       </div>
       <button id="send" class="icon-button primary" type="submit" title="Send" aria-label="Send" disabled>
         <span class="icon icon-up" aria-hidden="true"></span>
@@ -330,6 +333,12 @@
         <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
         <button id="choose-apple" type="button" hidden>Use Apple Foundation Models</button>
         <button id="choose-ollama" type="button">Choose Ollama model…</button>
+      </details>
+      <details>
+        <summary>Automatic mode detection</summary>
+        <p>Suggests Guide or Work using a local model. You choose whether to switch.</p>
+        <p id="mode-check-status" role="status"></p>
+        <button id="choose-mode-checker" type="button">Choose local model…</button>
       </details>
       <details id="usage">
         <summary>Usage and quality</summary>

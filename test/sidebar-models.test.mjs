@@ -19,6 +19,57 @@ test('the conversation has its own scroll area above the composer', async t => {
   assert.equal(window.getComputedStyle(conversation).overflow, 'auto');
 });
 
+test('automatic mode advice leaves Send on the selected route until the user switches', async t => {
+  const {messages, receive, element, edit, state, sol} = await openSidebar(t, {chatgptTrigger:'manual'});
+  t.mock.timers.enable({apis:['setTimeout']});
+  receive({type:'codexState', model:sol, entries:[], loading:false});
+  const draft = 'Reproduce the retry failure';
+  edit(draft);
+  t.mock.timers.tick(1000);
+  assert.equal(messages.some(message => message.type === 'modeCheckRequest'), false);
+
+  receive({...state, modeChecker:{provider:'ollama',model:'local'}});
+  t.mock.timers.tick(1000);
+  const modeRequest = () => {
+    const request = messages.findLast(message => message.type === 'modeCheckRequest');
+    assert.ok(request);
+    return request;
+  };
+  const reply = request => receive({
+    ...request, type:'modeCheckResult', suggestion:{mode:'codex',reason:'Reproduction needs repository work.'},
+  });
+  const submit = () => element('composer').dispatchEvent(new window.Event('submit'));
+  const initial = modeRequest();
+  assert.equal(initial.mode, 'chat');
+  assert.equal(messages.some(message => message.type === 'assessmentRequest'), false);
+  submit();
+  const guide = messages.findLast(message => message.type === 'chatSend');
+  assert.equal(guide?.draft, draft);
+  reply(initial);
+  assert.equal(element('effort-check').textContent, 'Check draft');
+  receive({type:'submission', requestId:guide?.requestId, accepted:false});
+
+  t.mock.timers.tick(1000);
+  const stale = modeRequest();
+  edit(draft + ' with a regression test');
+  reply(stale);
+  assert.equal(element('effort-check').textContent, 'Check draft');
+  t.mock.timers.tick(1000);
+  reply(modeRequest());
+  assert.equal(element('effort-check').textContent, 'Suggest Work');
+  assert.match(element('route-label').textContent ?? '', /^Sends to ChatGPT/);
+  element('effort-check').click();
+  assert.equal(element('mode-check-reason').textContent, 'Reproduction needs repository work.');
+  assert.equal(element('check-effort').hidden, false);
+  element('apply-mode').click();
+  assert.equal(element('draft').value, draft + ' with a regression test');
+  assert.match(element('route-label').textContent ?? '', /^Sends to Codex/);
+  submit();
+  const work = messages.findLast(message => message.type === 'codexSend');
+  assert.equal(work?.draft, draft + ' with a regression test');
+  assert.equal(work?.effort, sol.defaultEffort);
+});
+
 async function openSidebar(t, preferences = {}, saved = {}, modelFirst = false) {
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html);

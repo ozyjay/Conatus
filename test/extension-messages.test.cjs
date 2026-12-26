@@ -32,7 +32,8 @@ function fixture(overrides = {}) {
     workflowChanged: assert.fail, signInCodex: assert.fail, accessKey: assert.fail, openFile: assert.fail,
     vscode: {}, window: {showInformationMessage:async () => undefined}, progressLocation: 15, apple: {}, isCurrent: () => true, isSigningOut: () => false,
     connectChatGPT: assert.fail, manageUsage: assert.fail, listLocalModels: assert.fail,
-    localChatModel: assert.fail, qwenProfiles, workProfile, assessWithOllama: assert.fail, metrics: {}, setShowingMetrics: assert.fail,
+    localChatModel: assert.fail, qwenProfiles, workProfile, assessWithOllama: assert.fail,
+    checkModeWithOllama: assert.fail, metrics: {}, setShowingMetrics: assert.fail,
     ...overrides,
   };
   const receive = createMessageHandler({

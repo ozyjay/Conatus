@@ -63,11 +63,14 @@ interface SidebarElements {
   'effort-check': HTMLElementTagNameMap['button'];
   'effort-details': HTMLElementTagNameMap['div'];
   'effort-title': HTMLElementTagNameMap['h2'];
+  'mode-check-reason': HTMLElementTagNameMap['p'];
+  'apply-mode': HTMLElementTagNameMap['button'];
   'effort-model-used': HTMLElementTagNameMap['p'];
   'effort-summary': HTMLElementTagNameMap['dl'];
   'effort-question': HTMLElementTagNameMap['p'];
   'effort-clarify-next': HTMLElementTagNameMap['p'];
   'apply-effort': HTMLElementTagNameMap['button'];
+  'check-effort': HTMLElementTagNameMap['button'];
   'send': HTMLElementTagNameMap['button'];
   'stop': HTMLElementTagNameMap['button'];
   'effort-check-status': HTMLElementTagNameMap['p'];
@@ -121,6 +124,8 @@ interface SidebarElements {
   'assessment-toggle': HTMLElementTagNameMap['button'];
   'choose-apple': HTMLElementTagNameMap['button'];
   'choose-ollama': HTMLElementTagNameMap['button'];
+  'mode-check-status': HTMLElementTagNameMap['p'];
+  'choose-mode-checker': HTMLElementTagNameMap['button'];
   'usage': HTMLElementTagNameMap['details'];
   'liveUsage': HTMLElementTagNameMap['select'];
   'rate-description': HTMLElementTagNameMap['p'];

@@ -2,6 +2,46 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {createAssessments} = require('../src/assessment/assessment-host.cjs');
 
+test('mode checks keep local context bounded and discard advice after a history change', async () => {
+  const messages = [];
+  let revision = 1;
+  let canUseWork = true;
+  let historyCount = 0;
+  /** @type {(result:{mode:string,reason:string}) => void} */
+  let resolve = () => assert.fail('The local check did not start.');
+  const checker = {provider:'ollama', suggest({history}) {
+    historyCount = history.length;
+    assert.ok(history.every(turn => turn.assistant.length <= 350));
+    return new Promise(done => { resolve = done; });
+  }};
+  const complete = {status:'completed', draft:'Question', reply:'a'.repeat(1000)};
+  const host = createAssessments({
+    webview:{postMessage:message => messages.push(message)}, log:{info(){},warn:assert.fail},
+    chat:{entries:Array(6).fill(complete)}, session:{entries:[]},
+    handover:{revision:() => revision}, getModeChecker:() => checker, canUseWork:() => canUseWork,
+    tasks:{}, codexStore:{}, assessment:{assess:assert.fail}, metrics:{}, getChecker:() => undefined,
+  });
+  const request = {requestId:1, checkId:'mode-check', mode:'chat', draft:'Reproduce the failure'};
+  const result = {mode:'work', reason:'Reproduction needs repository work.'};
+  const first = host.checkMode(request);
+  resolve(result);
+  await first;
+  assert.equal(historyCount, 4);
+  assert.deepEqual(messages.at(-1).suggestion, {mode:'codex', reason:result.reason});
+
+  const stale = host.checkMode({...request, requestId:2});
+  revision++;
+  resolve(result);
+  await stale;
+  assert.equal(messages.at(-1).cancelled, true);
+
+  canUseWork = false;
+  const unavailable = host.checkMode({...request, requestId:3});
+  resolve(result);
+  await unavailable;
+  assert.equal(messages.at(-1).suggestion, undefined);
+});
+
 test('composer and reviewed task checks cancel independently and discard late replies', async () => {
   const messages = [], checks = [], metrics = [];
   const host = createAssessments({

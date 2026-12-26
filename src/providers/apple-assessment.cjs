@@ -3,6 +3,7 @@ const { existsSync } = require('node:fs');
 const { release } = require('node:os');
 const { join } = require('node:path');
 const { assessmentInstructions, parseAdvice } = require('./model-assessment.cjs');
+const modeCheck = require('./mode-check.cjs');
 
 const executable = join(require('../extension-root.cjs'), 'native', 'apple-assessment');
 const supported = process.platform === 'darwin' && process.arch === 'arm64' &&
@@ -32,9 +33,9 @@ function appleInstructions(input) {
   return rubric;
 }
 
-function runHelper(input, signal, briefInstructions) {
+function runHelper(input, signal, briefInstructions, checkMode = false) {
   return new Promise((resolve, reject) => {
-    const child = execFile(executable, briefInstructions ? ['--brief'] : input ? [] : ['--check'], {
+    const child = execFile(executable, checkMode ? ['--mode'] : briefInstructions ? ['--brief'] : input ? [] : ['--check'], {
       signal, timeout: briefInstructions ? 180000 : input ? 40000 : 5000, maxBuffer: 1024 * 1024,
     }, (error, stdout) => {
       if (error) reject(error);
@@ -44,7 +45,7 @@ function runHelper(input, signal, briefInstructions) {
     child.stdin.on('error', reject);
     // Swift reads one line of instructions followed by one line of JSON.
     if (input) {
-      const instructionLine = (briefInstructions ?? appleInstructions(input)).replace(/\r\n?|\n/g, ' ');
+      const instructionLine = (checkMode ? modeCheck.instructions : briefInstructions ?? appleInstructions(input)).replace(/\r\n?|\n/g, ' ');
       child.stdin.end(instructionLine + '\n' + JSON.stringify(input) + '\n');
     } else child.stdin.end();
   });
@@ -83,4 +84,8 @@ async function brief(prompt, text, signal) {
   return result;
 }
 
-module.exports = { supported, model, availability, assess, brief };
+async function suggestMode(input, signal) {
+  return modeCheck.parseModeCheck(await runHelper(input, signal, undefined, true));
+}
+
+module.exports = { supported, model, availability, assess, brief, suggestMode };

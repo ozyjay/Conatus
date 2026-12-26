@@ -6,7 +6,10 @@ const assessmentTriggers = ['automatic', 'manual'];
 const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
 const logModelId = id => typeof id === 'string' && /^[a-z0-9._-]{1,128}$/i.test(id) ? id : 'unknown';
 
+/** @typedef {{provider:string, suggest(input:{draft:string,history:{user:string,assistant:string}[]}, signal:AbortSignal):Promise<{mode:string,reason:string}>}} ModeChecker */
+
 function createAssessments({webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker,
+  getModeChecker = /** @type {() => ModeChecker | undefined} */ (() => undefined), canUseWork = () => false,
   conversation = /** @type {import('../conversations/conversation-stream.cjs').ConversationStream | undefined} */ (undefined)}) {
   const pending = new Map();
 
@@ -38,8 +41,44 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     const { requestId, checkId, controller, started } = pendingAssessment;
     pending.delete(scope);
     controller.abort();
-    log.info('Effort Check cancelled', { requestId, reason, elapsedMs: Date.now() - started });
-    void webview.postMessage({ type: 'assessmentResult', requestId, checkId, cancelled: true });
+    const modeCheck = scope === 'mode';
+    log.info(modeCheck ? 'Mode Check cancelled' : 'Effort Check cancelled', { requestId, reason, elapsedMs: Date.now() - started });
+    void webview.postMessage({ type: modeCheck ? 'modeCheckResult' : 'assessmentResult', requestId, checkId, cancelled: true });
+  }
+
+  async function checkMode({requestId, checkId, draft, mode}) {
+    if (!Number.isSafeInteger(requestId) || typeof checkId !== 'string' || !assessmentModes.includes(mode)) return;
+    cancel('mode', 'superseded');
+    const send = fields => webview.postMessage({type:'modeCheckResult', requestId, checkId, ...fields});
+    const checker = getModeChecker();
+    if (!checker || typeof draft !== 'string' || !draft.trim() || draft.length > 4000 || handover.pending) return send({});
+    const controller = new AbortController();
+    const started = Date.now();
+    pending.set('mode', {requestId, checkId, controller, started});
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    const revision = handover.revision();
+    const workAvailable = canUseWork();
+    const current = () => getModeChecker() === checker && handover.revision() === revision &&
+      !handover.pending && canUseWork() === workAvailable;
+    const entries = conversation?.rows(mode)
+      .filter(row => mode === 'codex' || row.mode === 'chat' || !row.entry.taskId)
+      .map(row => row.entry) ?? (mode === 'chat' ? chat.entries : session.entries);
+    const history = recentAssessmentHistory(entries, 350);
+    try {
+      const result = await checker.suggest({draft, history}, signal);
+      signal.throwIfAborted();
+      if (!current()) return cancel('mode', 'mode check context changed');
+      const destination = result.mode === 'work' && workAvailable ? 'codex' : result.mode === 'guide' ? 'chat' : undefined;
+      await send({suggestion: destination && destination !== mode ? {mode:destination, reason:result.reason} : undefined});
+      log.info('Mode Check finished', {provider:checker.provider, outcome:result.mode, elapsedMs:Date.now() - started});
+    } catch {
+      if (controller.signal.aborted) return;
+      if (!current()) return cancel('mode', 'mode check context changed');
+      log.info('Mode Check unavailable', {provider:checker.provider, elapsedMs:Date.now() - started});
+      await send({unavailable:true});
+    } finally {
+      if (pending.get('mode')?.controller === controller) pending.delete('mode');
+    }
   }
   async function assess(message) {
     const { requestId, checkId, draft, mode, trigger } = message;
@@ -144,7 +183,7 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     }
   }
 
-  return {assess, cancelAssessment, cancelRequest, recordLocal};
+  return {assess, checkMode, cancelAssessment, cancelRequest, recordLocal};
 }
 
 module.exports = {createAssessments, assessmentModes, assessmentTriggers};

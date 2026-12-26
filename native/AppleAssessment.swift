@@ -51,6 +51,14 @@ struct AppleAssessment {
                 FileHandle.standardOutput.write(try JSONEncoder().encode(response.content))
                 return
             }
+            if CommandLine.arguments.contains("--mode") {
+                let response = try await session.respond(
+                    to: prompt, generating: ModeSuggestion.self,
+                    options: GenerationOptions(samplingMode: .greedy)
+                )
+                FileHandle.standardOutput.write(try JSONEncoder().encode(response.content))
+                return
+            }
             let response = try await session.respond(
                 to: prompt, generating: Assessment.self,
                 options: GenerationOptions(samplingMode: .greedy)
@@ -62,4 +70,12 @@ struct AppleAssessment {
             print("failed")
         }
     }
+}
+
+@Generable
+struct ModeSuggestion: Codable {
+    @Guide(description: "In one short sentence, describe the outcome the user requests or the ambiguity that prevents choosing one.")
+    var reason: String
+    @Guide(description: "Use guide for a reply, work for execution, and unclear if the outcome is incomplete or ambiguous.")
+    var mode: String
 }

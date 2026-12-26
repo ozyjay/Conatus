@@ -1,4 +1,5 @@
 const { assessmentInstructions, parseAdvice } = require('./model-assessment.cjs');
+const modeCheck = require('./mode-check.cjs');
 
 async function request(path, signal, body) {
   const response = await fetch('http://127.0.0.1:11434/api/' + path, {
@@ -137,4 +138,21 @@ async function assessWithOllama(model, input, signal) {
   };
 }
 
-module.exports = { localInfo, localModelError, localModelFailure, listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama, ollamaUsage };
+async function checkModeWithOllama(model, input, signal) {
+  const info = await localInfo(model, signal);
+  const response = await request('chat', signal, {
+    model, stream:false, format:modeCheck.format,
+    ...(info.capabilities.includes('thinking') && {think:false}),
+    options:{temperature:0, num_predict:128},
+    messages:[
+      {role:'system', content:modeCheck.instructions},
+      {role:'user', content:JSON.stringify(input)},
+    ],
+  });
+  if (response.done !== true || response.done_reason === 'length' || typeof response.message?.content !== 'string') {
+    throw Error('Incomplete Ollama mode check.');
+  }
+  return modeCheck.parseModeCheck(response.message.content);
+}
+
+module.exports = { localInfo, localModelError, localModelFailure, listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama, checkModeWithOllama, ollamaUsage };

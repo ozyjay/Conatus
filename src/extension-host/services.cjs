@@ -6,14 +6,14 @@ const { ChatGptConnection } = require('../providers/chatgpt-assessment.cjs');
 const apple = require('../providers/apple-assessment.cjs');
 const { workProfile } = require('../providers/local-routing.cjs');
 const { replyLocal } = require('../providers/ollama-chat.cjs');
-const { assessWithOllama } = require('../providers/ollama-assessment.cjs');
+const { assessWithOllama, checkModeWithOllama } = require('../providers/ollama-assessment.cjs');
 const { ChatSession } = require('../conversations/chat-session.cjs');
 const { Metrics } = require('../usage/metrics.cjs');
 const { TaskCoordinator } = require('../workflow/tasks.cjs');
 const { Handover } = require('../handover/handover.cjs');
 const { ConversationStore } = require('../conversations/conversation-store.cjs');
 const { ConversationStream } = require('../conversations/conversation-stream.cjs');
-const { restoreLocalChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey } = require('../messages/provider-handlers.cjs');
+const { restoreLocalChecker, restoreModeChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, modeCheckerKey } = require('../messages/provider-handlers.cjs');
 const { preferencePrefix } = require('../messages/extension-messages.cjs');
 const { locateCodex, localWorkspace } = require('../runtime/runtime-host.cjs');
 const { createGuideFileEdits } = require('../workspace/guide-file-edits.cjs');
@@ -26,6 +26,7 @@ function createProviders(context, { post, log }) {
   let localChecker = restoreLocalChecker(context.globalState.get(localCheckerKey),apple,assessWithOllama);
   const providers = {
     localModels: [],
+    modeChecker: restoreModeChecker(context.globalState.get(modeCheckerKey), apple, checkModeWithOllama),
     get local() { return local; },
     set local(model) { local = model; },
     get checker() { return localChecker; },
@@ -39,6 +40,7 @@ function createProviders(context, { post, log }) {
       ...(local && {chatModel:local, ollama:local.tag, modelOptions:[], candidateModels:local.automatic ? [] : providers.localModels, enabled:false,
         account:'', error:'', model:'', modelId:'', connecting:false, connectionStatus:''}),
       appleSupported: apple.supported,
+      ...(providers.modeChecker && {modeChecker:{provider:providers.modeChecker.provider, model:providers.modeChecker.model}}),
       ...(localChecker && {enabled:true, model:localChecker.model, modelId:localChecker.model,
         localProvider:localChecker.provider}),
     });
