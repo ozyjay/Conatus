@@ -3,7 +3,7 @@
   "displayName": "Conatus",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Get a suggested thinking effort based on your draft.",
   "version": "1.4.10",
-  "publisher": "crunchycodes",
+  "publisher": "CrunchyCodes",
   "license": "Apache-2.0",
   "private": true,
   "engines": {
