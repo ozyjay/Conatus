@@ -96,7 +96,9 @@ Work questions and approvals open in the sidebar with their full details. Answer
 
 Choose **Allow all for this task** on an eligible Work approval to automatically approve subsequent command and file-change requests in that turn. Network access, extra permissions and questions still prompt separately. The Work status shows when the option is active. It expires when the turn ends or you stop it.
 
-In Work settings, **Work actions** can be grouped above the response, shown inline between progress updates, or hidden in the transcript. Older turns with no recorded action order use the grouped display when inline is selected. **Live usage → Graph** shows the last 30 seconds in Guide and Work. Estimated visible reply tokens and reported reasoning tokens share a scale. The lower track marks observed Guide research calls and Work actions. A band shows sampled Work activity in progress. Final counts stay visible briefly after the turn ends.
+In Work settings, **Work actions** can be grouped above the response, shown inline between progress updates, or hidden in the transcript. Older turns with no recorded action order use the grouped display when inline is selected.
+
+**Live usage → Graph** shows the last 30 seconds in Guide and Work. The input and output tracks have separate scales. Dashed lines show cached input and reasoning within their respective tracks. The dotted line estimates visible reply tokens. The lower track marks observed Guide research calls and Work actions. A band shows sampled Work activity in progress. The total and breakdown update as the provider reports usage and stay visible briefly after the turn ends. If Work lacks a turn baseline, the graph labels its available counts as **Thread tokens**.
 
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the Send control and the effort selector when visible. Purpose and work are visible on demand.
 - The selected mode is highlighted and determines where Send goes. Guide sends a conversational request. Work sends a workspace agent request. A running session adds a dot to its mode icon and includes “running” in the control’s accessible name.

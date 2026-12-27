@@ -44,7 +44,7 @@ const allowed = new Map([
   ['src/cli', ['src/assessment','src/codex','src/conversations','src/handover','src/providers','src/runtime','src/usage','src/workflow',
     'media/assessment/assessment-controller.mjs','package.json']],
   ['src/codex', ['src/handover','src/providers','src/usage','src/workspace']],
-  ['src/conversations', ['src/handover','src/providers','src/workspace','media/image-limits.cjs']],
+  ['src/conversations', ['src/handover','src/providers','src/usage/metrics.cjs','src/workspace','media/image-limits.cjs']],
   ['src/handover', ['src/providers']],
   ['src/messages', ['src/assessment','src/conversations',rules]],
   ['src/providers', ['src/extension-root.cjs','src/usage','src/workspace',rules]],

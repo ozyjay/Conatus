@@ -1439,9 +1439,9 @@ test('live usage plots token counts and tool events and briefly keeps the comple
   let tick = () => {};
   t.mock.method(performance,'now',() => now);
   t.mock.method(window,'setInterval',callback => { tick = callback; return 1; });
-  const stream = (type,reply,busy=true,reasoningTokens,actions=0) => receive({type,model:sol,busy,
-    ...(type === 'codexState' && busy && {taskStatus:'Running a command…',reasoningTokens:21}),
-    ...(reasoningTokens !== undefined && {reasoningTokens}),
+  const stream = (type,reply,busy=true,usage,actions=0,thread=false) => receive({type,model:sol,busy,
+    ...(type === 'codexState' && busy && {taskStatus:'Running a command…'}),
+    [thread ? 'threadTokenUsage' : 'tokenUsage']:usage,
     ...(type === 'chatState' && {toolCalls:actions}),
     entries:[{id:type,draft:'test',status:busy ? 'inProgress' : 'completed',reply,
       activities:type === 'codexState' ? Array.from({length:actions},(_,i) => ({
@@ -1454,32 +1454,38 @@ test('live usage plots token counts and tool events and briefly keeps the comple
   assert.deepEqual(messages.at(-1),{type:'composerPreference',key:'liveUsage',value:'text'});
   assert.ok(!panel.hidden);
   assert.match(panel.textContent,/≈0.0 tok\/s10s avg 0.0/);
-  assert.equal(panel.querySelector('.rate-reasoning')?.hasAttribute('hidden'),true);
+  assert.equal(panel.querySelector('.rate-counts')?.hasAttribute('hidden'),true);
   assert.equal(panel.querySelector('svg')?.getAttribute('display'),'none');
   stream('codexState','');
-  stream('codexState','Generated code',true,21,1);
+  const workUsage = {input:100,cached:0,output:40,reasoning:21,total:140};
+  stream('codexState','Generated code',true,workUsage,1,true);
   stream('chatState','Existing response',true,undefined,1);
   assert.equal(panel.childElementCount,2);
   now += 500;
   change(select,'graph');
   assert.equal(panel.querySelectorAll('svg[display="block"]').length,2);
-  assert.equal(panel.querySelectorAll('polyline').length,4);
-  assert.match(panel.textContent,/WorkRunning a command…≈4 reply tokens21 reasoning tokens1 tool action/);
   const [guide,work] = panel.querySelectorAll('.rate-row');
+  assert.match(work.textContent,/WorkRunning a command…≈4 reply tokens/);
+  assert.match(work.querySelector('.rate-counts')?.textContent ?? '',/Thread tokens 140Input 100 · Cached 0Output 40 · Reasoning 21/);
+  assert.match(work.textContent,/1 tool action/);
   assert.match(guide.querySelector('.rate-tool-marks')?.getAttribute('d') ?? '',/^M/);
   assert.match(work.querySelector('.rate-tool-marks')?.getAttribute('d') ?? '',/^M/);
   now += 500;
   tick();
   assert.match(work.querySelector('.rate-tool-band')?.getAttribute('d') ?? '',/^M/);
-  assert.equal(guide.querySelector('.rate-reasoning-line')?.getAttribute('points'),'');
-  assert.ok(work.querySelector('.rate-reasoning-line')?.getAttribute('points'));
-  stream('chatState','Finished',false,17,1);
-  stream('codexState','Stopped',false,23,2);
+  assert.equal(guide.querySelector('.rate-reasoning-line')?.getAttribute('d'),'');
+  for (const field of ['input','cached','output','reasoning','reply']) {
+    assert.match(work.querySelector('.rate-' + field + '-line')?.getAttribute('d') ?? '',/^M/);
+  }
+  stream('chatState','Finished',false,{input:800,output:22,reasoning:17,total:822},1);
+  stream('codexState','Stopped',false,{...workUsage,input:105,cached:40,total:145},2,true);
   assert.equal(panel.childElementCount,2);
-  assert.match(guide.textContent,/≈2 reply tokens17 reasoning tokens/);
-  assert.ok(guide.querySelector('.rate-reasoning-line')?.getAttribute('points'));
+  assert.match(guide.textContent,/≈2 reply tokens/);
+  assert.match(guide.querySelector('.rate-counts')?.textContent ?? '',/Turn tokens 822Input 800 · Cached —Output 22 · Reasoning 17/);
+  assert.ok(guide.querySelector('.rate-reasoning-line')?.getAttribute('d'));
   assert.equal(guide.querySelector('.rate-reasoning-point')?.getAttribute('display'),'block');
-  assert.match(work.textContent,/≈2 reply tokens23 reasoning tokens2 tool actions/);
+  assert.match(work.querySelector('.rate-counts')?.textContent ?? '',/Thread tokens 145Input 105 · Cached 40/);
+  assert.match(work.textContent,/2 tool actions/);
   assert.equal(work.querySelector('.rate-tool-marks')?.getAttribute('d')?.match(/M/g)?.length,2);
   now += 10000;
   tick();

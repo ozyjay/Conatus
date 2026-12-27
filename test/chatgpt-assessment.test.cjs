@@ -329,8 +329,15 @@ test('an assessment ignores unsupported effort and requires a completed response
   assert.deepEqual(await requestAdvice(client, 'sample', input, signal), {
     advice: null, outcome: 'unsupported-effort', modelId: '',
   });
-  const incomplete = {responses:{async *create() { yield { type: 'response.incomplete' }; }}};
-  await assert.rejects(requestAdvice(incomplete, 'sample', input, signal), /could not finish/);
+  const reports = [];
+  const incomplete = {responses:{async *create() {
+    yield {type:'response.incomplete',response:{usage:{
+      input_tokens:80,input_tokens_details:{cached_tokens:0},output_tokens:20,
+      output_tokens_details:{reasoning_tokens:14},total_tokens:100,
+    }}};
+  }}};
+  await assert.rejects(requestAdvice(incomplete, 'sample', {...input,onUsage:usage => reports.push(usage)}, signal), /could not finish/);
+  assert.deepEqual(reports,[{input:80,cached:0,output:20,reasoning:14,total:100}]);
 });
 
 test('the Pong build proposal is checked against the available Codex task model', async () => {

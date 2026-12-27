@@ -59,6 +59,15 @@ test('usage stays in memory unless enabled, omits text, expires and deletes', as
   assert.equal(storage.get(),undefined);
 });
 
+test('an interrupted Guide turn keeps reported rounds without claiming a turn total', () => {
+  const metrics = new Metrics({get:()=>undefined},()=>{},assert.fail);
+  const report = {input:80,cached:0,output:20,reasoning:14,total:100};
+  metrics.record('chat',{status:'interrupted',usage:[report]});
+  const [row] = metrics.rows;
+  assert.equal(row.total,undefined);
+  assert.deepEqual(row.responses,[report]);
+});
+
 test('overlapping work counts once and totals distinguish partial and missing coverage', () => {
   assert.deepEqual(totals([{start:10,end:120,total:14},{start:30,end:140}]),{elapsed:130,tokens:14,partial:true});
   assert.equal(totals([{start:10,end:100}]).tokens,undefined);
@@ -74,34 +83,47 @@ test('an observed thread counts cumulative updates once and ignores stale turns'
   const {CodexSession} = await import('../src/codex/codex-session.cjs');
   const published = [];
   const session = new CodexSession({canUseWorkspace:()=>true,onChange(){
-    published.push(session.snapshot().reasoningTokens);
+    published.push(session.snapshot().tokenUsage);
   }});
   const metrics = new Metrics({get:()=>undefined},()=>{},assert.fail);
   session.metrics = metrics;
   session.model = model;
   let n = 0;
   session.server = {async request(method) {
-    if (method === 'thread/start') return {thread:{id:'thread'}};
+    if (method === 'thread/start' || method === 'thread/resume') return {thread:{id:'thread'}};
     if (method === 'thread/name/set') return {};
     return {turn:{id:String(++n),status:'inProgress'}};
   }};
-  const notify = (turnId,tokens) => session.notify('thread/tokenUsage/updated',{threadId:'thread',turnId,
-    tokenUsage:{total:{inputTokens:tokens,outputTokens:tokens,totalTokens:tokens*2,cachedInputTokens:0,reasoningOutputTokens:tokens/2}}});
+  const notify = (turnId,tokens,extraInput=0) => session.notify('thread/tokenUsage/updated',{threadId:'thread',turnId,
+    tokenUsage:{total:{inputTokens:tokens+extraInput,outputTokens:tokens,totalTokens:tokens*2+extraInput,
+      cachedInputTokens:tokens/5,reasoningOutputTokens:tokens/2}}});
+  const firstReading = {input:10,cached:2,output:10,reasoning:5,total:20};
   for (const turnId of ['1','2']) {
     assert.equal(session.send('Test','medium'),true);
     await new Promise(setImmediate);
-    assert.equal(session.snapshot().reasoningTokens,undefined);
+    assert.equal(session.snapshot().tokenUsage,undefined);
     const beforeUsage = published.length;
-    notify(turnId,Number(turnId)*10);
-    notify(turnId,Number(turnId)*10);
+    const extra = (Number(turnId)-1)*2;
+    notify(turnId,Number(turnId)*10,extra);
+    notify(turnId,Number(turnId)*10,extra);
+    notify(turnId,Number(turnId)*10,extra+2);
     notify('unrelated',500);
-    assert.deepEqual(published.slice(beforeUsage),[5]);
+    assert.deepEqual(published.slice(beforeUsage),[firstReading,{...firstReading,input:12,total:22}]);
     session.notify('turn/completed',{threadId:'thread',turn:{id:turnId,status:'completed',items:[]}});
   }
-  assert.deepEqual(metrics.rows.map(r=>r.total),[20,20]);
-  assert.equal(session.snapshot().reasoningTokens,5);
+  assert.deepEqual(metrics.rows.map(r=>r.total),[22,22]);
+  assert.deepEqual(session.snapshot().tokenUsage,{...firstReading,input:12,total:22});
   session.newConversation();
-  assert.equal(session.snapshot().reasoningTokens,undefined);
+  assert.equal(session.snapshot().tokenUsage,undefined);
+  session.restoreConversation({threadId:'thread',entries:[]});
+  assert.equal(session.send('Test restored thread','medium'),true);
+  await new Promise(setImmediate);
+  notify('3',30);
+  assert.equal(session.snapshot().tokenUsage,undefined);
+  assert.deepEqual(session.snapshot().threadTokenUsage,{input:30,cached:6,output:30,reasoning:15,total:60});
+  session.notify('turn/completed',{threadId:'thread',turn:{id:'3',status:'completed',items:[]}});
+  assert.equal(session.snapshot().threadTokenUsage?.total,60);
+  assert.equal(metrics.rows.at(-1)?.total,undefined);
 });
 
 test('storage failures leave measurement and conversation processing available', async () => {

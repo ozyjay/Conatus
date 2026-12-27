@@ -5,6 +5,7 @@ const { turnText } = require('../handover/handover.cjs');
 const { isUsageLimit } = require('../providers/chatgpt-assessment.cjs');
 const { localModelFailure } = require('../providers/ollama-assessment.cjs');
 const {searchNotRun, searchEmpty, searchUnavailable} = require('../providers/searxng.cjs');
+const {aggregateUsage} = require('../usage/metrics.cjs');
 
 const streamIntervalMs = Math.round(1000 / 30);
 
@@ -168,7 +169,7 @@ class ChatSession {
       conversationRevision: this.conversationRevision,
       busy: !!this.active,
       stopping: !!this.active?.signal.aborted,
-      reasoningTokens: hasCurrentUsage ? this.reasoningTokens : undefined,
+      tokenUsage: hasCurrentUsage ? this.tokenUsage : undefined,
       toolCalls: hasCurrentUsage ? this.toolCalls : undefined,
     };
   }
@@ -248,7 +249,7 @@ class ChatSession {
     const controller = new AbortController();
     this.active = controller;
     this.usageEntryId = entry.id;
-    this.reasoningTokens = undefined;
+    this.tokenUsage = undefined;
     this.toolCalls = 0;
     this.attempt++;
     const continuationRevision = continuing ? this.historyRevision : undefined;
@@ -326,8 +327,7 @@ class ChatSession {
       }, research, u => {
         if (signal.aborted || this.active !== controller) return;
         usage.push(u);
-        this.reasoningTokens = usage.every(item => Number.isSafeInteger(item?.reasoning) && item.reasoning >= 0)
-          ? usage.reduce((total, item) => total + item.reasoning, 0) : undefined;
+        this.tokenUsage = aggregateUsage(usage);
         this.#scheduleStreamUpdate();
       }, review);
       signal.throwIfAborted();
@@ -385,7 +385,7 @@ class ChatSession {
       this.metrics?.record('chat', {...options, start:started,
         model:model.id, effort:entry.effort, toolCalls:this.toolCalls,
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
-        status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
+        status:entry.status, chars:entry.attachment?.text.length, usage});
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls:this.toolCalls, elapsedMs:Date.now()-started,
         ...(!local && research?.access.web && {
           searchOutcome:research.hostedSearch?.outcome === 'pending' ? entry.status : research.hostedSearch?.outcome ?? 'not-requested',
@@ -427,7 +427,7 @@ class ChatSession {
     this.resetAccess(record ? 'conversation restored' : 'new conversation');
     this.entries = record?.entries ?? [];
     this.usageEntryId = undefined;
-    this.reasoningTokens = undefined;
+    this.tokenUsage = undefined;
     this.toolCalls = 0;
     this.#recentImages = undefined;
     this.historyRevision++;

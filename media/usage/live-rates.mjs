@@ -26,8 +26,13 @@ export class OutputRate {
 }
 
 const svg = name => document.createElementNS('http://www.w3.org/2000/svg',name);
+const formatCount = count => count?.toLocaleString('en-AU') ?? '—';
 const graphWindow = 30000;
 const completionHold = 10000;
+const tracks = [
+  {fields:['input','cached'], top:4, bottom:27},
+  {fields:['output','reasoning','reply'], top:36, bottom:59},
+];
 
 function rowFor(name) {
   const row = document.createElement('div');
@@ -38,35 +43,48 @@ function rowFor(name) {
   label.textContent = name;
   const status = document.createElement('span');
   status.className = 'rate-status';
-  const reasoning = document.createElement('span');
-  reasoning.className = 'rate-reasoning';
-  reasoning.title = 'Reported reasoning tokens. Counts update when the provider reports usage.';
-  reasoning.hidden = true;
+  const counts = document.createElement('div');
+  counts.className = 'rate-counts';
+  const reported = document.createElement('span');
+  const input = document.createElement('span');
+  input.className = 'rate-input';
+  input.title = 'Reported input tokens, including cached input.';
+  const output = document.createElement('span');
+  output.className = 'rate-output';
+  output.title = 'Reported output tokens, including reasoning.';
+  counts.append(reported,input,output);
   const current = document.createElement('span');
   const average = document.createElement('span');
   current.title = tooltip;
   average.title = tooltip;
-  const total = document.createElement('span');
-  total.className = 'rate-response';
-  total.title = 'Estimated from visible reply text.';
+  const reply = document.createElement('span');
+  reply.className = 'rate-response';
+  reply.title = 'Estimated from visible reply text.';
   const chart = svg('svg');
-  chart.setAttribute('viewBox','0 0 300 54');
+  chart.setAttribute('viewBox','0 0 300 81');
   chart.setAttribute('preserveAspectRatio','none');
   chart.setAttribute('aria-hidden','true');
-  const responseLine = svg('polyline');
-  const reasoningLine = svg('polyline');
-  reasoningLine.setAttribute('class','rate-reasoning-line');
-  const reasoningPoint = svg('circle');
-  reasoningPoint.setAttribute('class','rate-reasoning-point');
-  reasoningPoint.setAttribute('r','2');
   const toolTrack = svg('path');
-  toolTrack.setAttribute('class','rate-tool-track');
-  toolTrack.setAttribute('d','M0 45H300');
+  toolTrack.setAttribute('class','rate-track');
+  toolTrack.setAttribute('d','M0 27H300 M0 59H300 M0 72H300');
+  chart.append(toolTrack);
+  const series = new Map();
+  for (const {fields} of tracks) {
+    for (const field of fields) {
+      const line = svg('path');
+      line.setAttribute('class','rate-line rate-' + field + '-line');
+      const point = svg('circle');
+      point.setAttribute('class','rate-' + field + '-point');
+      point.setAttribute('r','1.7');
+      chart.append(line,point);
+      series.set(field,{line,point});
+    }
+  }
   const toolBand = svg('path');
   toolBand.setAttribute('class','rate-tool-band');
   const toolMarks = svg('path');
   toolMarks.setAttribute('class','rate-tool-marks');
-  chart.append(responseLine,reasoningLine,reasoningPoint,toolTrack,toolBand,toolMarks);
+  chart.append(toolBand,toolMarks);
   row.append(label);
   const toolKey = document.createElement('span');
   toolKey.className = 'rate-tool-key';
@@ -75,9 +93,9 @@ function rowFor(name) {
     : 'Observed Guide research calls. Marks show when calls were reported.';
   let toolCount;
   let toolsActive = false;
-  let reasoningCount, threadReasoningCount;
+  let usage, threadScope = false, partial = false;
   if (work) row.append(status);
-  row.append(total,reasoning,toolKey,current,average,chart);
+  row.append(reply,current,average,counts,toolKey,chart);
   const history = [];
   const toolEvents = [];
 
@@ -89,17 +107,24 @@ function rowFor(name) {
       status.textContent = session.busy ? session.taskStatus || 'Waiting for Codex…' : '';
       toolsActive = session.busy && !!entry.activities?.some(activity => activity.status === 'inProgress');
     }
-    reasoningCount = session.reasoningTokens;
-    threadReasoningCount = session.threadReasoningTokens;
+    const nextThreadScope = !session.tokenUsage && !!session.threadTokenUsage;
+    if (usage && nextThreadScope !== threadScope) {
+      // Thread and turn counters have different baselines.
+      for (const point of history) point.counts = {reply:point.counts.reply};
+    }
+    threadScope = nextThreadScope;
+    usage = session.tokenUsage ?? session.threadTokenUsage;
+    partial = !session.busy && entry.status !== 'completed';
   }
 
   function draw(sample, graphic, length, complete = false) {
     const response = Math.ceil(length / 4);
-    total.textContent = '≈' + response.toLocaleString('en-AU') + ' reply tokens';
-    const count = reasoningCount ?? threadReasoningCount;
-    reasoning.hidden = !graphic && count === undefined;
-    reasoning.textContent = count === undefined ? 'Reasoning —' :
-      count.toLocaleString('en-AU') + (reasoningCount === undefined ? ' thread reasoning tokens' : ' reasoning tokens');
+    reply.textContent = '≈' + formatCount(response) + ' reply tokens';
+    counts.hidden = !graphic && !usage;
+    const scope = threadScope ? 'Thread tokens' : partial ? 'Observed turn tokens' : 'Turn tokens';
+    reported.textContent = scope + ' ' + formatCount(usage?.total);
+    input.textContent = 'Input ' + formatCount(usage?.input) + ' · Cached ' + formatCount(usage?.cached);
+    output.textContent = 'Output ' + formatCount(usage?.output) + ' · Reasoning ' + formatCount(usage?.reasoning);
     toolKey.hidden = !graphic;
     toolKey.textContent = toolCount === undefined ? 'Tool activity unavailable'
       : toolCount.toLocaleString('en-AU') + (toolCount === 1 ? ' tool action' : ' tool actions');
@@ -107,30 +132,39 @@ function rowFor(name) {
     average.textContent = '10s avg ' + sample.average.toFixed(1);
     current.hidden = average.hidden = complete;
     chart.setAttribute('display',graphic ? 'block' : 'none');
-    history.push({time:sample.time, response, reasoning:reasoningCount, toolsActive});
+    history.push({time:sample.time, counts:{...usage,reply:response}, toolsActive});
     while (history[0].time < sample.time - graphWindow) history.shift();
     while (toolEvents.length && toolEvents[0] < sample.time - graphWindow) toolEvents.shift();
     if (!graphic) return;
-    const peak = Math.max(1,...history.map(point => Math.max(point.response,point.reasoning ?? 0)));
     const x = time => (297 - (sample.time - time) * 294 / graphWindow).toFixed(1);
-    const y = count => (36 - 33*count/peak).toFixed(1);
-    const position = (point, value) => x(point.time) + ',' + y(value);
-    responseLine.setAttribute('points',history.map(point => position(point,point.response)).join(' '));
-    const reported = history.filter(point => point.reasoning !== undefined);
-    const steps = reported.flatMap((point,index) => index === 0 ? [position(point,point.reasoning)] :
-      [position(point,reported[index - 1].reasoning),position(point,point.reasoning)]);
-    reasoningLine.setAttribute('points',reasoningCount === undefined ? '' : steps.join(' '));
-    reasoningPoint.setAttribute('display',reasoningCount === undefined ? 'none' : 'block');
-    if (reasoningCount !== undefined) {
-      reasoningPoint.setAttribute('cx',x(sample.time));
-      reasoningPoint.setAttribute('cy',y(reasoningCount));
+    for (const {fields,top,bottom} of tracks) {
+      const peak = Math.max(1,...history.flatMap(point => fields.map(field => point.counts[field] ?? 0)));
+      const y = count => (bottom - (bottom - top)*count/peak).toFixed(1);
+      for (const field of fields) {
+        const {line,point} = series.get(field);
+        let hasPrevious = false;
+        const path = history.map(sample => {
+          const count = sample.counts[field];
+          const segment = count === undefined ? '' : hasPrevious
+            ? 'H' + x(sample.time) + 'V' + y(count) : 'M' + x(sample.time) + ' ' + y(count);
+          hasPrevious = count !== undefined;
+          return segment;
+        });
+        line.setAttribute('d',path.join(''));
+        const latest = history.at(-1)?.counts[field];
+        point.setAttribute('display',latest === undefined ? 'none' : 'block');
+        if (latest !== undefined) {
+          point.setAttribute('cx',x(sample.time));
+          point.setAttribute('cy',y(latest));
+        }
+      }
     }
     if (work) {
       const segments = history.map((point,index) => point.toolsActive && history[index + 1]
-        ? 'M' + x(point.time) + ' 45H' + x(history[index + 1].time) : '');
+        ? 'M' + x(point.time) + ' 72H' + x(history[index + 1].time) : '');
       toolBand.setAttribute('d',segments.filter(Boolean).join(' '));
     }
-    toolMarks.setAttribute('d',toolEvents.map(time => 'M' + x(time) + ' 41v8').join(' '));
+    toolMarks.setAttribute('d',toolEvents.map(time => 'M' + x(time) + ' 68v8').join(' '));
   }
   return {row,draw,update};
 }
@@ -165,8 +199,7 @@ export function liveRates(panel) {
     const previous = streams.get(name);
     const length = entry?.reply?.length ?? 0;
     if (previous && entry && previous.id === entry.id) {
-      if (active) {
-        previous.expires = undefined;
+      if (active && previous.expires === undefined) {
         const now = performance.now();
         previous.rate.observe(now,length);
         previous.view.update(session,entry,now);

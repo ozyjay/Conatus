@@ -1,7 +1,7 @@
 const { asError } = require('../errors.cjs');
 const {activityCounts, verificationEvidence} = require('../usage/task-result.cjs');
 const { randomUUID } = require('node:crypto');
-const { difference } = require('../usage/metrics.cjs');
+const { codexUsage, difference } = require('../usage/metrics.cjs');
 const {workInstructions} = require('../workspace/project-guidance.cjs');
 const { turnText } = require('../handover/handover.cjs');
 const { AppServer } = require('./app-server.cjs');
@@ -125,9 +125,8 @@ class CodexSession {
   }
 
   snapshot() {
-    const threadReasoningTokens = this.active?.tokens?.reasoningOutputTokens;
-    const reasoningTokens = this.active ? difference(this.active.baseline, this.active.tokens)?.reasoning
-      : this.lastReasoning?.id === this.entries.at(-1)?.id ? this.lastReasoning?.count : undefined;
+    const lastUsage = this.lastUsage?.id === this.entries.at(-1)?.id ? this.lastUsage : undefined;
+    const tokenUsage = this.active ? difference(this.active.baseline, this.active.tokens) : lastUsage?.usage;
     return {
       type: 'codexState', threadId:this.threadId,
       ...this.conversationInfo?.(),
@@ -147,8 +146,8 @@ class CodexSession {
       taskStatus: this.active?.cancelled ? 'Stopping…' : [
         this.active?.taskStatus, this.active?.allowAllApprovals && 'Allow all on for this task',
       ].filter(Boolean).join(' · '),
-      reasoningTokens,
-      threadReasoningTokens: reasoningTokens === undefined ? threadReasoningTokens : undefined,
+      tokenUsage,
+      threadTokenUsage: tokenUsage ? undefined : this.active ? codexUsage(this.active.tokens) : lastUsage?.thread,
     };
   }
 
@@ -482,9 +481,9 @@ class CodexSession {
     }
     if (!active.turnId) return;
     if (method === 'thread/tokenUsage/updated') {
-      const previous = active.tokens?.reasoningOutputTokens;
+      const change = difference(active.tokens, params.tokenUsage?.total);
       active.tokens = params.tokenUsage?.total;
-      if (previous !== active.tokens?.reasoningOutputTokens) this.onChange();
+      if (!change || Object.values(change).some(Boolean)) this.onChange();
       return;
     }
     if (method === 'error') {
@@ -616,7 +615,7 @@ class CodexSession {
     }
     if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
     const usage = difference(active.baseline,active.tokens);
-    this.lastReasoning = {id:active.entry.id,count:usage?.reasoning};
+    this.lastUsage = {id:active.entry.id, usage, thread:usage ? undefined : codexUsage(active.tokens)};
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
     this.metrics?.record('codex', {
@@ -701,7 +700,7 @@ class CodexSession {
   restoreConversation(record) {
     if (this.active) return;
     this.tokenTotal = undefined;
-    this.lastReasoning = undefined;
+    this.lastUsage = undefined;
     this.threadId = record?.threadId;
     this.threadCwd = record?.cwd;
     this.threadLoaded = false;

@@ -30,6 +30,7 @@ async function requestText(client, params, signal, onDelta, onEvent, onUsage) {
       return { text, modelId, output:event.response.output };
     }
     if (event.type === 'response.failed' || event.type === 'response.incomplete' || event.type === 'error') {
+      if (event.response?.usage) onUsage?.(responseUsage(event.response.usage));
       const detail = event.response?.error ?? event.error ?? event;
       const message = isUsageLimit(detail) ? 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.'
         : 'ChatGPT could not finish the response.';

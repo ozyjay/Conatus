@@ -1,6 +1,10 @@
 import { byId as el } from '../sidebar.mjs';
 import { effortLabels } from '../assessment/assessment.mjs';
 const number = value => value?.toLocaleString('en-AU') ?? 'Unavailable';
+const tokenDetails = usage => [
+  'Input ' + number(usage.input) + ' (cached ' + number(usage.cached) + ')',
+  'Output ' + number(usage.output) + ' (reasoning ' + number(usage.reasoning) + ')',
+].join(' · ');
 const duration = ms => ms < 1000 ? ms + ' ms' : (ms/1000).toFixed(1) + ' s';
 const countBy = values => {
   const groups = new Map();
@@ -286,14 +290,17 @@ export function usagePanel(post) {
         add('p',summary([row]) + (row.recovered ? ' · Time to disconnect only' : ''),item);
         if (row.depth) add('p',(row.localReview ? 'Local' : 'Guide') + ' · ' + row.depth + ' review',item);
         if (row.assessment) add('p','Effort Check · ' + row.assessment.provider + ' · ' + duration(row.assessment.elapsed),item);
-        add('p',['input','cached','output','reasoning'].map(k => k + ' ' + number(row[k])).join(' · '),item);
+        add('p',tokenDetails(row),item);
         if (row.responses?.length) {
           const responses = add('details','',item);
           responses.id = 'responses-' + row.id;
           responses.open = opened.has(responses.id);
           add('summary',row.responses.length + ' provider responses',responses);
-          row.responses.forEach((r,i)=>add('p',(i+1) + ' · Uncached input ' +
-            number(r.input >= r.cached ? r.input-r.cached : undefined) + ' · Output ' + number(r.output),responses));
+          row.responses.forEach((r,i) => {
+            const uncached = r.input >= r.cached ? r.input - r.cached : undefined;
+            add('p',(i+1) + ' · Total ' + number(r.total) + ' · ' + tokenDetails(r) +
+              ' · Uncached input ' + number(uncached),responses);
+          });
         }
         if (row.chars) add('p','Estimated handover · ~' + Math.ceil(row.chars/4) + ' tokens',item);
         if (row.kind === 'codex') {

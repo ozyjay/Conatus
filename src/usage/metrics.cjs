@@ -15,11 +15,26 @@ function responseUsage(usage) {
     output:usage.output_tokens, reasoning:usage.output_tokens_details?.reasoning_tokens, total:usage.total_tokens};
 }
 
+/** @param {(Record<string, number> | undefined)[]} usage */
+function aggregateUsage(usage) {
+  if (!usage.length) return;
+  const totals = Object.fromEntries(tokenFields
+    .filter(field => usage.every(u => count(u?.[field])))
+    .map(field => [field, usage.reduce((sum,u) => sum + (u?.[field] ?? 0),0)]));
+  if (Object.keys(totals).length) return totals;
+}
+
+const codexFields = ['inputTokens','cachedInputTokens','outputTokens','reasoningOutputTokens','totalTokens'];
+
+function codexUsage(tokens) {
+  if (!tokens || codexFields.some(field => !count(tokens[field]))) return;
+  return Object.fromEntries(codexFields.map((field,i) => [tokenFields[i], tokens[field]]));
+}
+
 function difference(before, after) {
   if (!before || !after) return;
-  const fields = ['inputTokens','cachedInputTokens','outputTokens','reasoningOutputTokens','totalTokens'];
-  if (fields.some(k => !count(before[k]) || !count(after[k]) || before[k] > after[k])) return;
-  return Object.fromEntries(fields.map((k,i) => [tokenFields[i], after[k]-before[k]]));
+  if (codexFields.some(k => !count(before[k]) || !count(after[k]) || before[k] > after[k])) return;
+  return Object.fromEntries(codexFields.map((k,i) => [tokenFields[i], after[k]-before[k]]));
 }
 
 // Construct records from an allowlist. No request, activity, response or error objects are saved.
@@ -114,10 +129,9 @@ class Metrics {
       ?? origin ?? turn ?? row.id;
     for (const [name,value] of Object.entries({chars,commands,failures,changes,toolCalls})) if (count(value)) row[name] = value;
     if (kind === 'codex' && ['observed','reported','failed','unknown'].includes(verification ?? '')) row.verification = verification;
-    for (const field of tokenFields) {
-      if (usage.length && usage.every(u => count(u?.[field]))) row[field] = usage.reduce((n,u) => n+(u?.[field] ?? 0),0);
-    }
-    if (kind === 'chat' && usage.length > 1) {
+    const incomplete = kind === 'chat' && status !== undefined && status !== 'completed';
+    if (!incomplete) Object.assign(row,aggregateUsage(usage));
+    if (kind === 'chat' && (usage.length > 1 || (incomplete && usage.length))) {
       row.responses = usage.map(u=>Object.fromEntries(tokenFields.filter(k=>count(u?.[k])).map(k=>[k,u?.[k]])));
     }
     if (row.checkId !== undefined && kind !== 'check') {
@@ -135,4 +149,4 @@ class Metrics {
     this.update();
   }
 }
-module.exports = {Metrics, responseUsage, difference};
+module.exports = {Metrics, responseUsage, aggregateUsage, codexUsage, difference};

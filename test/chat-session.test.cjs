@@ -233,16 +233,17 @@ test('Chat sends the selected effort and completed Chat history, discarding stop
   assert.equal(chat.snapshot().historyRevision, 3);
 });
 
-test('Guide publishes reasoning tokens and observed research calls for the current reply', async () => {
+test('Guide aggregates provider counts across rounds and records observed research calls', async () => {
+  const first = {input:80,cached:0,output:20,reasoning:12,total:100};
   const connection = {
     chatModel: {id:'gpt-6.3-astra',efforts:['low']},
     async reply(_model, _history, _effort, signal, _delta, research, usage) {
       assert.equal(chat.snapshot().toolCalls,0);
       await research.execute({namespace:'conatus_clock',name:'local_time',arguments:'{}'},signal);
       assert.equal(chat.snapshot().toolCalls,1);
-      usage({reasoning:12});
-      assert.equal(chat.snapshot().reasoningTokens,12);
-      usage({reasoning:8});
+      usage(first);
+      assert.deepEqual(chat.snapshot().tokenUsage,first);
+      usage({input:120,cached:60,output:18,reasoning:8,total:138});
       return 'Finished';
     },
   };
@@ -250,10 +251,10 @@ test('Guide publishes reasoning tokens and observed research calls for the curre
   assert.ok(chat.send('Check the usage','low'));
   await new Promise(setImmediate);
   assert.equal(chat.snapshot().busy,false);
-  assert.equal(chat.snapshot().reasoningTokens,20);
+  assert.deepEqual(chat.snapshot().tokenUsage,{input:200,cached:60,output:38,reasoning:20,total:238});
   assert.equal(chat.snapshot().toolCalls,1);
   chat.newConversation();
-  assert.equal(chat.snapshot().reasoningTokens,undefined);
+  assert.equal(chat.snapshot().tokenUsage,undefined);
   assert.equal(chat.snapshot().toolCalls,undefined);
 });
 
