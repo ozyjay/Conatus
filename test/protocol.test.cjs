@@ -147,6 +147,68 @@ test('sidebar questions validate fixed options and preserve free-text answers', 
   assert.deepEqual({...result?.answers},{format:{answers:['Summary']},reason:{answers:['My notes']}});
 });
 
+test('Work allows eligible approvals only for the turn where the user chose Allow all', async () => {
+  const {CodexSession} = require('../src/codex/codex-session.cjs');
+  const vscode = {CancellationTokenSource:class {dispose(){}}};
+  let turn = 0;
+  let requestId = 0;
+  let nextDecision = 'allowAllForTurn';
+  let resolveItem = () => {};
+  const prompts = [];
+  const session = new CodexSession({
+    onChange(){}, canUseWorkspace:()=>true,
+    approve(method,params,item,signal,approvals) {
+      return promptRequest(vscode,method,params,item,signal,async request => {
+        prompts.push(request);
+        resolveItem();
+        return {decision:nextDecision};
+      },approvals);
+    },
+  });
+  session.model = {id:'model',efforts:['low']};
+  session.server = {async request(method) {
+    if (method === 'thread/start') return {thread:{id:'thread'}};
+    if (method === 'thread/name/set') return {};
+    assert.equal(method,'turn/start');
+    return {turn:{id:String(++turn),status:'inProgress'}};
+  }};
+  const start = async () => {
+    assert.ok(session.send('Test local build','low'));
+    await new Promise(setImmediate);
+  };
+  await start();
+  const request = (params = {}, method = 'item/commandExecution/requestApproval') =>
+    session.serverRequest(method,{threadId:'thread',turnId:String(turn),itemId:'command',command:'npm test',...params},++requestId);
+  assert.deepEqual(await request(),{decision:'accept'});
+  assert.ok(prompts[0]['options'].some(option => option.label === 'Allow all for this task'));
+  assert.match(session.snapshot().taskStatus,/Allow all on for this task/);
+  assert.deepEqual(await request({command:'npm run check',kind:'command'}),{decision:'accept'});
+  const file = {id:'file',type:'fileChange',changes:[{kind:{type:'update'},path:'README.md'}]};
+  session.notify('item/started',{threadId:'thread',turnId:'1',item:file});
+  const fileRequest = params => request({itemId:file.id,command:undefined,...params},'item/fileChange/requestApproval');
+  assert.deepEqual(await fileRequest({}),{decision:'accept'});
+  assert.equal(prompts.length,1);
+  for (const params of [
+    {networkApprovalContext:{host:'example.test',protocol:'https'}},
+    {additionalPermissions:{network:{enabled:true}}},
+    {kind:'writeStdin'},
+    {availableDecisions:['decline']},
+  ]) assert.deepEqual(await request(params),{decision:'cancel'});
+  assert.deepEqual(await fileRequest({grantRoot:'/extra'}),{decision:'cancel'});
+  assert.equal(prompts.length,6);
+  assert.ok(prompts.slice(1).every(prompt => !prompt['options'].some(option => option.decision === 'allowAllForTurn')));
+  session.notify('turn/completed',{threadId:'thread',turn:{id:'1',status:'completed',items:[]}});
+  await start();
+  const command = {id:'command',type:'commandExecution',command:'npm test'};
+  resolveItem = () => session.notify('item/completed',{threadId:'thread',turnId:'2',item:{...command,status:'completed'}});
+  assert.deepEqual(await request(),{decision:'cancel'});
+  resolveItem = () => {};
+  nextDecision = 'decline';
+  assert.deepEqual(await request({itemId:'next-command'}),{decision:'decline'});
+  assert.equal(prompts.length,8);
+  assert.doesNotMatch(session.snapshot().taskStatus,/Allow all/);
+});
+
 test('sidebar approvals grant session access and persist only the exact offered policy', async () => {
   const signal = new AbortController().signal;
   const vscode = {CancellationTokenSource:class {dispose(){}}, window:{
@@ -224,7 +286,7 @@ test('stopping an active turn dismisses its prompt and rejects a late approval',
   const entry = {id:require('node:crypto').randomUUID(), draft:'test', effort:'low', reply:'', status:'inProgress',
     activities:[], error:'', taskId:undefined, attachment:undefined, ollama:undefined};
   session.active = {turnId:'turn', entry, approvalItems:new Map(), task:undefined, options:{}, model:session.model,
-    parts:new Map(), started:Date.now(), taskStatus:''};
+    parts:new Map(), started:Date.now(), allowAllApprovals:false, taskStatus:''};
   const method = 'item/commandExecution/requestApproval';
   const params = {threadId:'t',turnId:'turn',itemId:'item',command:'echo test'};
   const decision = session.serverRequest(method,params,1);

@@ -1,7 +1,9 @@
 const permission = 'item/permissions/requestApproval';
 const question = 'item/tool/requestUserInput';
 const mcp = 'mcpServer/elicitation/request';
-const supported = new Set([permission, question, mcp, 'item/commandExecution/requestApproval', 'item/fileChange/requestApproval']);
+const commandApproval = 'item/commandExecution/requestApproval';
+const fileApproval = 'item/fileChange/requestApproval';
+const supported = new Set([permission, question, mcp, commandApproval, fileApproval]);
 
 function cancel(method) {
   if (method === permission) return { permissions: {}, scope: 'turn' };
@@ -38,8 +40,11 @@ class RequestCoordinator {
   }
 }
 
-/** @param {(request:object, signal:AbortSignal) => Promise<any>} [present] */
-async function promptRequest(vscode, method, p, item, signal, present) {
+/** @typedef {{allowAll:boolean, enable:()=>boolean}} TurnApprovals */
+
+/** @param {(request:object, signal:AbortSignal) => Promise<any>} [present]
+ *  @param {TurnApprovals} [turnApprovals] */
+async function promptRequest(vscode, method, p, item, signal, present, turnApprovals) {
   const source = new vscode.CancellationTokenSource();
   const stop = () => source.cancel();
   signal.addEventListener('abort', stop);
@@ -53,7 +58,7 @@ async function promptRequest(vscode, method, p, item, signal, present) {
   };
   try {
     return await reviewRequest({
-      pick, input, present,
+      pick, input, present, turnApprovals,
       openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
     },method,p,item,signal);
   } finally {
@@ -63,8 +68,8 @@ async function promptRequest(vscode, method, p, item, signal, present) {
 }
 
 /** @param {{pick:Function, input:Function, openExternal:Function, confirmDetails?:Function,
- *   present?:(request:object, signal:AbortSignal) => Promise<any>}} ui */
-async function reviewRequest({pick,input,openExternal,confirmDetails,present}, method, p, item, signal) {
+ *   present?:(request:object, signal:AbortSignal) => Promise<any>, turnApprovals?:TurnApprovals}} ui */
+async function reviewRequest({pick,input,openExternal,confirmDetails,present,turnApprovals}, method, p, item, signal) {
   signal.throwIfAborted();
   if (method === question) {
     const answers = Object.create(null);
@@ -151,7 +156,7 @@ async function reviewRequest({pick,input,openExternal,confirmDetails,present}, m
     if (await pick(title, ['Cancel','Submit answers']) !== 'Submit answers') return;
     return {action:'accept', content, _meta:null};
   }
-  if (method === 'item/commandExecution/requestApproval' && !p.command && !item?.command && !p.networkApprovalContext) return;
+  if (method === commandApproval && !p.command && !item?.command && !p.networkApprovalContext) return;
   if (method === permission && !p.permissions) return;
   const details = [p.reason, p.cwd ?? item?.cwd, p.command ?? item?.command,
     p.networkApprovalContext && JSON.stringify(p.networkApprovalContext), p.grantRoot,
@@ -166,10 +171,19 @@ async function reviewRequest({pick,input,openExternal,confirmDetails,present}, m
   const persistent = new Map();
   if (present) {
     const network = p.networkApprovalContext;
-    const command = method === 'item/commandExecution/requestApproval';
+    const command = method === commandApproval;
+    const eligible = command
+      ? (p.kind == null || p.kind === 'command') && !network && !p.proposedNetworkPolicyAmendments?.length && !p.additionalPermissions
+      : method === fileApproval && !p.grantRoot && item?.type === 'fileChange' && item.changes?.length > 0;
+    const allowAll = turnApprovals && eligible && options.some(option => option.decision === 'accept');
+    if (allowAll && turnApprovals?.allowAll) return {decision:'accept'};
     if (!p.availableDecisions || p.availableDecisions.includes('acceptForSession')) {
       options.push({label:'Allow for this session',decision:'acceptForSession',
         detail:'Remember this approval until the Codex session ends.'});
+    }
+    if (allowAll) {
+      options.push({label:'Allow all for this task',decision:'allowAllForTurn',
+        detail:'Automatically approve eligible commands and file changes until this Work task ends.'});
     }
     if (command && !network) {
       const prefix = p.availableDecisions
@@ -193,7 +207,7 @@ async function reviewRequest({pick,input,openExternal,confirmDetails,present}, m
       }
     }
     const title = network ? 'Allow network access?' : method === permission ? 'Grant extra permissions?'
-      : method === 'item/fileChange/requestApproval' ? 'Allow file changes?' : 'Allow this command?';
+      : method === fileApproval ? 'Allow file changes?' : 'Allow this command?';
     const sections = [
       {label:'Reason', text:p.reason},
       {label:'Destination', text:network && [network.host, network.protocol].filter(Boolean).join(' · ')},
@@ -204,7 +218,9 @@ async function reviewRequest({pick,input,openExternal,confirmDetails,present}, m
       {label:'Requested permissions', text:JSON.stringify(p.permissions ?? p.additionalPermissions, null, 2), code:true},
     ].filter(section => section.text);
     const response = await present({kind:'approval', title, sections, options},signal);
+    signal.throwIfAborted();
     decision = options.find(option => option.decision === response?.decision)?.decision;
+    if (decision === 'allowAllForTurn') return {decision:turnApprovals?.enable() ? 'accept' : 'cancel'};
   } else {
     if (!await confirmDetails?.(details)) return;
     const choice = await pick('Codex · ' + method, options.map(o => ({...o, detail:details})));

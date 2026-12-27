@@ -161,6 +161,7 @@ test('Work approval shows the full command and sends exactly one direct decision
     {label:'Reason',text:'Review this <command>.'},{label:'Command',text:command,code:true},
   ],options:[{label:'Decline',decision:'decline'},{label:'Allow once',decision:'accept'},
     {label:'Allow for this session',decision:'acceptForSession',detail:'Remember this approval until the Codex session ends.'},
+    {label:'Allow all for this task',decision:'allowAllForTurn',detail:'Automatically approve eligible commands and file changes until this Work task ends.'},
     {label:'Always allow this command pattern',decision:'persistCommand',advanced:true,
       detail:'Saves this command prefix in Codex for future sessions.',rule:'"xcodebuild" "-list"'}]}});
   const card = element('work-request');
@@ -171,13 +172,13 @@ test('Work approval shows the full command and sends exactly one direct decision
   assert.equal(more?.open,false);
   assert.equal(more?.querySelector('pre')?.textContent,'"xcodebuild" "-list"');
   const buttons = [...element('work-request-actions').querySelectorAll('button')];
-  assert.deepEqual(buttons.map(button => button.textContent), ['Decline','Allow once','Allow for this session']);
-  const allow = buttons[2];
-  assert.equal(allow.title,'Remember this approval until the Codex session ends.');
+  assert.deepEqual(buttons.map(button => button.textContent), ['Decline','Allow once','Allow for this session','Allow all for this task']);
+  const allow = buttons[3];
+  assert.match(allow.title,/until this Work task ends/);
   allow.click();
   allow.click();
   assert.deepEqual(messages.filter(message=>message.type==='workRequestResponse'),[
-    {type:'workRequestResponse',id:'approval-id',response:{decision:'acceptForSession'}},
+    {type:'workRequestResponse',id:'approval-id',response:{decision:'allowAllForTurn'}},
   ]);
   receive({type:'workRequest',request:null});
   assert.equal(card.hidden,true);

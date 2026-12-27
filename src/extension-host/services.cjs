@@ -90,7 +90,8 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
     onChange: publish,
     onSave: saveWork,
     log: (event, details) => log.info(event, details),
-    approve: (method, params, item, signal) => promptRequest(vscode, method, params, item, signal, workRequests.present),
+    approve: (method, params, item, signal, approvals) =>
+      promptRequest(vscode, method, params, item, signal, workRequests.present, approvals),
     ollama: workProfile(connection.local),
     metrics,
     conversationContext: conversation.workContext,

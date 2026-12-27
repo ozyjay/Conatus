@@ -144,7 +144,9 @@ class CodexSession {
       loading: this.loading,
       busy: !!this.active,
       stopping: !!this.active?.cancelled,
-      taskStatus: this.active?.cancelled ? 'Stopping…' : this.active?.taskStatus ?? '',
+      taskStatus: this.active?.cancelled ? 'Stopping…' : [
+        this.active?.taskStatus, this.active?.allowAllApprovals && 'Allow all on for this task',
+      ].filter(Boolean).join(' · '),
       reasoningTokens,
       threadReasoningTokens: reasoningTokens === undefined ? threadReasoningTokens : undefined,
     };
@@ -336,7 +338,8 @@ class CodexSession {
       ...(options.images?.length && {imageCount:options.images.length}) };
     const context = task ? undefined : this.conversationContext?.();
     if (context) entry.streamThrough = context.through;
-    const active = { entry, task, options, started:Date.now(), model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
+    const active = { entry, task, options, started:Date.now(), model, parts: new Map(), approvalItems: new Map(),
+      allowAllApprovals:false, taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
@@ -439,6 +442,7 @@ class CodexSession {
     const active = this.active;
     if (!active || active.cancelled) return;
     active.cancelled = true;
+    active.allowAllApprovals = false;
     this.requests.clear();
     this.onChange();
     if (active.turnId) await this.interrupt(active);
@@ -654,7 +658,14 @@ class CodexSession {
       this.setTaskStatus(active, 'Waiting for your input…');
       try {
         if (!active || !this.approve) return;
-        return await this.approve(method, params, active.approvalItems.get(params.itemId), signal);
+        return await this.approve(method, params, active.approvalItems.get(params.itemId), signal, {
+          allowAll:active.allowAllApprovals,
+          enable() {
+            if (signal.aborted || !valid()) return false;
+            active.allowAllApprovals = true;
+            return true;
+          },
+        });
       } catch {
         if (!signal.aborted) {
           this.error = 'Could not display this Codex interaction.';

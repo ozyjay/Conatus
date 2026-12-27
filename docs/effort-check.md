@@ -94,6 +94,8 @@ Codex shows live task status below the task model, including waiting for a respo
 
 Work questions and approvals open in the sidebar with their full details. Answer the question or choose an approval directly. **Allow for this session** appears alongside the one-time approval where supported. **More approval options** shows the exact rule if Codex proposes a persistent command or network approval.
 
+Choose **Allow all for this task** on an eligible Work approval to automatically approve subsequent command and file-change requests in that turn. Network access, extra permissions and questions still prompt separately. The Work status shows when the option is active. It expires when the turn ends or you stop it.
+
 In Work settings, **Work actions** can be grouped above the response, shown inline between progress updates, or hidden in the transcript. Older turns with no recorded action order use the grouped display when inline is selected. **Live usage → Graph** shows the last 30 seconds in Guide and Work. Estimated visible reply tokens and reported reasoning tokens share a scale. The lower track marks observed Guide research calls and Work actions. A band shows sampled Work activity in progress. Final counts stay visible briefly after the turn ends.
 
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the Send control and the effort selector when visible. Purpose and work are visible on demand.
