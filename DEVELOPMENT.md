@@ -57,3 +57,9 @@ npx vsce package --target darwin-arm64 --pre-release --out out/conatus-diagnosti
 ```
 
 See [preview and diagnostic builds](docs/installation.md#preview-and-diagnostic-builds) for package selection and installation.
+
+## Publish a Marketplace preview
+
+In [Marketplace publisher management](https://marketplace.visualstudio.com/manage/publishers/), open **CrunchyCodes → Trusted Publishing** and create a policy for owner `ozyjay`, repository `Conatus` and workflow `publish.yml`. Leave the environment field blank. GitHub Actions exchanges its OpenID Connect token for a short-lived publishing credential. [Microsoft Trusted Publishing setup](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing)
+
+In **Actions → Marketplace preview → Run workflow**, select `main` and enter the version from `package.json`. Leave **Publish** clear to run the checks and build the portable and Apple silicon VSIX files. Select **Publish** to upload both builds as Marketplace pre-releases. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=crunchycodes.conatus) after the workflow succeeds.

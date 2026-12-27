@@ -1,0 +1,80 @@
+name: Marketplace preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in package.json
+        required: true
+        type: string
+      publish:
+        description: Publish the verified packages to Visual Studio Marketplace
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-preview
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify version and build environment
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          actual_version=$(node -p 'require("./package.json").version')
+          if [[ "$actual_version" != "$EXPECTED_VERSION" ]]; then
+            echo "Requested version does not match package.json ($actual_version)."
+            exit 1
+          fi
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+      - run: npm ci
+      - run: npm run package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: conatus-preview
+          path: |
+            conatus-${{ inputs.version }}.vsix
+            conatus-darwin-arm64-${{ inputs.version }}.vsix
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: conatus-preview
+          path: out/marketplace
+      - name: Publish both Marketplace pre-releases
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          ./node_modules/.bin/vsce publish --oidc --pre-release --skip-duplicate --packagePath \
+            "out/marketplace/conatus-$RELEASE_VERSION.vsix" \
+            "out/marketplace/conatus-darwin-arm64-$RELEASE_VERSION.vsix"
