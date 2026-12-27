@@ -7,6 +7,10 @@ on:
         description: Version in package.json
         required: true
         type: string
+      commit:
+        description: Expected commit SHA (optional)
+        required: false
+        type: string
       publish:
         description: Publish the verified packages to Visual Studio Marketplace
         default: false
@@ -33,7 +37,12 @@ jobs:
       - name: Verify version and build environment
         env:
           EXPECTED_VERSION: ${{ inputs.version }}
+          EXPECTED_COMMIT: ${{ inputs.commit }}
         run: |
+          if [[ -n "$EXPECTED_COMMIT" && "$GITHUB_SHA" != "$EXPECTED_COMMIT" ]]; then
+            echo "The workflow is running on $GITHUB_SHA. Expected $EXPECTED_COMMIT."
+            exit 1
+          fi
           actual_version=$(node -p 'require("./package.json").version')
           if [[ "$actual_version" != "$EXPECTED_VERSION" ]]; then
             echo "Requested version does not match package.json ($actual_version)."
