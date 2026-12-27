@@ -50,7 +50,7 @@ function rowFor(name) {
   total.className = 'rate-response';
   total.title = 'Estimated from visible reply text.';
   const chart = svg('svg');
-  chart.setAttribute('viewBox','0 0 300 40');
+  chart.setAttribute('viewBox','0 0 300 54');
   chart.setAttribute('preserveAspectRatio','none');
   chart.setAttribute('aria-hidden','true');
   const responseLine = svg('polyline');
@@ -59,24 +59,32 @@ function rowFor(name) {
   const reasoningPoint = svg('circle');
   reasoningPoint.setAttribute('class','rate-reasoning-point');
   reasoningPoint.setAttribute('r','2');
-  chart.append(responseLine,reasoningLine,reasoningPoint);
-  row.append(label);
+  const toolTrack = svg('path');
+  toolTrack.setAttribute('class','rate-tool-track');
+  toolTrack.setAttribute('d','M0 45H300');
   const toolBand = svg('path');
+  toolBand.setAttribute('class','rate-tool-band');
+  const toolMarks = svg('path');
+  toolMarks.setAttribute('class','rate-tool-marks');
+  chart.append(responseLine,reasoningLine,reasoningPoint,toolTrack,toolBand,toolMarks);
+  row.append(label);
   const toolKey = document.createElement('span');
+  toolKey.className = 'rate-tool-key';
+  toolKey.title = work
+    ? 'Observed commands, file change groups and tool calls. Marks show when actions were observed. The band shows sampled activity in progress.'
+    : 'Observed Guide research calls. Marks show when calls were reported.';
+  let toolCount;
   let toolsActive = false;
   let reasoningCount, threadReasoningCount;
-  if (work) {
-    toolBand.setAttribute('class','rate-tool-band');
-    chart.append(toolBand);
-    toolKey.className = 'rate-tool-key';
-    toolKey.textContent = 'Tool activity';
-    toolKey.hidden = true;
-    row.append(status,toolKey);
-  }
-  row.append(total,reasoning,current,average,chart);
+  if (work) row.append(status);
+  row.append(total,reasoning,toolKey,current,average,chart);
   const history = [];
+  const toolEvents = [];
 
-  function update(session, entry) {
+  function update(session, entry, now) {
+    const count = work ? entry.activities?.length : session.toolCalls;
+    if (toolCount !== undefined && count > toolCount) toolEvents.push(now);
+    toolCount = count;
     if (work) {
       status.textContent = session.busy ? session.taskStatus || 'Waiting for Codex…' : '';
       toolsActive = session.busy && !!entry.activities?.some(activity => activity.status === 'inProgress');
@@ -92,18 +100,20 @@ function rowFor(name) {
     reasoning.hidden = !graphic && count === undefined;
     reasoning.textContent = count === undefined ? 'Reasoning —' :
       count.toLocaleString('en-AU') + (reasoningCount === undefined ? ' thread reasoning tokens' : ' reasoning tokens');
+    toolKey.hidden = !graphic;
+    toolKey.textContent = toolCount === undefined ? 'Tool activity unavailable'
+      : toolCount.toLocaleString('en-AU') + (toolCount === 1 ? ' tool action' : ' tool actions');
     current.textContent = '≈' + sample.current.toFixed(1) + ' tok/s';
     average.textContent = '10s avg ' + sample.average.toFixed(1);
     current.hidden = average.hidden = complete;
     chart.setAttribute('display',graphic ? 'block' : 'none');
     history.push({time:sample.time, response, reasoning:reasoningCount, toolsActive});
     while (history[0].time < sample.time - graphWindow) history.shift();
-    toolKey.hidden = !graphic || !history.some(point => point.toolsActive);
+    while (toolEvents.length && toolEvents[0] < sample.time - graphWindow) toolEvents.shift();
     if (!graphic) return;
     const peak = Math.max(1,...history.map(point => Math.max(point.response,point.reasoning ?? 0)));
-    const x = time => (300 - (sample.time - time) / 100).toFixed(1);
-    const baseline = work ? 33 : 38;
-    const y = count => (baseline - (baseline - 2)*count/peak).toFixed(1);
+    const x = time => (297 - (sample.time - time) * 294 / graphWindow).toFixed(1);
+    const y = count => (36 - 33*count/peak).toFixed(1);
     const position = (point, value) => x(point.time) + ',' + y(value);
     responseLine.setAttribute('points',history.map(point => position(point,point.response)).join(' '));
     const reported = history.filter(point => point.reasoning !== undefined);
@@ -117,9 +127,10 @@ function rowFor(name) {
     }
     if (work) {
       const segments = history.map((point,index) => point.toolsActive && history[index + 1]
-        ? 'M' + x(point.time) + ' 38H' + x(history[index + 1].time) : '');
+        ? 'M' + x(point.time) + ' 45H' + x(history[index + 1].time) : '');
       toolBand.setAttribute('d',segments.filter(Boolean).join(' '));
     }
+    toolMarks.setAttribute('d',toolEvents.map(time => 'M' + x(time) + ' 41v8').join(' '));
   }
   return {row,draw,update};
 }
@@ -156,14 +167,15 @@ export function liveRates(panel) {
     if (previous && entry && previous.id === entry.id) {
       if (active) {
         previous.expires = undefined;
-        previous.rate.observe(performance.now(),length);
-        previous.view.update(session,entry);
+        const now = performance.now();
+        previous.rate.observe(now,length);
+        previous.view.update(session,entry,now);
         return;
       }
       if (mode === 'graph' && !session.busy) {
         if (previous.expires === undefined) {
           const now = performance.now();
-          previous.view.update(session,entry);
+          previous.view.update(session,entry,now);
           previous.view.draw(previous.rate.sample(now),true,length,true);
           previous.expires = now + completionHold;
         }
@@ -175,7 +187,7 @@ export function liveRates(panel) {
       const view = rowFor(name);
       const rate = new OutputRate(performance.now(),length);
       streams.set(name,{id:entry.id, rate, view});
-      view.update(session,entry);
+      view.update(session,entry,rate.start);
       view.draw(rate.sample(rate.start),mode === 'graph',rate.length);
       panel.append(view.row);
       if (timer === undefined) timer = window.setInterval(tick,500);

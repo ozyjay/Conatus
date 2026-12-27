@@ -1430,7 +1430,7 @@ test('a pending attachment is visible only in its destination across instant swi
   assert.equal(element('attachment').hidden,false);
 });
 
-test('live usage plots both token counts and briefly keeps the completed graphs',async t => {
+test('live usage plots token counts and tool events and briefly keeps the completed graphs',async t => {
   const {element,receive,messages,change,sol} = await openSidebar(t);
   const select = element('liveUsage');
   const panel = element('live-rates');
@@ -1438,11 +1438,14 @@ test('live usage plots both token counts and briefly keeps the completed graphs'
   let tick = () => {};
   t.mock.method(performance,'now',() => now);
   t.mock.method(window,'setInterval',callback => { tick = callback; return 1; });
-  const stream = (type,reply,busy=true,reasoningTokens) => receive({type,model:sol,busy,
+  const stream = (type,reply,busy=true,reasoningTokens,actions=0) => receive({type,model:sol,busy,
     ...(type === 'codexState' && busy && {taskStatus:'Running a command…',reasoningTokens:21}),
     ...(reasoningTokens !== undefined && {reasoningTokens}),
+    ...(type === 'chatState' && {toolCalls:actions}),
     entries:[{id:type,draft:'test',status:busy ? 'inProgress' : 'completed',reply,
-      activities:type === 'codexState' && busy ? [{id:'cmd',kind:'command',status:'inProgress',lines:['npm test']}] : []}]});
+      activities:type === 'codexState' ? Array.from({length:actions},(_,i) => ({
+        id:'cmd-' + i,kind:'command',status:busy ? 'inProgress' : 'completed',lines:['npm test'],
+      })) : []}]});
   stream('chatState','Existing response');
   assert.equal(select.value,'off');
   assert.ok(panel.hidden);
@@ -1453,24 +1456,30 @@ test('live usage plots both token counts and briefly keeps the completed graphs'
   assert.equal(panel.querySelector('.rate-reasoning')?.hasAttribute('hidden'),true);
   assert.equal(panel.querySelector('svg')?.getAttribute('display'),'none');
   stream('codexState','');
-  stream('codexState','Generated code');
+  stream('codexState','Generated code',true,21,1);
+  stream('chatState','Existing response',true,undefined,1);
   assert.equal(panel.childElementCount,2);
   now += 500;
   change(select,'graph');
   assert.equal(panel.querySelectorAll('svg[display="block"]').length,2);
   assert.equal(panel.querySelectorAll('polyline').length,4);
-  assert.match(panel.textContent,/WorkRunning a command…Tool activity≈4 reply tokens21 reasoning tokens/);
-  assert.match(panel.querySelector('path.rate-tool-band')?.getAttribute('d') ?? '',/^M/);
+  assert.match(panel.textContent,/WorkRunning a command…≈4 reply tokens21 reasoning tokens1 tool action/);
   const [guide,work] = panel.querySelectorAll('.rate-row');
+  assert.match(guide.querySelector('.rate-tool-marks')?.getAttribute('d') ?? '',/^M/);
+  assert.match(work.querySelector('.rate-tool-marks')?.getAttribute('d') ?? '',/^M/);
+  now += 500;
+  tick();
+  assert.match(work.querySelector('.rate-tool-band')?.getAttribute('d') ?? '',/^M/);
   assert.equal(guide.querySelector('.rate-reasoning-line')?.getAttribute('points'),'');
   assert.ok(work.querySelector('.rate-reasoning-line')?.getAttribute('points'));
-  stream('chatState','Finished',false,17);
-  stream('codexState','Stopped',false,23);
+  stream('chatState','Finished',false,17,1);
+  stream('codexState','Stopped',false,23,2);
   assert.equal(panel.childElementCount,2);
   assert.match(guide.textContent,/≈2 reply tokens17 reasoning tokens/);
   assert.ok(guide.querySelector('.rate-reasoning-line')?.getAttribute('points'));
   assert.equal(guide.querySelector('.rate-reasoning-point')?.getAttribute('display'),'block');
-  assert.match(work.textContent,/≈2 reply tokens23 reasoning tokens/);
+  assert.match(work.textContent,/≈2 reply tokens23 reasoning tokens2 tool actions/);
+  assert.equal(work.querySelector('.rate-tool-marks')?.getAttribute('d')?.match(/M/g)?.length,2);
   now += 10000;
   tick();
   assert.ok(panel.hidden);

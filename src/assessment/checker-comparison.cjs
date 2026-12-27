@@ -54,20 +54,20 @@ async function compareCheckers(models, check, signal, report) {
 
 async function chooseComparedChecker(window, location, assessment, current, controller) {
   const choices = assessment.models.map(model => ({
-    label:model.name, model, picked:true,
+    label:model.name, model,
   }));
   const selected = await window.showQuickPick(choices, {
     title:'Compare Effort Check models', canPickMany:true,
     placeHolder:'Select at least two models · ' + samples.length + ' sample checks per model',
   });
-  if (!selected || !current()) return;
+  if (!selected || !current() || controller.signal.aborted) return;
   if (selected.length < 2) return void window.showInformationMessage('Select at least two models to compare.');
   const count = selected.length * samples.length;
   const start = 'Run ' + count + ' checks';
   const answer = await window.showInformationMessage('Compare ' + selected.length + ' ChatGPT models?', {
     modal:true, detail:'Uses your ChatGPT plan to assess built-in Guide and Work examples. Only sample prompts and model options are shared. Tasks are never executed. Rank by effort and clarification matches, then fewer errors and faster median time.',
   }, start);
-  if (answer !== start || !current()) return;
+  if (answer !== start || !current() || controller.signal.aborted) return;
   const results = await window.withProgress({location, title:'Comparing Effort Check models', cancellable:true}, async (progress, token) => {
     const subscription = token.onCancellationRequested(() => controller.abort());
     try {
@@ -81,17 +81,22 @@ async function chooseComparedChecker(window, location, assessment, current, cont
       subscription.dispose();
     }
   });
-  if (!current()) return;
+  if (!current() || controller.signal.aborted) return;
   if (!results.length) return void window.showWarningMessage('No model matched a sample. Check the ChatGPT connection and try again.');
-  const choice = await window.showQuickPick(results.map(({model, matches, errors, median}) => ({
+  const best = results[0];
+  const tied = results.filter(row => row.matches === best.matches && row.errors === best.errors).length;
+  const keep = {label:'Keep current setting', description: assessment.assessmentModelPreference
+    ? assessment.model?.name : 'Automatic' + (assessment.model?.name ? ' · ' + assessment.model.name : '')};
+  const ranked = results.map(({model, matches, errors, median}) => ({
     label:model.name, id:model.id,
     description:matches + '/' + samples.length + ' matches · ' + (median/1000).toFixed(2) + ' s median' +
       (errors ? ' · ' + errors + ' failed' : ''),
-  })), {
-    title:'Choose an Effort Check model · best matches first',
-    placeHolder:'Select to save a fixed checker or press Escape to keep your setting',
+  }));
+  const choice = await window.showQuickPick([keep, ...ranked], {
+    title:tied > 1 ? tied + ' models tied on matches and errors · sorted by median time' : 'Effort Check sample results',
+    placeHolder:'Keep your current setting or save a fixed checker',
   });
-  if (current()) return choice?.id;
+  if (current() && !controller.signal.aborted && choice && 'id' in choice) return choice.id;
 }
 
 module.exports = { compareCheckers, chooseComparedChecker };

@@ -111,6 +111,7 @@ class ChatSession {
     this.access = {web:!connection.local, files:false};
     this.attempt = 0;
     this.entries = [];
+    this.toolCalls = 0;
     this.historyRevision = 0;
     this.conversationRevision = 0;
   }
@@ -155,6 +156,7 @@ class ChatSession {
   snapshot() {
     const root = this.workspace?.() || undefined;
     const local = this.connection.local;
+    const hasCurrentUsage = this.usageEntryId && this.entries.at(-1)?.id === this.usageEntryId;
     return {
       type: 'chatState', ...(local && {ollama:local.tag, automaticOllama:local.automatic === true}),
       ...this.conversationInfo?.(),
@@ -166,7 +168,8 @@ class ChatSession {
       conversationRevision: this.conversationRevision,
       busy: !!this.active,
       stopping: !!this.active?.signal.aborted,
-      reasoningTokens: this.entries.at(-1)?.id === this.usageEntryId ? this.reasoningTokens : undefined,
+      reasoningTokens: hasCurrentUsage ? this.reasoningTokens : undefined,
+      toolCalls: hasCurrentUsage ? this.toolCalls : undefined,
     };
   }
 
@@ -246,6 +249,7 @@ class ChatSession {
     this.active = controller;
     this.usageEntryId = entry.id;
     this.reasoningTokens = undefined;
+    this.toolCalls = 0;
     this.attempt++;
     const continuationRevision = continuing ? this.historyRevision : undefined;
     this.onSave({ entries: this.entries }, continuationRevision);
@@ -274,7 +278,6 @@ class ChatSession {
     const attempt = this.attempt;
     const started = Date.now();
     const usage = [];
-    let toolCalls = 0;
     /** @type {Research | undefined} */
     let research;
     const searchDecision = local && localSearchDecision(route, continuationRevision !== undefined, entry.attachment || entry.imageCount, this.access.web);
@@ -294,7 +297,10 @@ class ChatSession {
             this.#scheduleStreamUpdate();
           }
         }, (tool, outcome) => {
-          toolCalls++;
+          if (this.active === controller) {
+            this.toolCalls++;
+            if (!signal.aborted) this.#scheduleStreamUpdate();
+          }
           this.log('Chat research tool', {attempt, tool, outcome});
         }, options.reviewPrompt || entry.reviewTask ? undefined : this.editFile, change => {
           if (this.active !== controller) return;
@@ -377,10 +383,10 @@ class ChatSession {
     } finally {
       this.#cancelStreamUpdate();
       this.metrics?.record('chat', {...options, start:started,
-        model:model.id, effort:entry.effort, toolCalls,
+        model:model.id, effort:entry.effort, toolCalls:this.toolCalls,
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
         status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
-      this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started,
+      this.log('Chat reply finished', {attempt, status:entry.status, toolCalls:this.toolCalls, elapsedMs:Date.now()-started,
         ...(!local && research?.access.web && {
           searchOutcome:research.hostedSearch?.outcome === 'pending' ? entry.status : research.hostedSearch?.outcome ?? 'not-requested',
           sourceLinks:research.hostedSearch?.links ?? 0,
@@ -422,6 +428,7 @@ class ChatSession {
     this.entries = record?.entries ?? [];
     this.usageEntryId = undefined;
     this.reasoningTokens = undefined;
+    this.toolCalls = 0;
     this.#recentImages = undefined;
     this.historyRevision++;
     this.attempt++;

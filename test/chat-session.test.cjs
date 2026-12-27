@@ -233,10 +233,13 @@ test('Chat sends the selected effort and completed Chat history, discarding stop
   assert.equal(chat.snapshot().historyRevision, 3);
 });
 
-test('Guide publishes the provider reasoning count for the reply that used it', async () => {
+test('Guide publishes reasoning tokens and observed research calls for the current reply', async () => {
   const connection = {
     chatModel: {id:'gpt-6.3-astra',efforts:['low']},
-    async reply(_model, _history, _effort, _signal, _delta, _research, usage) {
+    async reply(_model, _history, _effort, signal, _delta, research, usage) {
+      assert.equal(chat.snapshot().toolCalls,0);
+      await research.execute({namespace:'conatus_clock',name:'local_time',arguments:'{}'},signal);
+      assert.equal(chat.snapshot().toolCalls,1);
       usage({reasoning:12});
       assert.equal(chat.snapshot().reasoningTokens,12);
       usage({reasoning:8});
@@ -248,8 +251,10 @@ test('Guide publishes the provider reasoning count for the reply that used it', 
   await new Promise(setImmediate);
   assert.equal(chat.snapshot().busy,false);
   assert.equal(chat.snapshot().reasoningTokens,20);
+  assert.equal(chat.snapshot().toolCalls,1);
   chat.newConversation();
   assert.equal(chat.snapshot().reasoningTokens,undefined);
+  assert.equal(chat.snapshot().toolCalls,undefined);
 });
 
 test('Guide reuses the latest pasted images in memory and restores text-only history', async () => {

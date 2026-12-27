@@ -1136,10 +1136,16 @@ select {
 .rate-row .rate-reasoning { color: var(--vscode-charts-yellow, var(--text)); }
 .rate-reasoning-point { fill: var(--vscode-charts-yellow, var(--text)); }
 .rate-row .rate-tool-key { color: var(--vscode-charts-blue, var(--accent)); }
-.rate-tool-band { fill: none; stroke: var(--vscode-charts-blue, var(--accent)); stroke-width: 3; }
+.rate-tool-track { stroke: var(--muted); opacity: .35; }
+.rate-tool-band, .rate-tool-marks {
+  fill: none;
+  stroke: var(--vscode-charts-blue, var(--accent));
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
 .rate-row svg {
   width: 100%;
-  height: 36px;
+  height: 52px;
   color: var(--accent);
   background: var(--raised);
   border-radius: 4px;

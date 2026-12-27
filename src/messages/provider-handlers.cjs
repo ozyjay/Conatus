@@ -1,5 +1,4 @@
 const { chooseComparedChecker } = require('../assessment/checker-comparison.cjs');
-const setupKey = 'effortCheck.comparisonOffered';
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
@@ -79,24 +78,9 @@ function createProviderHandlers({
       comparison = undefined;
     }
   }
-  async function enableChecks() {
+  function enableChecks() {
     if (providers.checker || providers.local || isSigningOut()) return;
-    await connectChatGPT(true);
-    if (!isCurrent() || !assessment.assessmentEnabled || assessment.models.length < 2 ||
-        globalState.get(setupKey) || globalState.get(assessmentModelKey) !== undefined) return;
-    await globalState.update(setupKey, true);
-    return compareCheckers();
-  }
-  async function firstRun() {
-    if (providers.local) return refreshLocalGuide().catch(() => false);
-    if (providers.checker || globalState.get(setupKey) ||
-        globalState.get(assessmentModelKey) !== undefined || globalState.get(consentKey)) return;
-    const choice = await window.showInformationMessage(
-      'Compare ChatGPT models for Effort Check? Conatus can run built-in examples using your ChatGPT plan.',
-      'Set up Effort Check', 'Keep local checks');
-    if (!isCurrent() || assessment.assessmentEnabled || providers.checker || providers.local) return;
-    if (choice === 'Set up Effort Check') return enableChecks();
-    await globalState.update(setupKey, true);
+    return connectChatGPT(true);
   }
   function saveLocalChecker(checker) {
     return globalState.update(localCheckerKey,checker).then(undefined,
@@ -257,7 +241,7 @@ function createProviderHandlers({
       publishAssessment();
       if (started) return;
       started = true;
-      return firstRun();
+      if (providers.local) return refreshLocalGuide().catch(() => false);
     },
     async refreshModels({mode}) {
       if (mode !== 'chat' && mode !== 'codex') return;
