@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- Effort Check local rules use completed replies from earlier Work threads in the same conversation for short follow-ups. Moving away from a shared conversation clears advice that relied on it.
+
 ### Added
+
+- Added native Plan and Goal to Work, with plan approval and goal pause and resume.
 
 - Paste images into the Guide and Work composer, with a preview and an individual remove control before sending.
 
@@ -13,7 +19,7 @@
 - Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
 - Added Usage with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
 - Added six colour palettes and a Subtle intensity option for all nine palettes. Mermaid diagrams follow appearance changes.
-- Added optional text and graph displays for estimated Guide and Work output speed, with a rolling 10-second average.
+- Added optional text and graph displays for Guide and Work token activity. Live rates appear as tokens are reported or reply text streams. Graph plots new tokens alongside tool activity, and live counts cover the current turn.
 - Added supervised Automate with optional adaptive Guide review effort, pause and resume controls, and workflow usage reporting. Each Work run requires approval.
 - Introduced Cona as the assistant’s nickname in the sidebar, Effort Check and Codex task review.
 - Added advisory Auto, a Chat timeline with dismissible Codex proposals, a per-task return choice and reviewed sharing of additional context.

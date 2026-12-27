@@ -158,6 +158,13 @@ const checkStatus = byId('effort-check-status');
 const newConversation = byId('new-conversation');
 const conversationHistory = byId('conversation-history');
 const continueReply = byId('continue-reply');
+const workBehaviour = byId('work-behaviour');
+const implementPlan = byId('implement-plan');
+const planToGoal = byId('plan-to-goal');
+const goalAction = byId('goal-action');
+const pauseGoal = byId('pause-goal');
+const goalStatus = {active:'Active', paused:'Paused', blocked:'Blocked', usageLimited:'Usage limit',
+  budgetLimited:'Token budget reached', complete:'Complete'};
 continueReply.addEventListener('click', () => {
   const { chat, assessment } = sessions;
   if (continueReply.hidden || continueReply.disabled || !assessment.chatModel) return;
@@ -202,7 +209,34 @@ const sessions = createSessionController({
 });
 const drafts = createDraftController({
   composer, sessions, checks, handover, post, nextRequestId: () => ++nextRequestId,
+  workMode: () => workBehaviour.value,
 });
+workBehaviour.onchange = () => composer.scheduleAssessment();
+
+function stagePlanAction(behaviour, draft) {
+  workBehaviour.value = behaviour;
+  draftField.value = draft;
+  composer.edit(draft);
+  persist();
+  draftField.focus();
+}
+
+implementPlan.onclick = () => {
+  stagePlanAction('', 'Implement the approved plan in this thread and verify its acceptance criteria.');
+  drafts.send();
+};
+planToGoal.onclick = () => stagePlanAction('goal',
+  'Implement the approved plan in this thread and verify that all of its acceptance criteria are met.');
+goalAction.onclick = () => {
+  const {codex} = sessions;
+  goalAction.disabled = true;
+  post({type:'codexGoal', action:'resume', threadId:codex.goal?.threadId,
+    effort:composer.draftModel ? composer.preferredEffort : composer.effort});
+};
+pauseGoal.onclick = () => {
+  pauseGoal.disabled = true;
+  post({type:'codexGoal', action:'pause', threadId:sessions.codex.goal?.threadId});
+};
 const pastedImages = bindPastedImages({
   draft:draftField, preview:byId('pasted-images'), notice:byId('image-notice'), composer, render,
 });
@@ -237,6 +271,26 @@ function render() {
     : 'Off';
   if (modeCheckStatus.textContent !== modeStatus) modeCheckStatus.textContent = modeStatus;
   const isCodex = composer.mode === 'codex';
+  const nativeGoal = codex.goal;
+  const activeGoal = nativeGoal?.status === 'active';
+  const workLocked = codex.busy || codex.goalRunning || codex.goalChanging;
+  const workMode = workBehaviour.value;
+  const availablePlan = codex.entries.at(-1);
+  byId('work-controls').hidden = !isCodex || (!codex.planAvailable && !nativeGoal);
+  workBehaviour.disabled = !codex.planAvailable || codex.busy || !!pendingSubmission || activeGoal;
+  workBehaviour.options[2].disabled = !codex.goalAvailable;
+  implementPlan.hidden = availablePlan?.status !== 'completed' || !availablePlan.plan || !codex.planAvailable;
+  planToGoal.hidden = implementPlan.hidden || !codex.goalAvailable;
+  implementPlan.disabled = planToGoal.disabled = !codex.model || codex.busy || codex.goalChanging || activeGoal ||
+    !!pendingSubmission || changingCodexModel || !!composer.draft.trim() || !!composer.images.length || !!handover.pending;
+  byId('goal-controls').hidden = !nativeGoal;
+  const goalState = byId('goal-state');
+  const objective = nativeGoal ? 'Goal · ' + goalStatus[nativeGoal.status] + ' · ' + nativeGoal.objective : '';
+  if (goalState.textContent !== objective) goalState.textContent = objective;
+  goalAction.hidden = codex.busy || codex.goalRunning || !nativeGoal || !['active','paused','blocked','usageLimited'].includes(nativeGoal.status);
+  pauseGoal.hidden = codex.busy || !activeGoal;
+  goalAction.disabled = pauseGoal.disabled = !codex.model || !codex.goalAvailable || codex.goalChanging || !!pendingSubmission || changingCodexModel;
+  goalAction.textContent = 'Resume goal';
   const finish = byId('finish-guided');
   const taskId = isCodex && codex.entries?.findLast(entry => entry.taskId)?.taskId;
   const task = taskId && chat.tasks?.find(record => record.id === taskId && record.state === 'completed');
@@ -261,21 +315,22 @@ function render() {
   effortSelect.title = model && effortSelect.disabled
     ? 'Uses the default for this model'
     : 'Thinking effort';
-  draftField.placeholder = isCodex ? 'Give Cona a workspace task…' : 'Ask Cona…';
+  draftField.placeholder = !isCodex ? 'Ask Cona…' : workMode === 'plan' ? 'Describe what to plan…'
+    : workMode === 'goal' ? 'Describe the outcome Codex should verify…' : 'Give Cona a workspace task…';
   pastedImages.render();
   send.disabled = pastedImages.reading || !drafts.canSend();
   send.hidden = session.busy;
   const local = assessment.ollama;
   const destination = isCodex ? 'Codex' : local ? 'Ollama' : 'ChatGPT';
-  const sendLabel = 'Send to ' + destination;
+  const sendLabel = isCodex && workMode === 'goal' ? nativeGoal ? 'Replace goal' : 'Start goal' : 'Send to ' + destination;
   send.title = [sendLabel, composer.draftModel?.name, selectedEffortLabel(composer.effort)].filter(Boolean).join(' · ');
   send.setAttribute('aria-label', sendLabel);
   stop.hidden = !send.hidden;
   stop.disabled = session.stopping;
-  const stopLabel = 'Stop ' + destination;
+  const stopLabel = isCodex && (activeGoal || codex.entries.at(-1)?.workMode === 'goal') ? 'Pause goal' : 'Stop ' + destination;
   stop.title = stopLabel;
   stop.setAttribute('aria-label', stopLabel);
-  newConversation.disabled = chat.busy || codex.busy || !!pendingSubmission;
+  newConversation.disabled = chat.busy || codex.busy || codex.goalRunning || codex.goalChanging || !!pendingSubmission;
   conversationHistory.disabled = newConversation.disabled;
   continueReply.hidden = isCodex || session.busy || !Number.isSafeInteger(chat.continuationId);
   continueReply.disabled = !model || !!pendingSubmission || changingChatModel;
@@ -291,16 +346,16 @@ function render() {
   const pick = byId('local-provider');
   const reset = byId('default-provider');
   reset.hidden = !local;
-  pick.disabled = reset.disabled = !!(chat.busy || codex.busy || codex.loading || assessment.connecting || pendingSubmission);
+  pick.disabled = reset.disabled = !!(chat.busy || workLocked || codex.loading || assessment.connecting || pendingSubmission);
   pick.textContent = local ? 'Change Ollama model' : 'Use Ollama';
   byId('provider-name').textContent = local
     ? 'Ollama · ' + local + '. Local inference. Codex tools and commands can still use the network.'
     : 'ChatGPT and configured Codex';
   byId('chat-model-field').hidden = !!local;
   refreshControls.chat.button.disabled = !!(refreshControls.chat.pending || assessment.connecting || chat.busy || changingChatModel || pendingSubmission);
-  refreshControls.codex.button.disabled = !!(refreshControls.codex.pending || codex.loading || codex.busy || changingCodexModel || pendingSubmission);
+  refreshControls.codex.button.disabled = !!(refreshControls.codex.pending || codex.loading || workLocked || changingCodexModel || pendingSubmission);
   byId('chat-plan').hidden = !!local;
-  codexModelSelect.disabled = codex.busy || changingCodexModel || !!pendingSubmission;
+  codexModelSelect.disabled = workLocked || changingCodexModel || !!pendingSubmission;
   codexModelSelect.value = isCodex && composer.draftModel && codex.modelOptions?.some(option => option.id === composer.model.id)
     ? composer.model.id ?? '' : codex.modelPreference ?? '';
   chatModelSelect.value = !isCodex && composer.draftModel && assessment.modelOptions?.some(option => option.id === composer.model.id)
@@ -611,6 +666,8 @@ window.addEventListener('message', ({ data }) => {
       if (openAdvice && modeChecks.suggestion) openDetails();
     }
   } else if (data?.type === 'codexState') {
+    if ((data.conversationRevision !== sessions.codex.conversationRevision && !composer.pendingSubmission) ||
+        (workBehaviour.value === 'goal' && data.goalAvailable === false)) workBehaviour.value = '';
     updateCodexPicker(data);
     rates.observe('Work', data);
     if (!data.loading && data.error && pendingSwitchCheck?.mode === 'codex') pendingSwitchCheck = undefined;

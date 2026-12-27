@@ -233,7 +233,8 @@ export function createConversation({composer, handover, research, draftField, pe
         if (!isPending()) post({type:'deleteTurn', ...target});
       };
       const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
-      const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
+      const display = entry.reviewTask ? 'Automatic review · ' + entry.draft
+        : entry.goalContinuation ? 'Continuing goal' : entry.draft;
       if (draft.textContent !== display) draft.textContent = display;
       draft.hidden = !display;
       const images = /** @type {HTMLElement} */ (item.querySelector('.turn-images'));
@@ -246,7 +247,8 @@ export function createConversation({composer, handover, research, draftField, pe
       const model = entry.localReview ? entry.modelId : entry.ollama ?? entry.modelId;
       const effort = entry.localReview ? undefined : effortLabels[entry.effort] ?? 'Default effort';
       const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
-      const label = [work ? 'Work' : 'Guide', phase, model, effort, effort && entry.fallback && 'Fallback effort'].filter(Boolean).join(' · ');
+      const label = [work ? 'Work' : 'Guide', entry.workMode === 'plan' ? 'Plan' : entry.workMode === 'goal' ? 'Goal' : '',
+        phase, model, effort, effort && entry.fallback && 'Fallback effort'].filter(Boolean).join(' · ');
       if (metadata.textContent !== label) metadata.textContent = label;
       renderTurnContent(item, entry, work ? workActions : 'grouped');
       if (!work) research.result(item.querySelector('.research-result'), entry, index, chat, codex);

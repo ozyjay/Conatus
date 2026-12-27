@@ -42,6 +42,8 @@ To create, edit or delete a text file in Guide, enable **Settings → Guide → 
 
 Ask Guide to help define the task or write a milestone checklist. Switch to **Work** in the same conversation, enter the implementation request and send it. Work can use the recent Guide exchanges as context. Switch back to Guide to discuss the result.
 
+In Work, choose **Plan** to ask Codex for a proposed implementation. When the plan is ready, choose **Implement plan** to proceed in the same thread or **Use plan for goal** to draft an objective for review. Choose **Goal** to start directly from a text objective. Codex keeps the objective on the thread and can continue across turns. Pause or resume the goal from the composer. Pause an active goal before dispatching a Conatus milestone to that thread.
+
 Effort Check follows the active mode and offers the model and effort choices available for that destination. [Effort Check UX](docs/effort-check.md)
 
 ## Usage
@@ -54,9 +56,9 @@ In **Usage → Workflows**, expand a workflow to see linked Work, Guide and Effo
 
 Measurements last for the extension host session by default. **Usage settings** lets you opt in to keeping up to 2,000 records locally for 30 days or clear the records.
 
-**Settings → Usage and quality → Live usage** controls the speed display above the composer and in Usage. Choose **Off** (default), **Text** or **Graph**. Each active Guide or Work reply shows an estimated token count for the visible reply, its output speed over the previous second and a rolling 10-second average. Graph plots 30 seconds of activity with a dashed average line. Pauses between bursts of text count towards the average.
+**Settings → Usage and quality → Live usage** controls the display above the composer and in Usage. Choose **Off** (default), **Text** or **Graph**. Live rates appear when visible reply text streams or the provider reports input and output. Providers can report tokens in batches. The counts cover the current turn and are labelled **Observed turn tokens** when Conatus only has partial usage.
 
-Live speed uses roughly four characters per token. Accuracy varies with the model, language and code. Input, hidden reasoning and command output are excluded. These estimates stay in the sidebar and are separate from provider usage reports.
+Graph shows newly reported tokens, estimated reply tokens and tool activity over the last 30 seconds. Each token track has its own vertical scale. Reported input includes cached input. Reported output includes reasoning. The reply estimate uses roughly four visible characters per token and stays in the sidebar.
 
 ## Project guidance
 

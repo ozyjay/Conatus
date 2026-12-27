@@ -183,6 +183,9 @@ class TaskCoordinator {
   }
 
   destination(p) {
+    if (this.codex.goalRunning || this.codex.goalChange ||
+        (p.threadId && p.threadId === this.codex.threadId && this.codex.goal?.status === 'active'))
+      throw Error('Pause the native Codex goal before dispatching a milestone.');
     const target = this.handover.stores.codex.records.get(p.attachment.destinationId);
     if (target?.threadId !== p.threadId) throw Error('Destination changed. Review the task again.');
     if (target?.cwd && target.cwd !== p.cwd) throw Error('Open the original workspace first.');

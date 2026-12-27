@@ -64,7 +64,7 @@ class AppServer {
   async initialise(version) {
     const hello = await this.request('initialize', {
       clientInfo: { name: 'conatus', title: 'Conatus', version },
-      capabilities: null,
+      capabilities: { experimentalApi: true },
     });
     if (typeof hello?.userAgent !== 'string') throw Error('Incompatible Codex handshake.');
     this.write({ method: 'initialized' });
@@ -76,9 +76,9 @@ class AppServer {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         // Optional metadata requests must never disconnect a live turn.
-        if (method === 'account/rateLimits/read' || method === 'thread/name/set') {
+        if (['account/rateLimits/read', 'thread/name/set', 'collaborationMode/list', 'thread/goal/get'].includes(method)) {
           this.pending.delete(id);
-          reject(Error(method === 'account/rateLimits/read' ? 'Allowance unavailable.' : 'Codex thread naming timed out.'));
+          reject(Error('Codex metadata request timed out: ' + method));
           return;
         }
         this.close(new Error(`Codex App Server timed out during ${method}.`));
@@ -86,7 +86,7 @@ class AppServer {
       this.pending.set(id, message => {
         clearTimeout(timeout);
         this.pending.delete(id);
-        if (message.error) reject(Object.assign(new Error(message.error.message), { rejected: !this.closed }));
+        if (message.error) reject(Object.assign(new Error(message.error.message), { rejected: !this.closed, code:message.error.code }));
         else resolve(message.result);
       });
       this.write({ id, method, params });

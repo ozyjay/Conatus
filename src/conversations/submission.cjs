@@ -25,6 +25,8 @@ function submit(message, chatModel, codexModel, sessions, handover, beforeSend) 
   if (images !== undefined && !validImages(images)) return false;
 
   const mode = message.type === 'chatSend' ? 'chat' : 'codex';
+  const {workMode} = message;
+  if (workMode !== undefined && (mode !== 'codex' || (workMode !== 'plan' && workMode !== 'goal'))) return false;
   const model = mode === 'chat' ? chatModel : codexModel;
   if (!model) return false;
   const override = message.modelId !== model.id;
@@ -39,6 +41,7 @@ function submit(message, chatModel, codexModel, sessions, handover, beforeSend) 
   const linked = mode === 'chat' && correction &&
     sessions.chat.tasks?.().some(task => task.id === correction && task.summary);
   const options = { recommendation, applied, checkId, origin: context?.origin, ...(linked ? { correction } : {}),
+    ...(workMode && {workMode}),
     ...(images && { images }),
     ...(override && {modelId:message.modelId}) };
   const accepted = sessions[mode].send(message.draft, message.effort, context?.attachment, undefined, options);

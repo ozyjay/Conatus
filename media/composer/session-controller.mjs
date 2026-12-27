@@ -1,15 +1,23 @@
 /** @typedef {{id:string, name:string, efforts:string[], defaultEffort:string, unavailableModel?:string}} Model */
-/** @typedef {{status:string, reply:string, taskId?:string}} Entry */
+/** @typedef {{status:string, reply:string, taskId?:string, workMode?:string, plan?:string}} Entry */
+/** @typedef {import('codex-protocol/v2/ThreadGoal').ThreadGoal} ThreadGoal */
 export const disconnectedModel = { id: '', efforts: [], defaultEffort: '' };
 
 function effortKey(mode, model) {
   return mode === 'chat' ? 'chat' : 'codex.' + model.id;
 }
 
+function sharedHistoryChanged(active, previous, next) {
+  return !!active.streamId && (active.streamId === previous.streamId || active.streamId === next.streamId) &&
+    (previous.historyRevision !== next.historyRevision || previous.streamId !== next.streamId);
+}
+
 export function createSessionController({ composer, settings, post, render }) {
   const { preferences, savePreference, assessmentTriggers, checkSource } = settings;
   let chat = { entries: /** @type {Entry[]} */ ([]), historyRevision: 0, busy: false, stopping: false };
-  let codex = { model: /** @type {Model | null} */ (null), entries: /** @type {Entry[]} */ ([]), historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
+  let codex = { model: /** @type {Model | null} */ (null), entries: /** @type {Entry[]} */ ([]), historyRevision: 0, loading: true, busy: false, stopping: false, error: '',
+    planAvailable:false, goalAvailable:false, goal: /** @type {ThreadGoal | null | undefined} */ (undefined),
+    goalRunning:false, goalChanging:false };
   let assessment = { enabled: false, connecting: false, connectionStatus: '', modelId: '', chatModel: /** @type {Model | null} */ (null), account: '', error: '' };
   let changingChatModel = false;
   let changingCodexModel = false;
@@ -77,12 +85,13 @@ export function createSessionController({ composer, settings, post, render }) {
     const modelChanged = selectionChanged || JSON.stringify(codex.model) !== JSON.stringify(data.model);
     const catalogueChanged = JSON.stringify(workModels(data)) !== JSON.stringify(workModels(codex));
     const historyChanged = codex.historyRevision !== data.historyRevision;
+    const sharedHistory = sharedHistoryChanged(chat, codex, data);
     const destinationChanged = !!codex.cwd && codex.cwd !== data.cwd ||
       codex.threadId !== data.threadId && !!codex.threadId && !composer.pendingSubmission ||
       codex.conversationRevision !== data.conversationRevision && !composer.pendingSubmission;
     codex = modelChanged ? data : { ...data, model: codex.model };
     if (composer.mode !== 'codex') {
-      if (historyChanged && chat.streamId && chat.streamId === codex.streamId) composer.scheduleAssessment();
+      if (sharedHistory) composer.scheduleAssessment();
       else render();
       return;
     }
@@ -96,13 +105,14 @@ export function createSessionController({ composer, settings, post, render }) {
     const historyChanged = chat.historyRevision !== data.historyRevision;
     const changed = historyChanged ||
       JSON.stringify(chat.access) !== JSON.stringify(data.access);
+    const sharedHistory = sharedHistoryChanged(codex, chat, data);
     const correction = composer.correction;
     const unlinked = correction && (chat.conversationRevision !== data.conversationRevision ||
       !data.tasks?.some(task => task.id === correction.id));
     chat = data;
     const destinationChanged = chat.conversationRevision !== data.conversationRevision;
     if (composer.mode !== 'chat') {
-      if (historyChanged && chat.streamId && chat.streamId === codex.streamId) composer.scheduleAssessment();
+      if (sharedHistory) composer.scheduleAssessment();
       else render();
       return;
     }

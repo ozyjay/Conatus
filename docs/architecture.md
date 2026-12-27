@@ -83,6 +83,8 @@ If discovery fails on Apple silicon macOS, the extension offers a cancellable do
 
 The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. The client supports command and file approvals, permission requests, tool questions and turn-correlated MCP forms and HTTPS URLs. Unknown server methods receive a method unavailable error.
 
+Work discovers native Plan through `collaborationMode/list`. It passes the committed model and effort in `turn/start.collaborationMode` and uses completed `plan` items for the implementation hand-off. Native Goal uses `thread/settings/update` for the committed model and effort, then `thread/goal/set` for the objective. App Server owns continuation and Conatus tracks each resulting turn and the goal's status. Pausing stores the goal status before interrupting an active turn. A persisted active goal is checked before an existing thread is loaded for a regular turn or a delegated milestone.
+
 Conatus asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. The extension and CLI share one issued client ID, host ID and account subject for the local user. An existing registration can seed this record. VS Code retains tokens in SecretStorage and the CLI retains its session tokens in memory. Sign-out stops active ChatGPT requests and revokes the surface's refresh token under the same lock used for renewal. The registration is retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.
 
 ## Mode routing

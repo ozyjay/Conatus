@@ -36,6 +36,11 @@ const improvement = /^(?:(?:improve|optimise|optimize|refactor|enhance|simplify|
 const outcome = /\b(?:so (?:that|it|we|users)|without|by|in order to|to (?:reduce|prevent|avoid|make|support|handle|allow|ensure|speed|fix|remove|stop)|faster|slower|latency|memory usage|load time|performance|readability|accessibility|reliability)\b|\d+\s*(?:%|ms\b)/i;
 const vagueTarget = /^(?:fix|change|update|build|implement|add|do|make|improve) (?:it|this|that|something|things|the issue|the problem|the bug)(?: better| work)?[.!?]*$/i;
 
+/** @param {string} draft */
+export function isShortFollowUp(draft) {
+  return /^(?:please )?(?:go ahead|proceed|do (?:it|that)|implement (?:it|this|that))[.!?]*$/i.test(draft.trim());
+}
+
 /** @param {string} prompt */
 function compare(prompt) {
   if (decision.test(prompt) && constraints.test(prompt)) {
@@ -328,7 +333,7 @@ function assessCodex(prompt) {
  * @returns {Advice | null}
  */
 export function assessDraft({ draft, mode, model, access, history, automatic }) {
-  if (/^(?:please )?(?:go ahead|do (?:it|that)|implement (?:it|this|that))[.!]?$/i.test(draft.trim())) {
+  if (isShortFollowUp(draft)) {
     const previous = history?.at(-1)?.assistant?.trim();
     if (previous && /^[^\n.!?]{1,300}[.!?]?$/.test(previous))
       return assessDraft({draft:previous,mode,model,access,automatic});

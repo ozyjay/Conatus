@@ -710,6 +710,29 @@ test('automatic rules can assess drafts over the model check size limit', async 
   assert.equal(element('effort-check-status').textContent, '');
 });
 
+test('switching to local rules in Settings keeps earlier Work context for a short follow-up', async t => {
+  const {messages,receive,element,edit,sol,state} = await openSidebar(t,{localTrigger:'manual'},{mode:'codex'});
+  receive({type:'chatState',streamId:'conversation',entries:[],busy:false});
+  receive({type:'codexState',streamId:'conversation',model:sol,entries:[],busy:false,earlierWork:[
+    {startedAt:1,entry:{id:'earlier',status:'completed',draft:'What should we do?',reply:'Investigate the intermittent job failure.'}},
+  ]});
+  edit('Proceed!');
+  element('effort-check').click();
+  const before = messages.at(-1);
+  assert.equal(before.type,'assessmentRequest');
+  element('open-settings').click();
+  element('assessment-toggle').click();
+  assert.equal(messages.at(-1).type,'assessmentDisable');
+  receive({...state,enabled:false});
+  assert.ok(messages.some(message => message.type === 'assessmentCancel' && message.requestId === before.requestId));
+  element('close-settings').click();
+  element('effort-check').click();
+  await Promise.resolve();
+  assert.equal(element('draft').value,'Proceed!');
+  assert.equal(element('effort-check').textContent,'Suggest High');
+  assert.equal(element('effort').value,sol.defaultEffort);
+});
+
 test('the sidebar independently switches Chat replies and Effort Check models', async t => {
   const { messages, receive, element, change, astra, sol, mini, state } = await openSidebar(t);
   const checker = element('assessment-model');
@@ -1431,7 +1454,43 @@ test('a pending attachment is visible only in its destination across instant swi
   assert.equal(element('attachment').hidden,false);
 });
 
-test('live usage plots token counts and tool events and briefly keeps the completed graphs',async t => {
+test('Work can send a native Plan, implement it or turn it into an editable Goal', async t => {
+  const {element,receive,messages,change,edit,sol} = await openSidebar(t, {localTrigger:'onDemand'}, {mode:'codex'});
+  const work = {type:'codexState',model:sol,planAvailable:true,goalAvailable:true,conversationRevision:1,busy:false,entries:[]};
+  receive(work);
+  assert.equal(element('work-controls').hidden,false);
+  const behaviour = element('work-behaviour');
+  const submit = () => element('composer').dispatchEvent(new window.Event('submit',{cancelable:true}));
+  change(behaviour,'plan');
+  edit('Plan the migration.');
+  submit();
+  const planRequest = messages.findLast(message => message.type === 'codexSend');
+  assert.equal(planRequest?.workMode,'plan');
+  assert.equal(planRequest?.effort,sol.defaultEffort);
+  receive({type:'submission',requestId:planRequest?.requestId,accepted:true});
+  receive({...work,entries:[{id:'p',status:'completed',workMode:'plan',draft:'Plan the migration.',plan:'Run tests.',reply:'Run tests.'}]});
+  assert.equal(element('implement-plan').hidden,false);
+  element('plan-to-goal').click();
+  assert.equal(behaviour.value,'goal');
+  assert.match(element('draft').value,/approved plan/);
+  submit();
+  const goalRequest = messages.findLast(message => message.type === 'codexSend');
+  assert.equal(goalRequest?.workMode,'goal');
+  receive({type:'submission',requestId:goalRequest?.requestId,accepted:false});
+  assert.match(element('draft').value,/approved plan/);
+  edit('');
+  element('implement-plan').click();
+  const implement = messages.findLast(message => message.type === 'codexSend');
+  assert.equal(implement?.workMode,undefined);
+  assert.match(implement?.draft,/Implement the approved plan/);
+  receive({type:'submission',requestId:implement?.requestId,accepted:true});
+  receive({...work,goal:{threadId:'t',objective:'Verify the migration',status:'active'},goalRunning:true});
+  assert.equal(element('new-conversation').disabled,true);
+  element('pause-goal').click();
+  assert.deepEqual(messages.at(-1),{type:'codexGoal',action:'pause',threadId:'t'});
+});
+
+test('live usage plots new tokens and tool events, shows rates during reports and holds the completed graphs',async t => {
   const {element,receive,messages,change,sol} = await openSidebar(t);
   const select = element('liveUsage');
   const panel = element('live-rates');
@@ -1439,9 +1498,9 @@ test('live usage plots token counts and tool events and briefly keeps the comple
   let tick = () => {};
   t.mock.method(performance,'now',() => now);
   t.mock.method(window,'setInterval',callback => { tick = callback; return 1; });
-  const stream = (type,reply,busy=true,usage,actions=0,thread=false) => receive({type,model:sol,busy,
+  const stream = (type,reply,busy=true,usage,actions=0,observed=false) => receive({type,model:sol,busy,
     ...(type === 'codexState' && busy && {taskStatus:'Running a command…'}),
-    [thread ? 'threadTokenUsage' : 'tokenUsage']:usage,
+    tokenUsage:usage,tokenUsageObserved:observed,
     ...(type === 'chatState' && {toolCalls:actions}),
     entries:[{id:type,draft:'test',status:busy ? 'inProgress' : 'completed',reply,
       activities:type === 'codexState' ? Array.from({length:actions},(_,i) => ({
@@ -1453,7 +1512,7 @@ test('live usage plots token counts and tool events and briefly keeps the comple
   change(select,'text');
   assert.deepEqual(messages.at(-1),{type:'composerPreference',key:'liveUsage',value:'text'});
   assert.ok(!panel.hidden);
-  assert.match(panel.textContent,/≈0.0 tok\/s10s avg 0.0/);
+  assert.doesNotMatch(panel.textContent,/tok\/s|avg/);
   assert.equal(panel.querySelector('.rate-counts')?.hasAttribute('hidden'),true);
   assert.equal(panel.querySelector('svg')?.getAttribute('display'),'none');
   stream('codexState','');
@@ -1466,25 +1525,33 @@ test('live usage plots token counts and tool events and briefly keeps the comple
   assert.equal(panel.querySelectorAll('svg[display="block"]').length,2);
   const [guide,work] = panel.querySelectorAll('.rate-row');
   assert.match(work.textContent,/WorkRunning a command…≈4 reply tokens/);
-  assert.match(work.querySelector('.rate-counts')?.textContent ?? '',/Thread tokens 140Input 100 · Cached 0Output 40 · Reasoning 21/);
+  assert.match(work.querySelector('.rate-counts')?.textContent ?? '',/Observed turn tokens 140Input 100 · Cached 0Output 40 · Reasoning 21/);
+  assert.match(work.textContent,/Reply ≈7.0 tok\/sInput 100 tok\/s · Output 40 tok\/s/);
   assert.match(work.textContent,/1 tool action/);
   assert.match(guide.querySelector('.rate-tool-marks')?.getAttribute('d') ?? '',/^M/);
   assert.match(work.querySelector('.rate-tool-marks')?.getAttribute('d') ?? '',/^M/);
   now += 500;
   tick();
+  assert.doesNotMatch(work.textContent,/tok\/s/);
   assert.match(work.querySelector('.rate-tool-band')?.getAttribute('d') ?? '',/^M/);
   assert.equal(guide.querySelector('.rate-reasoning-line')?.getAttribute('d'),'');
   for (const field of ['input','cached','output','reasoning','reply']) {
     assert.match(work.querySelector('.rate-' + field + '-line')?.getAttribute('d') ?? '',/^M/);
   }
+  stream('codexState','Generated code and tests',true,{...workUsage,input:105,output:44,total:149},1,true);
+  now += 500;
+  tick();
+  assert.match(work.textContent,/Input 5 tok\/s · Output 4 tok\/s/);
+  assert.match(work.querySelector('.rate-input-line')?.getAttribute('d') ?? '',/V22\.1$/);
+  assert.equal(work.querySelector('.rate-reply-point')?.getAttribute('display'),'block');
   stream('chatState','Finished',false,{input:800,output:22,reasoning:17,total:822},1);
-  stream('codexState','Stopped',false,{...workUsage,input:105,cached:40,total:145},2,true);
+  stream('codexState','Stopped',false,{...workUsage,input:115,cached:40,output:44,total:159},2,true);
   assert.equal(panel.childElementCount,2);
   assert.match(guide.textContent,/≈2 reply tokens/);
   assert.match(guide.querySelector('.rate-counts')?.textContent ?? '',/Turn tokens 822Input 800 · Cached —Output 22 · Reasoning 17/);
   assert.ok(guide.querySelector('.rate-reasoning-line')?.getAttribute('d'));
   assert.equal(guide.querySelector('.rate-reasoning-point')?.getAttribute('display'),'block');
-  assert.match(work.querySelector('.rate-counts')?.textContent ?? '',/Thread tokens 145Input 105 · Cached 40/);
+  assert.match(work.querySelector('.rate-counts')?.textContent ?? '',/Observed turn tokens 159Input 115 · Cached 40/);
   assert.match(work.textContent,/2 tool actions/);
   assert.equal(work.querySelector('.rate-tool-marks')?.getAttribute('d')?.match(/M/g)?.length,2);
   now += 10000;

@@ -7,6 +7,7 @@ const { ConversationStream } = require('../src/conversations/conversation-stream
 const { Handover } = require('../src/handover/handover.cjs');
 const { TaskCoordinator } = require('../src/workflow/tasks.cjs');
 const { createConversationHandlers } = require('../src/messages/conversation-handlers.cjs');
+const { createAssessments } = require('../src/assessment/assessment-host.cjs');
 
 function fixture(values = new Map()) {
   const storage = {get:key => values.get(key), async update(key, value) { values.set(key, structuredClone(value)); }};
@@ -85,6 +86,33 @@ test('either route can follow up, and reopening resumes the same native Work thr
   assert.deepEqual(reopened.resumed, ['work-thread']);
   assert.match(reopened.workInputs[0], /What changed/);
   assert.doesNotMatch(reopened.workInputs[0], /Design a queue/);
+});
+
+test('changing the Work model and checker keeps the same completed conversation context', async () => {
+  const f = fixture();
+  await send(f.guide, 'Design a queue');
+  await send(f.work, 'Implement it');
+  const inputs = [];
+  async function record(input) {
+    inputs.push({history:input.history,targetModel:input.targetModel});
+    return {outcome:'no-suggestion',contextTurns:input.history.length};
+  }
+  let checker;
+  const host = createAssessments({
+    webview:{postMessage(){}}, log:{info(){},warn:assert.fail}, metrics:{record(){}},
+    chat:f.guide, session:f.work, conversation:f.stream, handover:f.handover,
+    tasks:{valid:() => false}, codexStore:f.stores.codex, assessment:{assess:record}, getChecker:() => checker,
+  });
+  const draft = 'Proceed!';
+  await host.assess({requestId:1, mode:'codex', draft, trigger:'manual'});
+  f.work.model = {id:'other-model',efforts:['low']};
+  checker = {provider:'ollama',model:'local-checker',assess:record};
+  await host.assess({requestId:2, mode:'codex', draft, trigger:'automatic', localProvider:checker.provider, localModel:checker.model});
+  const history = [
+    {user:'Design a queue',assistant:'Guide answer'},
+    {user:'Implement it',assistant:'Work answer'},
+  ];
+  assert.deepEqual(inputs,[{history,targetModel:'model'},{history,targetModel:'other-model'}]);
 });
 
 test('a new Work thread remains in the original timeline and Guide only receives permitted results', async () => {

@@ -1,6 +1,8 @@
 /** @typedef {import('codex-protocol/ClientRequest').ClientRequest} Request */
 /** @typedef {import('codex-protocol/ServerNotification').ServerNotification} Notification */
 /** @typedef {{request(method:string,params:unknown):Promise<unknown>}} Transport */
+/** @typedef {import('codex-protocol/v2/ThreadGoal').ThreadGoal} ThreadGoal */
+/** @typedef {import('codex-protocol/ReasoningEffort').ReasoningEffort} Effort */
 
 /**
  * @typedef {{
@@ -25,6 +27,20 @@ function object(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** @param {unknown} goal @param {unknown} threadId @returns {goal is ThreadGoal} */
+function validGoal(goal, threadId) {
+  return object(goal) && goal.threadId === threadId && typeof goal.objective === 'string' &&
+    typeof goal.status === 'string' && ['active','paused','blocked','usageLimited','budgetLimited','complete'].includes(goal.status) &&
+    typeof goal.tokensUsed === 'number' && typeof goal.timeUsedSeconds === 'number' &&
+    (goal.tokenBudget === null || typeof goal.tokenBudget === 'number');
+}
+
+/** @param {import('codex-protocol/ModeKind').ModeKind} mode @param {string} model @param {Effort|''} effort
+ * @returns {import('codex-protocol/CollaborationMode').CollaborationMode} */
+function collaborationMode(mode, model, effort) {
+  return {mode, settings:{model, reasoning_effort:effort || null, developer_instructions:null}};
+}
+
 /** @param {unknown} value @returns {value is {data:unknown[]}} */
 function page(value) {
   return object(value) && (value.nextCursor == null || typeof value.nextCursor === 'string') && Array.isArray(value.data);
@@ -38,7 +54,7 @@ function validItem(item) {
       (item.exitCode == null || Number.isSafeInteger(item.exitCode));
     case 'webSearch': return item.query == null || typeof item.query === 'string';
     case 'mcpToolCall': return typeof item.server === 'string' && typeof item.tool === 'string';
-    case 'agentMessage': return typeof item.text === 'string';
+    case 'agentMessage': case 'plan': return typeof item.text === 'string';
     case 'fileChange': return Array.isArray(item.changes) &&
       item.changes.every(/** @param {unknown} c */ c => object(c) && typeof c.path === 'string' && object(c.kind) && (c.kind.move_path == null || typeof c.kind.move_path === 'string'));
     default: return true;
@@ -62,7 +78,9 @@ function validEvent(method, params) {
     case 'turn/started': return object(params.turn) && validTurn(params.turn) && params.turn.status === 'inProgress';
     case 'turn/completed': return object(params.turn) && validTurn(params.turn) && params.turn.status !== 'inProgress';
     case 'item/started': case 'item/completed': return validItem(params.item);
-    case 'item/agentMessage/delta': return typeof params.delta === 'string' && typeof params.itemId === 'string';
+    case 'item/agentMessage/delta': case 'item/plan/delta': return typeof params.delta === 'string' && typeof params.itemId === 'string';
+    case 'thread/goal/updated': return validGoal(params.goal, params.threadId);
+    case 'thread/goal/cleared': return true;
     case 'thread/tokenUsage/updated': {
       const total = object(params.tokenUsage) && params.tokenUsage.total;
       return typeof params.turnId === 'string' && object(total) &&
@@ -95,6 +113,31 @@ class CodexClient {
     return /** @type {Responses[M]} */ (value);
   }
 
+  async supportsPlan() {
+    const result = await this.transport.request('collaborationMode/list', {});
+    return object(result) && Array.isArray(result.data) && result.data.some(preset => object(preset) && preset.mode === 'plan');
+  }
+
+  /** @param {string} threadId */
+  async getGoal(threadId) {
+    const result = await this.transport.request('thread/goal/get', {threadId});
+    if (object(result) && (result.goal === null || validGoal(result.goal, threadId))) return result.goal;
+    throw Error('Invalid Codex goal response.');
+  }
+
+  /** @param {string} threadId @param {'active'|'paused'} status @param {string} [objective] */
+  async setGoal(threadId, status, objective) {
+    const result = await this.transport.request('thread/goal/set', {threadId, status, origin:'user',
+      ...(objective !== undefined && {objective})});
+    if (object(result) && validGoal(result.goal, threadId)) return result.goal;
+    throw Error('Invalid Codex goal response.');
+  }
+
+  /** @param {string} threadId @param {string} model @param {Effort|''} effort */
+  configureGoal(threadId, model, effort) {
+    return this.transport.request('thread/settings/update', {threadId, collaborationMode:collaborationMode('default', model, effort)});
+  }
+
   /** @param {string} cwd */
   config(cwd) { return this.call('config/read', { cwd }, r => object(r.config)); }
   /** @param {string|null} cursor @param {boolean} includeHidden */
@@ -124,13 +167,14 @@ class CodexClient {
     object(r.thread) && r.thread.id === threadId && Array.isArray(r.thread.turns) && r.thread.turns.every(/** @param {unknown} t */ t => object(t) && validTurn(t) && Array.isArray(t.items))); }
   /** @param {string} threadId @param {string} model @param {string} text
    * @param {import('codex-protocol/ReasoningEffort').ReasoningEffort|''} effort @param {string} [clientUserMessageId]
-   * @param {string[]} [images] */
-  turn(threadId, model, text, effort, clientUserMessageId, images = []) {
+   * @param {string[]} [images] @param {import('codex-protocol/ModeKind').ModeKind} [mode] */
+  turn(threadId, model, text, effort, clientUserMessageId, images = [], mode) {
     /** @type {import('codex-protocol/v2/UserInput').UserInput[]} */
     const input = text.trim() || !images.length ? [{type:'text', text, text_elements:[]}] : [];
     for (const url of images) input.push({type:'image', url});
     return this.call('turn/start', {threadId, model, input,
-      ...(effort && {effort}), ...(clientUserMessageId && {clientUserMessageId})}, r => validTurn(r.turn));
+      ...(effort && {effort}), ...(clientUserMessageId && {clientUserMessageId}),
+      ...(mode && {collaborationMode:collaborationMode(mode, model, effort)})}, r => validTurn(r.turn));
   }
   /** @param {string} threadId @param {string} turnId */
   interrupt(threadId, turnId) { return this.call('turn/interrupt', {threadId, turnId}); }

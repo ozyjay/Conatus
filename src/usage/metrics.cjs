@@ -37,6 +37,11 @@ function difference(before, after) {
   return Object.fromEntries(codexFields.map((k,i) => [tokenFields[i], after[k]-before[k]]));
 }
 
+function observedCodexBaseline(total, last) {
+  const usage = difference(last, total);
+  return usage ? Object.fromEntries(codexFields.map((field, index) => [field, usage[tokenFields[index]]])) : total;
+}
+
 // Construct records from an allowlist. No request, activity, response or error objects are saved.
 class Metrics {
   constructor(storage, notify, warn) {
@@ -149,4 +154,4 @@ class Metrics {
     this.update();
   }
 }
-module.exports = {Metrics, responseUsage, aggregateUsage, codexUsage, difference};
+module.exports = {Metrics, responseUsage, aggregateUsage, codexUsage, difference, observedCodexBaseline};

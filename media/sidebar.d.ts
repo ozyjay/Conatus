@@ -52,6 +52,14 @@ interface SidebarElements {
   'live-rates': HTMLElementTagNameMap['section'];
   'handover-notice': HTMLElementTagNameMap['p'];
   'composer': HTMLElementTagNameMap['form'];
+  'work-controls': HTMLElementTagNameMap['div'];
+  'work-behaviour': HTMLElementTagNameMap['select'];
+  'implement-plan': HTMLElementTagNameMap['button'];
+  'plan-to-goal': HTMLElementTagNameMap['button'];
+  'goal-controls': HTMLElementTagNameMap['div'];
+  'goal-state': HTMLElementTagNameMap['p'];
+  'goal-action': HTMLElementTagNameMap['button'];
+  'pause-goal': HTMLElementTagNameMap['button'];
   'unlink-correction': HTMLElementTagNameMap['button'];
   'attachment': HTMLElementTagNameMap['div'];
   'review-context': HTMLElementTagNameMap['button'];

@@ -120,9 +120,11 @@ test('an observed thread counts cumulative updates once and ignores stale turns'
   await new Promise(setImmediate);
   notify('3',30);
   assert.equal(session.snapshot().tokenUsage,undefined);
-  assert.deepEqual(session.snapshot().threadTokenUsage,{input:30,cached:6,output:30,reasoning:15,total:60});
+  notify('3',40);
+  assert.deepEqual(session.snapshot().tokenUsage,{input:10,cached:2,output:10,reasoning:5,total:20});
   session.notify('turn/completed',{threadId:'thread',turn:{id:'3',status:'completed',items:[]}});
-  assert.equal(session.snapshot().threadTokenUsage?.total,60);
+  assert.equal(session.snapshot().tokenUsageObserved,true);
+  assert.equal(session.snapshot().tokenUsage?.total,20);
   assert.equal(metrics.rows.at(-1)?.total,undefined);
 });
 
@@ -160,17 +162,15 @@ test('automatic review effort follows the evidence, uncertainty and objective', 
 
 import {OutputRate} from '../media/usage/live-rates.mjs';
 
-test('live speed measures new text only and expires the one- and ten-second windows independently', () => {
+test('live speed measures only new text from the last second', () => {
   const rate = new OutputRate(0,120);
   rate.observe(250,160);
   rate.observe(500,160);
-  assert.deepEqual(rate.sample(1000),{time:1000,current:10,average:10});
+  assert.deepEqual(rate.sample(1000),{time:1000,current:10});
   rate.observe(1750,240);
-  assert.deepEqual(rate.sample(2000),{time:2000,current:20,average:15});
+  assert.deepEqual(rate.sample(2000),{time:2000,current:20});
   rate.observe(2250,230);
-  assert.deepEqual(rate.sample(10000),{time:10000,current:0,average:3});
-  assert.equal(rate.sample(10250).average,2);
-  assert.equal(rate.sample(11750).average,0);
+  assert.deepEqual(rate.sample(2750),{time:2750,current:0});
   assert.equal(rate.changes.length,0);
 });
 

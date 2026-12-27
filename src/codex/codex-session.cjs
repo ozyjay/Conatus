@@ -1,7 +1,7 @@
 const { asError } = require('../errors.cjs');
 const {activityCounts, verificationEvidence} = require('../usage/task-result.cjs');
 const { randomUUID } = require('node:crypto');
-const { codexUsage, difference } = require('../usage/metrics.cjs');
+const { difference, observedCodexBaseline } = require('../usage/metrics.cjs');
 const {workInstructions} = require('../workspace/project-guidance.cjs');
 const { turnText } = require('../handover/handover.cjs');
 const { AppServer } = require('./app-server.cjs');
@@ -16,7 +16,7 @@ const supportedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'x
 const supportsEffort = (model, effort) => model.efforts.length ? model.efforts.includes(effort) : effort === '';
 const activityTypes = new Set(['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall']);
 const itemLabels = {
-  reasoning: 'Thinking…', agentMessage: 'Writing a response…',
+  reasoning: 'Thinking…', agentMessage: 'Writing a response…', plan:'Drafting a plan…',
   commandExecution: 'Running a command…', fileChange: 'Editing files…',
   mcpToolCall: 'Using a tool…', webSearch: 'Searching the web…',
 };
@@ -86,6 +86,9 @@ class CodexSession {
   metrics;
   /** @type {Pick<AppServer, 'request'> & Partial<Pick<AppServer, 'close' | 'closed'>> | undefined} */
   server;
+  /** @type {(ReturnType<CodexSession['newActive']> & {turnId?:string, dispatched?:boolean,
+   * baseline?:Record<string,number>, observedBaseline?:Record<string,number>}) | undefined} */
+  active;
 
   /**
    * @param {{locate?:Function, canUseWorkspace?:(cwd:string)=>boolean, version?:string,
@@ -126,7 +129,7 @@ class CodexSession {
 
   snapshot() {
     const lastUsage = this.lastUsage?.id === this.entries.at(-1)?.id ? this.lastUsage : undefined;
-    const tokenUsage = this.active ? difference(this.active.baseline, this.active.tokens) : lastUsage?.usage;
+    const tokenUsage = this.active ? this.liveUsage(this.active) : lastUsage?.usage;
     return {
       type: 'codexState', threadId:this.threadId,
       ...this.conversationInfo?.(),
@@ -142,12 +145,17 @@ class CodexSession {
       error: this.error,
       loading: this.loading,
       busy: !!this.active,
+      planAvailable: this.planAvailable === true,
+      goalAvailable: this.planAvailable === true && this.goalSupported !== false,
+      goal: this.goal,
+      goalRunning: this.goalRunning,
+      goalChanging: !!this.goalChange,
       stopping: !!this.active?.cancelled,
       taskStatus: this.active?.cancelled ? 'Stopping…' : [
         this.active?.taskStatus, this.active?.allowAllApprovals && 'Allow all on for this task',
       ].filter(Boolean).join(' · '),
       tokenUsage,
-      threadTokenUsage: tokenUsage ? undefined : this.active ? codexUsage(this.active.tokens) : lastUsage?.thread,
+      tokenUsageObserved: this.active ? !!this.active.observedBaseline : lastUsage?.observed,
     };
   }
 
@@ -178,6 +186,9 @@ class CodexSession {
         try {
           await server.initialise(this.version);
           await this.refresh();
+          this.planAvailable = await this.client.supportsPlan().catch(() => false);
+          this.goalSupported = undefined;
+          await this.refreshGoal();
           this.error = '';
         } catch (error) {
           server.close(asError(error));
@@ -275,7 +286,7 @@ class CodexSession {
   }
 
   selectModel(id) {
-    if (this.active || this.loading || !this.model || this.disposed) return false;
+    if (this.active || this.goalRunning || this.goalChange || this.loading || !this.model || this.disposed) return false;
     const model = id === '' ? this.automaticModel : this.models.get(id);
     if (!model) return false;
     this.modelPreference = id;
@@ -301,10 +312,11 @@ class CodexSession {
   }
 
   async refreshModelList() {
-    if (!this.catalogue || !this.server || this.ollama || this.active || this.loading) return false;
+    if (!this.catalogue || !this.server || this.ollama || this.active || this.goalRunning || this.goalChange || this.loading) return false;
     const {client, server, catalogue, model} = this;
     const models = await this.listModels(client, !!catalogue.config.model);
-    if (this.server !== server || server.closed || this.catalogue !== catalogue || this.model !== model || this.active) return false;
+    if (this.server !== server || server.closed || this.catalogue !== catalogue || this.model !== model ||
+        this.active || this.goalRunning || this.goalChange) return false;
     this.updateCatalogue(models);
     this.onChange();
     return true;
@@ -325,7 +337,12 @@ class CodexSession {
 
   send(draft, effort, attachment, task, options = {}) {
     const model = options.modelId === undefined ? this.model : this.draftModel(options.modelId);
-    if (this.active || this.loginComplete || this.needsLogin || !model || !this.canUseWorkspace?.(this.cwd)) return false;
+    if (this.active || this.goalChange || this.loginComplete || this.needsLogin || !model || !this.canUseWorkspace?.(this.cwd)) return false;
+    const {workMode, resumeGoal} = options;
+    if (workMode && !this.planAvailable) return false;
+    if (this.goal?.status === 'active' && !resumeGoal) return false;
+    if (workMode === 'goal' && (this.goalSupported === false || attachment || task || options.images?.length ||
+        !draft.trim() || [...draft.trim()].length > 4000)) return false;
     if (!supportsEffort(model, effort)) return false;
     if (this.threadId && this.threadCwd && this.threadCwd !== this.cwd) {
       this.error = 'Open the original workspace folder to continue this Codex conversation.';
@@ -334,11 +351,11 @@ class CodexSession {
     }
     const startedAt = this.nextConversationTurn?.() ?? Date.now();
     const entry = { id:randomUUID(), startedAt, ...(this.ollama && {ollama:this.ollama}), draft, modelId:model.id, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [],
+      ...(workMode && {workMode}), ...(resumeGoal && {goalContinuation:true}),
       ...(options.images?.length && {imageCount:options.images.length}) };
     const context = task ? undefined : this.conversationContext?.();
     if (context) entry.streamThrough = context.through;
-    const active = { entry, task, options, started:Date.now(), model, parts: new Map(), approvalItems: new Map(),
-      allowAllApprovals:false, taskStatus: 'Starting task…' };
+    const active = this.newActive(entry, model, options, task);
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
@@ -362,9 +379,81 @@ class CodexSession {
     }
   }
 
+  newActive(entry, model, options, task) {
+    return {entry, model, options, task, started:Date.now(), parts:new Map(), approvalItems:new Map(),
+      allowAllApprovals:false, taskStatus:'Starting task…'};
+  }
+
+  get goalRunning() {
+    return !!(this.threadLoaded && this.goal?.status === 'active');
+  }
+
+  liveUsage(active) {
+    const usage = difference(active.baseline ?? active.observedBaseline, active.tokens);
+    if (!active.observedBaseline || usage?.total) return usage;
+  }
+
+  async readGoal(client, threadId) {
+    try {
+      return await client.getGoal(threadId);
+    } catch (error) {
+      const unknownMethod = error instanceof Error && 'code' in error && error.code === -32601;
+      if (!unknownMethod && !/goals? (?:feature )?(?:is |are )?(?:not enabled|disabled)/i.test(asError(error).message)) throw error;
+      if (client.transport === this.server) this.goalSupported = false;
+      return null;
+    }
+  }
+
+  async refreshGoal() {
+    const {threadId, client, goalRevision} = this;
+    if (!this.planAvailable || this.goalSupported === false || !threadId || !this.canUseWorkspace?.(this.cwd) ||
+        (this.threadCwd && this.threadCwd !== this.cwd)) return;
+    try {
+      const goal = await this.readGoal(client, threadId);
+      if (this.threadId === threadId && client.transport === this.server && this.goalRevision === goalRevision) this.goal = goal;
+    } catch {
+      // Dispatch verifies goal state again before it loads an existing thread.
+    }
+    if (!this.disposed) this.onChange();
+  }
+
+  async updateGoal(client, threadId, status, objective) {
+    const revision = this.goalRevision;
+    const goal = await client.setGoal(threadId, status, objective);
+    if (this.threadId === threadId && client.transport === this.server && this.goalRevision === revision) this.goal = goal;
+  }
+
+  async goalAction(action, threadId, effort) {
+    if (!this.planAvailable || this.goalChange || !this.goal || !threadId || threadId !== this.threadId ||
+        !this.canUseWorkspace?.(this.cwd) || (this.threadCwd && this.threadCwd !== this.cwd)) return false;
+    if (action === 'pause' && this.goal.status === 'active') {
+      if (this.active) return this.stop();
+      return this.pauseGoal();
+    }
+    if (action !== 'resume' || this.active || this.goalRunning || !['active','paused','blocked','usageLimited'].includes(this.goal.status)) return false;
+    return this.send(this.goal.objective, effort, undefined, undefined, {workMode:'goal', resumeGoal:true});
+  }
+
+  async pauseGoal() {
+    if (this.goalChange) return false;
+    const change = this.goalChange = {};
+    this.onChange();
+    try {
+      await this.updateGoal(this.client, this.threadId, 'paused');
+      return true;
+    } catch (error) {
+      this.error = asError(error).message;
+      return false;
+    } finally {
+      if (this.goalChange === change) this.goalChange = undefined;
+      this.onChange();
+    }
+  }
+
   async runTurn(active, draft, effort) {
     try {
       const client = this.client;
+      const {workMode, resumeGoal} = active.options;
       if (active.task) {
         await active.task.persist();
         active.journalled = true;
@@ -395,6 +484,20 @@ class CodexSession {
       } else if (active.entry.imageCount && active.model.vision === false) {
         return this.finish(active, 'failed', 'This Codex model cannot read images. Select a vision-capable model and paste the image again.');
       }
+      if (this.threadId && this.planAvailable && this.goalSupported !== false) {
+        const revision = this.goalRevision;
+        const goal = await this.readGoal(client, this.threadId);
+        if (this.active !== active) return;
+        if (revision === this.goalRevision) this.goal = goal;
+        if (this.goal?.status === 'active' && !resumeGoal)
+          return this.finish(active, 'failed', 'Pause the active Codex goal before starting another turn.');
+        if (resumeGoal && (!this.goal || this.goal.objective !== active.entry.draft ||
+            !['active','paused','blocked','usageLimited'].includes(this.goal.status)))
+          return this.finish(active, 'failed', 'The goal changed. Review its current status.');
+      }
+      if (active.cancelled) return this.finish(active, 'interrupted');
+      const resumesActiveGoal = resumeGoal && this.goal?.status === 'active' && !this.threadLoaded;
+      if (resumesActiveGoal) this.armGoal(active);
       if (!this.threadId) {
         const result = await client.start(this.cwd, active.model.id, this.developerInstructions ?? workInstructions);
         if (this.active !== active) return;
@@ -412,6 +515,10 @@ class CodexSession {
         if (this.active !== active) return;
         this.checkProvider(result);
         this.threadLoaded = true;
+        if (resumesActiveGoal && 'reasoningEffort' in result) {
+          active.entry.effort = result.reasoningEffort ?? '';
+          this.onChange();
+        }
       }
       if (active.task) await active.task.beforeTurn(this.threadId);
       if (this.active !== active) return;
@@ -419,10 +526,22 @@ class CodexSession {
         this.finish(active, 'interrupted');
         return;
       }
+      if (workMode === 'goal') {
+        if (resumesActiveGoal) return;
+        await client.configureGoal(this.threadId, active.model.id, effort);
+        if (this.active !== active) return;
+        if (active.cancelled) return this.finish(active, 'interrupted');
+        this.armGoal(active);
+        await this.updateGoal(client, this.threadId, 'active', resumeGoal ? undefined : active.entry.draft.trim());
+        if (this.active === active && active.cancelled) await this.stopGoalTurn(active);
+        else this.onChange();
+        return;
+      }
       active.baseline = this.tokenTotal;
       this.tokenTotal = undefined;
       active.dispatched = true;
-      const { turn } = await client.turn(this.threadId, active.model.id, draft, effort, active.task?.id, active.options?.images);
+      const mode = this.planAvailable ? workMode === 'plan' ? 'plan' : 'default' : undefined;
+      const { turn } = await client.turn(this.threadId, active.model.id, draft, effort, active.task?.id, active.options?.images, mode);
       if (this.active === active && turn.status === 'inProgress') {
         active.turnId = turn.id;
         active.task?.running(active.turnId);
@@ -437,6 +556,31 @@ class CodexSession {
     }
   }
 
+  armGoal(active) {
+    this.goalModel = active.model;
+    active.baseline = this.tokenTotal;
+    this.tokenTotal = undefined;
+    active.dispatched = true;
+    this.setTaskStatus(active, 'Waiting for Codex goal…');
+  }
+
+  continueGoal() {
+    const startedAt = this.nextConversationTurn?.() ?? Date.now();
+    const model = this.goalModel ?? this.model;
+    const previous = this.entries.findLast(entry => entry.workMode === 'goal');
+    const entry = {id:randomUUID(), startedAt, ...(this.ollama && {ollama:this.ollama}),
+      draft:this.goal.objective, modelId:model.id, effort:previous?.effort ?? model.defaultEffort,
+      workMode:'goal', goalContinuation:true, reply:'', status:'inProgress', error:'', activities:[]};
+    const active = this.newActive(entry, model, {workMode:'goal'}, undefined);
+    active.dispatched = true;
+    active.baseline = this.tokenTotal;
+    this.active = active;
+    this.error = '';
+    this.entries.push(entry);
+    this.saveConversation();
+    return active;
+  }
+
   async stop() {
     const active = this.active;
     if (!active || active.cancelled) return;
@@ -444,7 +588,22 @@ class CodexSession {
     active.allowAllApprovals = false;
     this.requests.clear();
     this.onChange();
+    if (active.options?.workMode === 'goal') {
+      if (this.goal?.status === 'active') await this.stopGoalTurn(active);
+      else if (active.turnId) await this.interrupt(active);
+      return;
+    }
     if (active.turnId) await this.interrupt(active);
+  }
+
+  async stopGoalTurn(active) {
+    const paused = await this.pauseGoal();
+    if (this.active !== active) return;
+    if (!paused) {
+      active.cancelled = false;
+      this.onChange();
+    } else if (active.turnId) await this.interrupt(active);
+    else this.finish(active, 'interrupted');
   }
 
   async interrupt(active) {
@@ -462,8 +621,20 @@ class CodexSession {
   }
 
   notify(method, params) {
-    const active = this.active;
-    if (!active?.dispatched || !params || params.threadId !== this.threadId) return;
+    if (!params || params.threadId !== this.threadId) return;
+    if (method === 'thread/goal/updated' || method === 'thread/goal/cleared') {
+      this.goalRevision = (this.goalRevision ?? 0) + 1;
+      this.goal = params.goal ?? null;
+      const active = this.active;
+      if (active?.options?.workMode === 'goal' && active.dispatched && !active.turnId &&
+          this.goal?.status !== 'active')
+        return this.finish(active, active.cancelled ? 'interrupted' : 'completed');
+      this.onChange();
+      return;
+    }
+    let active = this.active;
+    if (!active && this.goalRunning && method === 'turn/started') active = this.continueGoal();
+    if (!active?.dispatched) return;
     if (method === 'thread/status/changed') {
       const flags = params.status?.activeFlags ?? [];
       if (flags.includes('waitingOnApproval')) this.setTaskStatus(active, 'Waiting for your approval…');
@@ -476,13 +647,18 @@ class CodexSession {
       active.turnId = turnId;
       active.task?.running(active.turnId);
       this.setTaskStatus(active, 'Waiting for Codex…');
-      if (active.cancelled) void this.interrupt(active);
+      if (active.cancelled && active.options?.workMode !== 'goal') void this.interrupt(active);
       return;
     }
     if (!active.turnId) return;
     if (method === 'thread/tokenUsage/updated') {
-      const change = difference(active.tokens, params.tokenUsage?.total);
-      active.tokens = params.tokenUsage?.total;
+      const {total, last} = params.tokenUsage;
+      const change = difference(active.tokens, total);
+      if (!difference(active.baseline ?? active.observedBaseline, total) || (active.tokens && !change)) {
+        active.baseline = undefined;
+        active.observedBaseline = observedCodexBaseline(total, last);
+      }
+      active.tokens = total;
       if (!change || Object.values(change).some(Boolean)) this.onChange();
       return;
     }
@@ -508,10 +684,11 @@ class CodexSession {
         active.taskStatus = itemLabels[running?.type] ?? 'Working…';
       }
       this.onChange();
-    } else if (method === 'item/agentMessage/delta') {
+    } else if (method === 'item/agentMessage/delta' || method === 'item/plan/delta') {
       active.parts.set(params.itemId, (active.parts.get(params.itemId) ?? '') + params.delta);
       this.updateReply(active);
-    } else if (method === 'item/completed' && params.item?.type === 'agentMessage') {
+    } else if (method === 'item/completed' && ['agentMessage','plan'].includes(params.item?.type)) {
+      if (params.item.type === 'plan') active.entry.plan = params.item.text;
       active.parts.set(params.item.id, params.item.text);
       this.updateReply(active);
     } else if (method === 'turn/completed') {
@@ -549,7 +726,8 @@ class CodexSession {
     if (!turn.items?.length && !active.parts.size) return;
     let replyParts = 0;
     for (const item of turn.items ?? []) {
-      if (item.type === 'agentMessage') {
+      if (item.type === 'agentMessage' || item.type === 'plan') {
+        if (item.type === 'plan') active.entry.plan = item.text;
         active.parts.set(item.id, item.text);
         replyParts++;
       }
@@ -615,7 +793,8 @@ class CodexSession {
     }
     if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
     const usage = difference(active.baseline,active.tokens);
-    this.lastUsage = {id:active.entry.id, usage, thread:usage ? undefined : codexUsage(active.tokens)};
+    this.lastUsage = {id:active.entry.id, usage:this.liveUsage(active),
+      observed:!!active.observedBaseline};
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
     this.metrics?.record('codex', {
@@ -698,18 +877,22 @@ class CodexSession {
   }
 
   restoreConversation(record) {
-    if (this.active) return;
+    if (this.active || this.goalRunning || this.goalChange) return;
     this.tokenTotal = undefined;
     this.lastUsage = undefined;
     this.threadId = record?.threadId;
     this.threadCwd = record?.cwd;
     this.threadLoaded = false;
+    this.goal = undefined;
+    this.goalModel = undefined;
+    this.goalRevision = (this.goalRevision ?? 0) + 1;
     this.entries = (record?.entries ?? []).map(entry =>
       entry.error ? { ...entry, error: turnErrorMessage(entry.error) } : entry);
     if (this.model) this.error = '';
     this.historyRevision++;
     this.conversationRevision++;
     this.onChange();
+    if (this.model) void this.refreshGoal();
   }
 
   disconnect(error) {
@@ -722,6 +905,7 @@ class CodexSession {
     this.automaticModel = undefined;
     this.model = null;
     this.threadLoaded = false;
+    this.planAvailable = false;
     this.error = this.threadId
       ? error.message + ' Reconnect to continue this Codex conversation.'
       : error.message;

@@ -1,4 +1,4 @@
-import { assessDraft, explain } from './assessment.mjs';
+import { assessDraft, explain, isShortFollowUp } from './assessment.mjs';
 
 export class AssessmentController {
   constructor(postMessage, nextRequestId) {
@@ -24,8 +24,7 @@ export class AssessmentController {
       let advice = assessDraft(context);
       // Only substitute a single, explicit task for a short reference. A transcript
       // can contain competing proposals that local rules cannot disambiguate.
-      if (!advice && attachment?.format === 'brief' &&
-          /^(?:please )?(?:go ahead|do (?:it|that)|implement (?:it|this|that))[.!]?$/i.test(draft.trim()) &&
+      if (!advice && attachment?.format === 'brief' && isShortFollowUp(draft) &&
           /^[^\n.!?]{1,300}[.!?]?$/.test(attachment.text.trim())) {
         advice = assessDraft({ ...context, draft: attachment.text });
         if (advice) this.result = { contextSource: attachment.source };

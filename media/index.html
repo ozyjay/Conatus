@@ -80,7 +80,7 @@
       <p>Switch back to a provider to see its saved history. Web search depends on account and model support. Repository skills lets Guide read .agents/skills/*/SKILL.md in the trusted folder.</p>
       <p>Model checks can include your draft, attached context and excerpts from up to four completed turns. ChatGPT checks use your plan.</p>
       <h3>Usage</h3>
-      <p>Live reply speed estimates one token per four visible characters. The graph shows 30 seconds of provider counts and tool activity. Estimates stay out of saved metrics.</p>
+      <p>Live reply speed estimates one token per four visible characters. Provider rates show input and output when counts arrive. The graph shows 30 seconds of new tokens and tool activity. Estimates stay out of saved metrics.</p>
       <p>History keeps up to 2,000 local usage records without conversation text. Turning it off deletes saved metrics and keeps this session in memory.</p>
     </section>
     <section data-topic="handover" hidden>
@@ -119,6 +119,21 @@
   <section id="live-rates" aria-label="Live activity and usage" hidden></section>
   <p id="handover-notice" role="status" hidden></p>
   <form id="composer" aria-label="Composer">
+    <div id="work-controls" hidden>
+      <label for="work-behaviour">Work behaviour</label>
+      <select id="work-behaviour">
+        <option value="">Execute</option>
+        <option value="plan">Plan</option>
+        <option value="goal">Goal</option>
+      </select>
+      <button type="button" id="implement-plan" hidden>Implement plan</button>
+      <button type="button" id="plan-to-goal" hidden>Use plan for goal</button>
+      <div id="goal-controls" hidden>
+        <p id="goal-state" role="status"></p>
+        <button type="button" id="goal-action" hidden></button>
+        <button type="button" id="pause-goal" hidden>Pause goal</button>
+      </div>
+    </div>
     <button type="button" id="unlink-correction" hidden>Linked correction · Remove</button>
     <div id="attachment" hidden>
       <button type="button" id="review-context"></button>
@@ -374,7 +389,7 @@
             <option value="graph">Graph</option>
           </select>
         </label>
-        <p id="rate-description">Graph shows reported input and output on separate scales, with cached input and reasoning dashed. The dotted line estimates visible reply tokens. The lower track shows tool activity.</p>
+        <p id="rate-description">Graph plots newly reported tokens over 30 seconds. The tracks show input and cache, output and reasoning, estimated visible reply, and tool activity.</p>
         <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
         <p>No conversation text. Turning this off deletes saved metrics.</p>
         <button id="clear-usage">Clear metrics</button>

@@ -96,7 +96,7 @@ class ConversationStream {
   }
 
   open(group) {
-    if (modes.some(mode => this.sessions[mode].active)) return false;
+    if (modes.some(mode => this.sessions[mode].active) || this.sessions.codex.goalRunning || this.sessions.codex.goalChange) return false;
     const id = group?.id ?? randomUUID();
     const records = modes.map(mode => {
       const store = this.stores[mode];

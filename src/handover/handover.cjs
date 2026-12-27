@@ -182,7 +182,9 @@ class Handover {
   }
 
   idle() {
-    requireValid(!this.sessions.chat.active && !this.sessions.codex.active, 'Wait for both replies to finish first.');
+    const {chat, codex} = this.sessions;
+    requireValid(!chat.active && !codex.active && !codex.goalRunning && !codex.goalChange,
+      'Wait for both replies to finish or pause the active goal first.');
   }
 
   revision(changedMode, previousHistoryRevision) {

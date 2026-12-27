@@ -71,6 +71,24 @@ test('model changes block only their destination until its acknowledgement', () 
   assert.equal(messages.at(-1).modelId, work.id);
 });
 
+test('a Guide conversation change invalidates shared Work advice even when Guide moves to another thread', async () => {
+  const {sessions, composer, checks, messages} = fixture();
+  sessions.updateChat({streamId:'shared',historyRevision:1,entries:[]});
+  sessions.updateCodex({streamId:'shared',historyRevision:1,entries:[],model:work});
+  sessions.useMode('codex');
+  sessions.selectEffort('medium');
+  composer.edit('Proceed!');
+  const pending = composer.checkDraft();
+  const request = messages.at(-1);
+  sessions.updateChat({streamId:'other',historyRevision:2,entries:[]});
+  assert.deepEqual(messages.at(-1), {type:'assessmentCancel',requestId:request.requestId,checkId:request.checkId});
+  assert.equal(checks.receive({...request,result:{advice:{effort:'high'}}}),false);
+  await pending;
+  assert.equal(composer.draft,'Proceed!');
+  assert.equal(composer.effort,'medium');
+  assert.equal(composer.assessmentState,'idle');
+});
+
 test('Guide sends the draft and selected effort during a check, once', async () => {
   const { sessions, composer, drafts, messages } = fixture();
   sessions.selectEffort('low');

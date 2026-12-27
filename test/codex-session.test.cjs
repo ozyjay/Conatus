@@ -57,6 +57,108 @@ test('listed models still use their advertised effort options', () => {
   assert.equal(resolveModel({ model_reasoning_effort: 'medium' }, catalogue).defaultEffort, 'low');
 });
 
+test('native Plan renders Codex plan items and explicitly returns to execution on the same thread', async () => {
+  const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});
+  session.configureModels({model:'listed'}, catalogue);
+  session.planAvailable = true;
+  session.cwd = process.cwd();
+  const turns = [];
+  session.server = {async request(method, params) {
+    if (method === 'thread/start') return {thread:{id:'thread'}};
+    if (method === 'thread/goal/get') return {goal:null};
+    if (method === 'turn/start') {
+      turns.push(params);
+      return {turn:{id:'turn-' + turns.length, status:'inProgress'}};
+    }
+    return {};
+  }};
+  assert.equal(session.send('Plan the migration', 'high', undefined, undefined, {workMode:'plan'}), true);
+  await new Promise(resolve => setImmediate(resolve));
+  const ids = {threadId:'thread', turnId:'turn-1', itemId:'plan'};
+  session.notify('item/plan/delta', {...ids,delta:'## Proposed'});
+  assert.equal(session.entries[0].reply, '## Proposed');
+  const plan = {type:'plan',id:'plan',text:'## Proposed plan\nRun the migration tests.'};
+  session.notify('item/completed', {...ids,item:plan});
+  session.notify('turn/completed', {...ids,turn:{id:ids.turnId,status:'completed'}});
+  assert.equal(session.entries[0].plan, plan.text);
+  assert.equal(session.send('Implement the approved plan', 'low', undefined, undefined), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(turns.map(turn => [turn.threadId, turn.collaborationMode]), [
+    ['thread',{mode:'plan',settings:{model:'listed',reasoning_effort:'high',developer_instructions:null}}],
+    ['thread',{mode:'default',settings:{model:'listed',reasoning_effort:'low',developer_instructions:null}}],
+  ]);
+});
+
+test('native Goal owns continuation, preserves configured effort and pauses before interrupting', async () => {
+  const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});
+  session.configureModels({model:'listed'}, catalogue);
+  session.planAvailable = true;
+  session.cwd = process.cwd();
+  let goal = null;
+  const methods = [];
+  session.server = {async request(method, params) {
+    methods.push(method);
+    if (method === 'thread/start') return {thread:{id:'thread'}};
+    if (method === 'thread/goal/get') return {goal};
+    if (method === 'thread/settings/update') {
+      assert.equal(params.collaborationMode.mode, 'default');
+      assert.equal(params.collaborationMode.settings.reasoning_effort, 'high');
+      assert.equal(params.sandboxPolicy, undefined);
+    }
+    if (method === 'thread/goal/set') {
+      assert.equal(params.origin, 'user');
+      goal = {threadId:'thread',objective:params.objective ?? goal?.objective,status:params.status,
+        tokensUsed:0,timeUsedSeconds:0,tokenBudget:null};
+      session.notify('thread/goal/updated',{threadId:'thread',goal});
+      return {goal};
+    }
+    return {};
+  }};
+  const send = () => session.send('Verify the migration tests pass', 'high', undefined, undefined, {workMode:'goal'});
+  assert.ok(send());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.snapshot().goal?.status,'active');
+  assert.equal(methods.includes('turn/start'),false);
+  const notify = (method, id, status) => session.notify(method,{threadId:'thread',turn:{id,status}});
+  notify('turn/started','first','inProgress');
+  notify('turn/completed','first','completed');
+  assert.ok(session.goalRunning);
+  assert.equal(session.send('Run a second workflow','high',undefined,undefined),false);
+  notify('turn/started','second','inProgress');
+  assert.ok(session.entries[1].goalContinuation);
+  await session.stop();
+  assert.deepEqual(methods.slice(-2),['thread/goal/set','turn/interrupt']);
+  assert.equal(session.snapshot().goal?.status,'paused');
+  notify('turn/completed','second','interrupted');
+  assert.equal(session.goalRunning,false);
+  assert.ok(await session.goalAction('resume','thread','high'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.snapshot().goal?.status,'active');
+  assert.equal(methods.filter(method => method === 'thread/start').length,1);
+});
+
+test('resumed Work counts the latest report and subsequent turn usage without thread lifetime totals', async () => {
+  const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});
+  session.configureModels({model:'listed'}, catalogue);
+  session.cwd = process.cwd();
+  session.restoreConversation({threadId:'thread',cwd:session.cwd});
+  session.server = {async request(method) {
+    if (method === 'thread/resume') return {thread:{id:'thread'}};
+    return {turn:{id:'turn',status:'inProgress'}};
+  }};
+  assert.ok(session.send('Continue','low',undefined,undefined));
+  await new Promise(resolve => setImmediate(resolve));
+  const usage = (input, output) => ({inputTokens:input,cachedInputTokens:0,outputTokens:output,reasoningOutputTokens:0,totalTokens:input + output});
+  const report = (total,last) => session.notify('thread/tokenUsage/updated',{threadId:'thread',turnId:'turn',tokenUsage:{total,last}});
+  report(usage(9500050,28400),usage(50,20));
+  assert.equal(session.snapshot().tokenUsageObserved,true);
+  assert.deepEqual(session.snapshot().tokenUsage,{input:50,cached:0,output:20,reasoning:0,total:70});
+  report(usage(9500065,28410),usage(15,10));
+  assert.equal(session.snapshot().tokenUsage?.total,95);
+  session.notify('turn/completed',{threadId:'thread',turn:{id:'turn',status:'completed'}});
+  assert.equal(session.snapshot().tokenUsage?.total,95);
+});
+
 test('Work sends pasted images on turn/start and saves only their count', async () => {
   const calls = [];
   const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});

@@ -8,7 +8,7 @@ function createConversationHandlers({
   const { chat, codex: session } = sessions;
 
   async function openHistory() {
-    if (chat.active || session.active) return;
+    if (chat.active || session.active || session.goalRunning || session.goalChange) return;
     const local = !!connection.local;
     const revision = handover.revision();
     const trash = {iconPath:new vscode.ThemeIcon('trash'), tooltip:'Delete conversation'};
@@ -41,7 +41,7 @@ function createConversationHandlers({
     });
     picker.dispose();
     const stillCurrent = () => isCurrent() && !!connection.local === local && handover.revision() === revision &&
-      !chat.active && !session.active;
+      !chat.active && !session.active && !session.goalRunning && !session.goalChange;
     if (!selection || !stillCurrent()) return;
     const {id, remove} = selection;
     const group = conversation.groups(local).find(item => item.id === id);
@@ -94,6 +94,9 @@ function createConversationHandlers({
     codexSignIn: () => signInCodex(),
     codexConnect: () => session.connect(),
     codexStop: () => session.stop(),
+    async codexGoal({action, threadId, effort}) {
+      if (isCurrent() && !await session.goalAction(action, threadId, effort)) publish();
+    },
     chatStop: () => chat.stop(),
     conversationNew: () => conversation.open(),
     chatContinue(message) {
@@ -120,7 +123,7 @@ function createConversationHandlers({
       }
     },
     async deleteTurn({mode, streamId, turnId}) {
-      if (!isCurrent() || chat.active || session.active) return;
+      if (!isCurrent() || chat.active || session.active || session.goalRunning || session.goalChange) return;
       const turn = conversation.findTurn(mode, streamId, turnId);
       if (!turn?.record) return;
       const revision = handover.revision();
@@ -128,7 +131,7 @@ function createConversationHandlers({
         modal:true,
         detail:'The prompt and any response will be removed from Conatus history in this workspace. Codex threads and copies already shared are stored separately.',
       }, 'Delete prompt');
-      if (choice !== 'Delete prompt' || !isCurrent() || chat.active || session.active ||
+      if (choice !== 'Delete prompt' || !isCurrent() || chat.active || session.active || session.goalRunning || session.goalChange ||
           revision !== handover.revision()) return;
       const current = conversation.findTurn(mode, streamId, turnId);
       if (current?.entry !== turn.entry || current.record !== turn.record) return;

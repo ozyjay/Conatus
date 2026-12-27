@@ -116,7 +116,7 @@ function createWorkspaceActions({ chat, session, handover, conversation, tasks, 
       detail: 'This permanently removes local Guide and Work conversations, workflow progress, links, metrics and attachments. Codex CLI threads are stored separately.',
     }, 'Clear history');
     if (choice !== 'Clear history') return;
-    if (chat.active || session.active) {
+    if (chat.active || session.active || session.goalRunning || session.goalChange) {
       return vscode.window.showWarningMessage('Finish or stop both replies before clearing history.');
     }
     cancelCheck('history cleared');

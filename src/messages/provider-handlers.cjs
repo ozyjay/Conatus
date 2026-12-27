@@ -165,7 +165,8 @@ function createProviderHandlers({
     }
   }
   async function chooseProvider(useOllama) {
-    if (choosingModel || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
+    if (choosingModel || chat.active || session.active || session.goalRunning || session.goalChange ||
+        session.loading || session.loginComplete || assessment.connection) return;
     choosingModel = true;
     try {
       let next;
@@ -183,7 +184,8 @@ function createProviderHandlers({
         localModels = localModels.map(item => item.tag === tag ? model : item);
         next = choice === automatic ? {...model, automatic:true} : model;
       }
-      if (!isCurrent() || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
+      if (!isCurrent() || chat.active || session.active || session.goalRunning || session.goalChange ||
+          session.loading || session.loginComplete || assessment.connection) return;
       const switching = !!providers.local !== !!next;
       cancelAssessment('provider changed');
       assessment.disable();

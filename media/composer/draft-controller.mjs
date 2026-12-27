@@ -1,6 +1,6 @@
 import { assessmentInputs, draftContext } from './draft-context.mjs';
 
-export function createDraftController({ composer, sessions, checks, handover, nextRequestId, post }) {
+export function createDraftController({ composer, sessions, checks, handover, nextRequestId, post, workMode = () => '' }) {
   function currentDraft(draft = composer.draft) {
     return draftContext(draft, handover.attachment);
   }
@@ -23,8 +23,13 @@ export function createDraftController({ composer, sessions, checks, handover, ne
   function canSend() {
     if ((!composer.draft.trim() && !composer.images.length) || composer.pendingSubmission) return false;
     const { chat, codex, assessment, changingChatModel, changingCodexModel } = sessions;
+    const behaviour = composer.mode === 'codex' ? workMode() : '';
     return composer.mode === 'codex'
-      ? !!codex.model && !codex.busy && !codex.needsLogin && !changingCodexModel
+      ? !!codex.model && !codex.busy && !codex.goalChanging && codex.goal?.status !== 'active' &&
+        !codex.needsLogin && !changingCodexModel &&
+        (behaviour !== 'plan' || codex.planAvailable) && (behaviour !== 'goal' ||
+          (codex.goalAvailable && !!composer.draft.trim() && [...composer.draft.trim()].length <= 4000 &&
+            !composer.images.length && !handover.attachment))
       : !!assessment.chatModel && !chat.busy && !changingChatModel;
   }
 
@@ -33,8 +38,10 @@ export function createDraftController({ composer, sessions, checks, handover, ne
     const submission = composer.prepareSubmission(nextRequestId(), currentDraft().submission);
     if (!submission) return false;
     const { turn, requestId, attachmentId, correction, images } = submission;
+    const behaviour = turn.mode === 'codex' ? workMode() : '';
     post({
       type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
+      ...(behaviour && {workMode:behaviour}),
       ...(attachmentId && { attachmentId }),
       ...(images.length && { images:images.map(image => image.url) }),
       modelId: turn.modelId,

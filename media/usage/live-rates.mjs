@@ -14,14 +14,10 @@ export class OutputRate {
   }
 
   sample(now) {
-    this.changes = this.changes.filter(change => change.time > now - 10000);
-    let current = 0, total = 0;
-    for (const change of this.changes) {
-      total += change.tokens;
-      if (change.time > now - 1000) current += change.tokens;
-    }
+    this.changes = this.changes.filter(change => change.time > now - 1000);
+    const current = this.changes.reduce((tokens, change) => tokens + change.tokens, 0);
     const elapsed = Math.max(500, now - this.start) / 1000;
-    return {time:now, current:current / Math.min(1,elapsed), average:total / Math.min(10,elapsed)};
+    return {time:now, current:current / Math.min(1,elapsed)};
   }
 }
 
@@ -30,15 +26,17 @@ const formatCount = count => count?.toLocaleString('en-AU') ?? '—';
 const graphWindow = 30000;
 const completionHold = 10000;
 const tracks = [
-  {fields:['input','cached'], top:4, bottom:27},
-  {fields:['output','reasoning','reply'], top:36, bottom:59},
+  {fields:['input','cached'], top:4, bottom:23},
+  {fields:['output','reasoning'], top:31, bottom:50},
+  {fields:['reply'], top:58, bottom:77},
 ];
+const reportedFields = ['input','cached','output','reasoning'];
 
 function rowFor(name) {
   const row = document.createElement('div');
   row.className = 'rate-row';
   const work = name === 'Work';
-  const tooltip = 'Estimated reply speed in tokens per second. The first number covers the last second. The second is the 10-second average.';
+  const tooltip = 'Estimated reply tokens per second over the last second.';
   const label = document.createElement('strong');
   label.textContent = name;
   const status = document.createElement('span');
@@ -54,19 +52,24 @@ function rowFor(name) {
   output.title = 'Reported output tokens, including reasoning.';
   counts.append(reported,input,output);
   const current = document.createElement('span');
-  const average = document.createElement('span');
   current.title = tooltip;
-  average.title = tooltip;
+  const reportedSpeed = document.createElement('span');
+  reportedSpeed.title = 'Input and output tokens reported over the last second. Providers can report tokens in batches.';
+  reportedSpeed.className = 'rate-reported-speed';
   const reply = document.createElement('span');
   reply.className = 'rate-response';
   reply.title = 'Estimated from visible reply text.';
+  const graphLabel = document.createElement('span');
+  graphLabel.className = 'rate-graph-label';
+  graphLabel.textContent = 'Last 30s · new tokens per sample';
+  graphLabel.title = 'From top to bottom: reported input and cache, reported output and reasoning, estimated visible reply, and tool activity.';
   const chart = svg('svg');
-  chart.setAttribute('viewBox','0 0 300 81');
+  chart.setAttribute('viewBox','0 0 300 98');
   chart.setAttribute('preserveAspectRatio','none');
   chart.setAttribute('aria-hidden','true');
   const toolTrack = svg('path');
   toolTrack.setAttribute('class','rate-track');
-  toolTrack.setAttribute('d','M0 27H300 M0 59H300 M0 72H300');
+  toolTrack.setAttribute('d','M0 23H300 M0 50H300 M0 77H300 M0 90H300');
   chart.append(toolTrack);
   const series = new Map();
   for (const {fields} of tracks) {
@@ -93,9 +96,11 @@ function rowFor(name) {
     : 'Observed Guide research calls. Marks show when calls were reported.';
   let toolCount;
   let toolsActive = false;
-  let usage, threadScope = false, partial = false;
+  let usage, observed = false, partial = false, seenUsage = false, previousLength;
+  let reportedIncrements = {};
+  const recentReports = [];
   if (work) row.append(status);
-  row.append(reply,current,average,counts,toolKey,chart);
+  row.append(reply,current,reportedSpeed,counts,toolKey,graphLabel,chart);
   const history = [];
   const toolEvents = [];
 
@@ -107,13 +112,30 @@ function rowFor(name) {
       status.textContent = session.busy ? session.taskStatus || 'Waiting for Codex…' : '';
       toolsActive = session.busy && !!entry.activities?.some(activity => activity.status === 'inProgress');
     }
-    const nextThreadScope = !session.tokenUsage && !!session.threadTokenUsage;
-    if (usage && nextThreadScope !== threadScope) {
-      // Thread and turn counters have different baselines.
-      for (const point of history) point.counts = {reply:point.counts.reply};
+    const nextUsage = session.tokenUsage;
+    const nextObserved = !!session.tokenUsageObserved;
+    if (!nextUsage || (usage && nextObserved !== observed)) recentReports.length = 0;
+    const report = {time:now, input:0, output:0};
+    for (const field of reportedFields) {
+      const total = nextUsage?.[field];
+      const previous = usage?.[field];
+      if (total === undefined || (usage && nextObserved !== observed) || (previous !== undefined && total < previous)) {
+        // Missing data, a counter reset and a change of scope each break the baseline.
+        delete reportedIncrements[field];
+      } else if (previous !== undefined) {
+        const added = total - previous;
+        reportedIncrements[field] = (reportedIncrements[field] ?? 0) + added;
+        if (field === 'input' || field === 'output') report[field] = added;
+      } else if (!seenUsage && previousLength !== undefined) {
+        // A first turn total is a report for this turn, often sent only at completion.
+        reportedIncrements[field] = total;
+        if (field === 'input' || field === 'output') report[field] = total;
+      }
     }
-    threadScope = nextThreadScope;
-    usage = session.tokenUsage ?? session.threadTokenUsage;
+    if (report.input || report.output) recentReports.push(report);
+    observed = nextObserved;
+    usage = nextUsage;
+    seenUsage ||= !!usage;
     partial = !session.busy && entry.status !== 'completed';
   }
 
@@ -121,18 +143,29 @@ function rowFor(name) {
     const response = Math.ceil(length / 4);
     reply.textContent = '≈' + formatCount(response) + ' reply tokens';
     counts.hidden = !graphic && !usage;
-    const scope = threadScope ? 'Thread tokens' : partial ? 'Observed turn tokens' : 'Turn tokens';
+    const scope = observed || partial ? 'Observed turn tokens' : 'Turn tokens';
     reported.textContent = scope + ' ' + formatCount(usage?.total);
     input.textContent = 'Input ' + formatCount(usage?.input) + ' · Cached ' + formatCount(usage?.cached);
     output.textContent = 'Output ' + formatCount(usage?.output) + ' · Reasoning ' + formatCount(usage?.reasoning);
     toolKey.hidden = !graphic;
+    graphLabel.hidden = !graphic;
     toolKey.textContent = toolCount === undefined ? 'Tool activity unavailable'
       : toolCount.toLocaleString('en-AU') + (toolCount === 1 ? ' tool action' : ' tool actions');
-    current.textContent = '≈' + sample.current.toFixed(1) + ' tok/s';
-    average.textContent = '10s avg ' + sample.average.toFixed(1);
-    current.hidden = average.hidden = complete;
+    current.textContent = sample.current > 0 ? 'Reply ≈' + sample.current.toFixed(1) + ' tok/s' : '';
+    current.hidden = complete || !current.textContent;
+    while (recentReports.length && recentReports[0].time <= sample.time - 1000) recentReports.shift();
+    const rates = ['input','output'].map(field => {
+      const tokens = recentReports.reduce((total, report) => total + report[field], 0);
+      return tokens ? (field === 'input' ? 'Input ' : 'Output ') + formatCount(tokens) + ' tok/s' : '';
+    });
+    reportedSpeed.textContent = rates.filter(Boolean).join(' · ');
+    reportedSpeed.hidden = complete || !reportedSpeed.textContent;
     chart.setAttribute('display',graphic ? 'block' : 'none');
-    history.push({time:sample.time, counts:{...usage,reply:response}, toolsActive});
+    const increments = {...reportedIncrements,
+      reply: previousLength === undefined ? 0 : Math.max(0, length - previousLength) / 4};
+    reportedIncrements = Object.fromEntries(reportedFields.filter(field => usage?.[field] !== undefined).map(field => [field,0]));
+    previousLength = length;
+    history.push({time:sample.time, counts:increments, toolsActive});
     while (history[0].time < sample.time - graphWindow) history.shift();
     while (toolEvents.length && toolEvents[0] < sample.time - graphWindow) toolEvents.shift();
     if (!graphic) return;
@@ -161,10 +194,10 @@ function rowFor(name) {
     }
     if (work) {
       const segments = history.map((point,index) => point.toolsActive && history[index + 1]
-        ? 'M' + x(point.time) + ' 72H' + x(history[index + 1].time) : '');
+        ? 'M' + x(point.time) + ' 90H' + x(history[index + 1].time) : '');
       toolBand.setAttribute('d',segments.filter(Boolean).join(' '));
     }
-    toolMarks.setAttribute('d',toolEvents.map(time => 'M' + x(time) + ' 68v8').join(' '));
+    toolMarks.setAttribute('d',toolEvents.map(time => 'M' + x(time) + ' 86v8').join(' '));
   }
   return {row,draw,update};
 }
