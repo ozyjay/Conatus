@@ -216,6 +216,8 @@ const composer = new Composer({
   mode,
   model: disconnectedModel,
   assess: (context, signal) => drafts.assess(context, signal),
+  canAssess: () => composer.pendingSubmission?.revision !== composer.revision &&
+    !modeChecks.checking && !modeChecks.suggestion,
   onChange: render,
   trigger: assessmentTriggers.local,
 });
@@ -272,14 +274,20 @@ function render() {
   const { pendingSubmission, correction } = composer;
   handover.render(composer.mode, chat.busy || codex.busy, !!pendingSubmission);
   const modeChecker = assessment.modeChecker;
-  modeChecks.update(modeChecker && composer.draft.trim() && composer.draft.length <= 4000 &&
-    !pendingSubmission && !handover.pending && !composer.images.length && !pastedImages.reading ? {
-      checker:modeChecker, draft:composer.draft, mode:composer.mode,
+  const canCheckMode = composer.draft.trim() && composer.draft.length <= 4000 &&
+    pendingSubmission?.revision !== composer.revision && !handover.pending && !composer.images.length && !pastedImages.reading;
+  const localSuggestion = canCheckMode ? drafts.suggestGuide() : undefined;
+  modeChecks.update(canCheckMode && (modeChecker || localSuggestion) ? {
+      checker:modeChecker, localSuggestion, draft:composer.draft, mode:composer.mode,
       streamId:chat.streamId, workStreamId:codex.streamId,
       historyRevision:chat.historyRevision, workHistoryRevision:codex.historyRevision,
       conversationRevision:chat.conversationRevision, workConversationRevision:codex.conversationRevision,
       workspaceAvailable:chat.workspaceAvailable,
     } : undefined);
+  if ((modeChecks.checking || modeChecks.suggestion) && (composer.advice || composer.assessmentState === 'checking')) {
+    composer.scheduleAssessment();
+    return;
+  }
   const modeStatus = modeChecker
     ? (modeChecker.provider === 'ollama' ? 'Ollama · ' : '') + modeChecker.model +
       (modeChecks.unavailable ? ' · Check unavailable' : '')
@@ -411,7 +419,6 @@ function render() {
   chatConnect.textContent = assessment.connecting ? 'Cancel connection' : 'Continue with ChatGPT';
   renderAssessmentSource();
   renderAdvice();
-  if (openModeAdvice && !openAdvice && composer.advice) openDetails();
   checkSwitchedDraft();
 }
 
@@ -479,11 +486,16 @@ function currentResponseLength() {
   return composer.draftResponseLength ?? preferences.responseLength ?? 'balanced';
 }
 
+/** @param {typeof composer.model | undefined} model @param {string} effort */
+function recommendationLabel(model, effort) {
+  return [model?.name || model?.id, effortLabels[effort]].filter(Boolean).join(' · ');
+}
+
 function renderAdvice() {
   const { advice } = composer;
   const modeAdvice = modeChecks.suggestion;
   const manual = composer.assessmentTrigger === 'manual' && !!composer.draft.trim() && !composer.images.length;
-  const checking = composer.assessmentState === 'checking';
+  const checking = modeChecks.checking || composer.assessmentState === 'checking';
   const checked = composer.assessmentState === 'noAdvice';
   const failure = checked ? assessmentMessages[checks.error] : '';
   const unratedLocal = checked && manual && !sessions.assessment.enabled && !checks.error;
@@ -503,14 +515,13 @@ function renderAdvice() {
         advice.responseLength !== currentResponseLength()) text = 'Suggest ' + responseLengthLabels[advice.responseLength];
     else if (!advice.effort) text = responseLengthLabels[advice.responseLength] + ' fits';
     else text = advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
-    const showPair = recommended && (modelChange || (composer.mode === 'chat' && sessions.assessment.enabled && advice.effort));
-    announcement = showPair ? 'Suggest ' + recommended.name + ' · ' + label + '.' : text + '.';
+    announcement = advice.effort ? 'Suggest ' + recommendationLabel(recommended, advice.effort) + '.' : text + '.';
     if (advice.effort && composer.mode === 'chat' && advice.responseLength) {
       announcement += ' Response length ' + responseLengthLabels[advice.responseLength] + '.';
     }
   } else if (checking) {
-    text = 'Checking…';
-    announcement = 'Checking draft.';
+    text = modeChecks.checking ? 'Checking mode…' : 'Checking…';
+    announcement = modeChecks.checking ? 'Checking which mode fits.' : 'Checking draft.';
   } else if (unratedLocal) {
     announcement = 'Local rules found no suggestion. Edit the draft or send with the current effort.';
   } else if (checked && (manual || failure)) {
@@ -550,16 +561,18 @@ function renderAdvice() {
 }
 
 function openDetails(selected = false) {
-  openAdvice = composer.advice;
   openModeAdvice = modeChecks.suggestion;
+  openAdvice = openModeAdvice ? null : composer.advice;
   if (!openAdvice && !openModeAdvice) return;
   modeReason.hidden = applyMode.hidden = !openModeAdvice;
   modeReason.textContent = openModeAdvice?.reason ?? '';
   applyMode.textContent = 'Switch to ' + (openModeAdvice?.mode === 'codex' ? 'Work' : 'Guide');
   switchAndCheck.hidden = !openModeAdvice || composer.assessmentTrigger !== 'manual';
-  checkEffort.hidden = !!openAdvice || composer.assessmentTrigger !== 'manual';
+  applyMode.classList.toggle('primary', switchAndCheck.hidden);
+  checkEffort.hidden = !openModeAdvice;
+  checkEffort.textContent = composer.mode === 'codex' ? 'Check in Work' : 'Check in Guide';
   if (!openAdvice) {
-    byId('effort-title').textContent = 'Mode suggestion';
+    byId('effort-title').textContent = openModeAdvice?.mode === 'codex' ? 'Cona suggests Work' : 'Cona suggests Guide';
     effortModelUsed.hidden = summary.hidden = question.hidden = clarifyNext.hidden = apply.hidden = applyLength.hidden = true;
     details.hidden = false;
     renderAdvice();
@@ -568,8 +581,7 @@ function openDetails(selected = false) {
   const model = composer.recommendedModel(openAdvice);
   const modelChange = model && model.id !== composer.model.id;
   const modelCheck = sessions.assessment.enabled;
-  const showPair = modelCheck && model && (selected || modelChange || composer.mode === 'chat');
-  const recommendation = [showPair && model.name, effortLabels[openAdvice.effort]].filter(Boolean).join(' · ');
+  const recommendation = openAdvice.effort ? recommendationLabel(model, openAdvice.effort) : '';
   byId('effort-title').textContent = openAdvice.effort
     ? (selected ? 'Selected ' : 'Cona suggests ') + recommendation
     : openAdvice.question ? 'Cona has a question' : 'Cona suggests ' + responseLengthLabels[openAdvice.responseLength];
@@ -587,11 +599,11 @@ function openDetails(selected = false) {
   if (!openAdvice.question) {
     const effortAdvice = openAdvice.effort ? openAdvice : undefined;
     const factors = effortAdvice?.factors ?? [];
-    const explainsModelChoice = showPair &&
+    const explainsModelChoice = modelCheck && effortAdvice &&
       composer.candidateModels.some(candidate => candidate.id !== composer.model.id);
     const reasons = explainsModelChoice ? [...new Set([openAdvice.reason, ...factors])] : factors;
     for (const [name, value] of [
-      ...(openAdvice.effort && showPair && modelChange ? [[composer.mode === 'chat' ? 'Current reply model' : 'Current task model', composer.model.name ?? composer.model.id]] : []),
+      ...(openAdvice.effort && modelChange ? [[composer.mode === 'chat' ? 'Current reply model' : 'Current task model', composer.model.name ?? composer.model.id]] : []),
       ...(openAdvice.effort ? [['Current effort', effortLabels[composer.effort] ?? 'Default']] : []),
       ...(composer.mode === 'chat' && openAdvice.responseLength ? [
         ['Current response length', responseLengthLabels[currentResponseLength()]],
@@ -715,7 +727,7 @@ window.addEventListener('message', ({ data }) => {
   } else if (data?.type === 'modeCheckResult') {
     if (modeChecks.receive(data)) {
       render();
-      if (openAdvice && modeChecks.suggestion) openDetails();
+      if (composer.assessmentTrigger === 'automatic') void composer.checkDraft();
     }
   } else if (data?.type === 'codexState') {
     if ((data.conversationRevision !== sessions.codex.conversationRevision && !composer.pendingSubmission) ||
@@ -770,7 +782,11 @@ draftField.addEventListener('keydown', async event => {
       composer.assessmentTrigger !== 'manual' || !checkOnEnter.checked ||
       !composer.draft.trim() || composer.images.length || pastedImages.reading) return;
   event.preventDefault();
-  if (event.repeat || composer.pendingSubmission || composer.assessmentState === 'checking' || chip.disabled) return;
+  if (event.repeat || composer.pendingSubmission || modeChecks.checking || composer.assessmentState === 'checking' || chip.disabled) return;
+  if (modeChecks.suggestion) {
+    openDetails();
+    return;
+  }
   const revision = ++enterCheckRevision;
   const effortRevision = composer.effortRevision;
   const advice = composer.advice ?? await composer.checkDraft();
@@ -800,7 +816,7 @@ for (const input of triggerInputs) {
 chip.addEventListener('click', () => {
   if (openAdvice || openModeAdvice) closeAdvice(false);
   else if (composer.advice || modeChecks.suggestion) openDetails();
-  else if (!chip.hidden) void composer.checkDraft();
+  else if (!chip.hidden && !modeChecks.checking) void composer.checkDraft();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
@@ -847,6 +863,7 @@ function checkSwitchedDraft() {
 function applyModeSuggestion(check) {
   if (!openModeAdvice || openModeAdvice !== modeChecks.suggestion || composer.pendingSubmission || handover.pending) return;
   const nextMode = openModeAdvice.mode;
+  modeChecks.accept(composer.draft, nextMode);
   closeAdvice(false);
   switchMode(nextMode);
   draftField.focus();
@@ -857,14 +874,11 @@ function applyModeSuggestion(check) {
 }
 applyMode.addEventListener('click', () => applyModeSuggestion(false));
 switchAndCheck.addEventListener('click', () => applyModeSuggestion(true));
-checkEffort.addEventListener('click', async () => {
-  checkEffort.disabled = true;
-  await composer.checkDraft();
-  if (openModeAdvice) {
-    const focused = document.activeElement === checkEffort;
-    openDetails();
-    if (focused && checkEffort.hidden) [apply, applyLength, applyMode].find(button => !button.hidden)?.focus();
-  }
+checkEffort.addEventListener('click', () => {
+  if (!openModeAdvice || openModeAdvice !== modeChecks.suggestion || composer.pendingSubmission) return;
+  modeChecks.keepMode();
+  closeAdvice(true);
+  void composer.checkDraft();
 });
 byId('unlink-correction').onclick = () => {
   composer.setCorrection(undefined);

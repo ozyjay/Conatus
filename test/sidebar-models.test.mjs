@@ -53,7 +53,7 @@ test('automatic mode advice leaves Send on the selected route until the user swi
   const stale = modeRequest();
   edit(draft + ' with a regression test');
   reply(stale);
-  assert.equal(element('effort-check').textContent, 'Check draft');
+  assert.equal(element('effort-check').textContent, 'Checking mode…');
   t.mock.timers.tick(1000);
   reply(modeRequest());
   assert.equal(element('effort-check').textContent, 'Suggest Work');
@@ -69,6 +69,72 @@ test('automatic mode advice leaves Send on the selected route until the user swi
   const work = messages.findLast(message => message.type === 'codexSend');
   assert.equal(work?.draft, draft + ' with a regression test');
   assert.equal(work?.effort, sol.defaultEffort);
+});
+
+test('a Work priority question skips Work assessment when the shared conversation supplies the next step', async t => {
+  const {messages, receive, element, edit, sol} = await openSidebar(t,
+    {chatgptTrigger:'manual', checkOnEnter:true}, {mode:'codex'});
+  const streamId = 'project';
+  receive({type:'chatState', streamId, entries:[]});
+  receive({type:'codexState', streamId, model:sol, loading:false, entries:[{
+    status:'completed', draft:'Build the prototype.', reply:'The next milestone is the source register.', startedAt:1,
+  }]});
+  const question = "Okay what's next to implement?";
+  const chip = element('effort-check');
+  edit('Implement the next milestone.');
+  assert.equal(chip.textContent, 'Check draft');
+  edit(question);
+  assert.equal(chip.textContent, 'Suggest Guide');
+  assert.match(element('route-label').textContent ?? '', /^Sends to Codex/);
+  element('draft').dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', cancelable:true}));
+  assert.equal(element('effort-title').textContent, 'Cona suggests Guide');
+  assert.equal(element('effort-summary').hidden, true);
+  assert.match(element('mode-check-reason').textContent ?? '', /recent conversation identifies a next step/);
+  assert.equal(messages.some(message => ['assessmentRequest','modeCheckRequest','codexSend'].includes(message.type)), false);
+
+  element('switch-and-check').click();
+  assert.equal(element('draft').value, question);
+  assert.match(element('route-label').textContent ?? '', /^Sends to ChatGPT/);
+  const requests = messages.filter(message => message.type === 'assessmentRequest');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].mode, 'chat');
+  assert.equal(requests[0].draft, question);
+  edit('');
+});
+
+test('mode detection runs before automatic effort checks and can be overridden for the current draft', async t => {
+  const {messages, receive, element, edit, state, sol} = await openSidebar(t, {chatgptTrigger:'automatic'}, {mode:'codex'});
+  t.mock.timers.enable({apis:['setTimeout']});
+  receive({type:'codexState', model:sol, loading:false, entries:[]});
+  receive({...state, modeChecker:{provider:'ollama',model:'local'}});
+  const chip = element('effort-check');
+  const efforts = () => messages.filter(message => message.type === 'assessmentRequest');
+  const draft = "What's next to implement?";
+  edit(draft);
+  t.mock.timers.tick(1000);
+  const first = messages.findLast(message => message.type === 'modeCheckRequest');
+  assert.ok(first);
+  assert.equal(first.mode, 'codex');
+  assert.equal(chip.textContent, 'Checking mode…');
+  assert.equal(efforts().length, 0);
+  receive({...first, type:'modeCheckResult', suggestion:{mode:'chat',reason:'The draft asks about priorities.'}});
+  t.mock.timers.tick(1500);
+  assert.equal(chip.textContent, 'Suggest Guide');
+  assert.equal(efforts().length, 0);
+  chip.click();
+  assert.equal(element('check-effort').textContent, 'Check in Work');
+  element('check-effort').click();
+  assert.deepEqual(efforts().map(request => [request.mode,request.draft]), [['codex',draft]]);
+
+  const execution = 'Implement the next milestone.';
+  edit(execution);
+  t.mock.timers.tick(1000);
+  const second = messages.findLast(message => message.type === 'modeCheckRequest');
+  assert.ok(second && second.requestId !== first.requestId);
+  assert.equal(efforts().length, 1);
+  receive({...second, type:'modeCheckResult'});
+  assert.deepEqual(efforts().map(request => [request.mode,request.draft]), [['codex',draft],['codex',execution]]);
+  edit('');
 });
 
 test('Switch and check waits for Work and checks the unchanged draft once', async t => {
@@ -736,7 +802,13 @@ test('switching to local rules in Settings keeps earlier Work context for a shor
   element('effort-check').click();
   await Promise.resolve();
   assert.equal(element('draft').value,'Proceed!');
-  assert.equal(element('effort-check').textContent,'Suggest High');
+  const chip = element('effort-check');
+  assert.equal(chip.textContent,'Suggest High');
+  assert.equal(chip.getAttribute('aria-label'), 'Suggest ' + sol.name + ' · High.');
+  chip.click();
+  assert.equal(element('effort-title').textContent, 'Cona suggests ' + sol.name + ' · High');
+  assert.equal(element('apply-effort').textContent, 'Use ' + sol.name + ' · High');
+  assert.match(element('effort-model-used').textContent ?? '', /Checked using local rules/);
   assert.equal(element('effort').value,sol.defaultEffort);
 });
 
@@ -856,6 +928,9 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   await Promise.resolve();
   assert.equal(chip.textContent, 'Suggest Low');
   assert.equal(element('effort').value, 'medium');
+  chip.click();
+  assert.equal(element('effort-title').textContent, 'Cona suggests ' + sol.name + ' · Low');
+  assert.match(element('effort-model-used').textContent ?? '', /Checked by GPT-6.3 Astra/);
 
   const fallback = { ...mini, unavailableModel: sol.id };
   const failed = {

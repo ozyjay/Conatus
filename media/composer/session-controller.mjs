@@ -67,6 +67,8 @@ export function createSessionController({ composer, settings, post, render }) {
   function updateAssessment(data) {
     const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId ||
       data.localProvider !== assessment.localProvider || data.ollama !== assessment.ollama;
+    const modeCheckerChanged = data.modeChecker?.provider !== assessment.modeChecker?.provider ||
+      data.modeChecker?.model !== assessment.modeChecker?.model;
     const modelChanged = JSON.stringify(data.chatModel) !== JSON.stringify(assessment.chatModel);
     const catalogueChanged = JSON.stringify(guideModels(data)) !== JSON.stringify(guideModels(assessment));
     // Keep picker identity stable across unrelated host updates.
@@ -76,7 +78,8 @@ export function createSessionController({ composer, settings, post, render }) {
       composer.updateModels(guideModels(assessment), assessment.chatModel ?? disconnectedModel);
     if (sourceChanged) {
       composer.configureAssessment(assessmentTriggers[checkSource(assessment)], data.enabled ? 1000 : 450);
-    } else render();
+    } else if (modeCheckerChanged) composer.scheduleAssessment();
+    else render();
   }
 
   function updateCodex(data) {

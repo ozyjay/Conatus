@@ -7,6 +7,7 @@ const instructions = [
   'Use recent exchanges to resolve follow-ups such as “go ahead”. Choose unclear for incomplete drafts or when several intended outcomes remain plausible.',
   'Check for unclear first. “I was just wondering if” is incomplete. “Go ahead” after being offered a choice between planning and implementing is ambiguous. Both are unclear.',
   '“Go ahead” after a single proposal to implement a change means work. “How should we implement it?” asks for an explanation or plan and means guide.',
+  '“What’s next to implement?” asks for a recommendation and means guide when recent turns establish the state or priorities. “Implement the next milestone” authorises execution and means work. Prefer Guide for a recommendation using existing context, even immediately after a Work turn.',
   'Give one short reason in Australian English. Do not quote draft or history text.',
 ].join(' ');
 

@@ -26,9 +26,9 @@ export class Composer {
 
   /**
    * @param {{mode:string, model:Model, delay?:number, trigger?:string, onChange:()=>void,
-   *   assess:(context:Draft, signal:AbortSignal)=>Advice | null | undefined | Promise<Advice | null>}} options
+   *   canAssess?:()=>boolean, assess:(context:Draft, signal:AbortSignal)=>Advice | null | undefined | Promise<Advice | null>}} options
    */
-  constructor({ mode, model, assess, onChange, delay = 450, trigger = 'automatic' }) {
+  constructor({ mode, model, assess, canAssess = () => true, onChange, delay = 450, trigger = 'automatic' }) {
     this.mode = mode;
     this.baseModel = model;
     /** @type {Model | undefined} */
@@ -38,6 +38,7 @@ export class Composer {
     this.effort = model.defaultEffort;
     this.preferredEffort = this.effort;
     this.assess = assess;
+    this.canAssess = canAssess;
     this.onChange = onChange;
     this.delay = delay;
     this.assessmentTrigger = trigger;
@@ -207,7 +208,7 @@ export class Composer {
   }
 
   async checkDraft() {
-    if (!this.draft.trim() || this.images.length || this.assessmentState === 'checking' || this.advice) return;
+    if (!this.draft.trim() || this.images.length || this.assessmentState === 'checking' || this.advice || !this.canAssess()) return;
     clearTimeout(this.pendingAssessment);
     this.pendingAssessment = undefined;
     const controller = new AbortController();

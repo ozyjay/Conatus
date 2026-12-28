@@ -898,6 +898,7 @@ select {
   box-shadow: 0 5px 20px var(--vscode-widget-shadow, color-mix(in srgb, CanvasText 20%, transparent));
 }
 
+.effort-title, #apply-effort { overflow-wrap: anywhere; }
 .details dl { display: grid; gap: 8px; margin: 9px 0 0; }
 .details dl div + div { padding-top: 7px; border-top: 1px solid var(--line); }
 .details dt { color: var(--muted); font-size: 0.88em; font-weight: 600; }

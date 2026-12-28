@@ -14,6 +14,17 @@ export function createDraftController({ composer, sessions, checks, handover, ne
       assessment.enabled, draft.attachment, assessment.localProvider, assessment.modelId);
   }
 
+  function suggestGuide() {
+    if (composer.mode !== 'codex' || workMode() || !sessions.assessment.chatModel?.id) return;
+    const draft = composer.draft.trim().replace(/^(?:(?:okay|ok|so|right)[, ]+)+/i, '');
+    if (!/^(?:what(?:['’]s| is) next(?: to (?:implement|build))?|what should (?:we|i) (?:implement|build|work on) next)[?.!]*$/i.test(draft)) return;
+    const {history} = assessmentInputs(currentDraft(), {mode:'chat', model:{}}, sessions.chat, sessions.codex, false);
+    const reply = history[0]?.assistant.slice(-2000) ?? '';
+    if (/\bnext (?:milestone|step|priority|phase|implementation step)\s*(?:is\b|will be\b|[:—–])[\s*]+\S/i.test(reply)) {
+      return {mode:'chat', reason:'The recent conversation identifies a next step. Guide can discuss that priority before you decide whether to implement it.'};
+    }
+  }
+
   function linkCorrection(id) {
     if (composer.mode !== 'chat' || !sessions.chat.tasks?.some(task => task.id === id)) return false;
     composer.setCorrection(id);
@@ -67,5 +78,5 @@ export function createDraftController({ composer, sessions, checks, handover, ne
     return true;
   }
 
-  return { assess, linkCorrection, canSend, send, acknowledge };
+  return { assess, suggestGuide, linkCorrection, canSend, send, acknowledge };
 }

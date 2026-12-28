@@ -72,8 +72,8 @@ interface SidebarElements {
   'effort-details': HTMLElementTagNameMap['div'];
   'effort-title': HTMLElementTagNameMap['h2'];
   'mode-check-reason': HTMLElementTagNameMap['p'];
-  'apply-mode': HTMLElementTagNameMap['button'];
   'switch-and-check': HTMLElementTagNameMap['button'];
+  'apply-mode': HTMLElementTagNameMap['button'];
   'effort-model-used': HTMLElementTagNameMap['p'];
   'effort-summary': HTMLElementTagNameMap['dl'];
   'effort-question': HTMLElementTagNameMap['p'];

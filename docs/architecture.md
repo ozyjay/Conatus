@@ -149,6 +149,8 @@ Treat assessment as separate from a user-sent turn. Its inputs include the curre
 
 Guide advice can include one of the three response lengths independently of model and effort. Applying it commits an override for the draft. The host validates the override before submission and uses it for that Guide reply and any continuation. Ordinary Guide turns use the saved preference.
 
+Resolve composer mode advice before starting effort assessment. A narrow local rule can suggest Guide when a Work draft asks for the next implementation priority and recent context available to Guide already states one. Otherwise an enabled local mode checker runs first. The composer pauses effort assessment while the mode check runs or its switch suggestion is active. Accepting the suggestion checks the draft against the new destination. Keeping the current mode allows an effort check there.
+
 Debounce automatic assessment. On-demand assessment runs when the user presses **Check draft**. Tie each result to the draft, mode, model, trigger and completed history that produced it. Streaming updates leave that history snapshot intact until the turn completes. A send action takes the committed selector value independently of assessment.
 
 Local rules run by default. In each extension host, the user can enable ChatGPT assessment through Sign in with ChatGPT. Conatus saves the OAuth connection in VS Code SecretStorage. The extension host lists models for that account and uses the Responses API for contextual draft assessment. Assessments have no tools and use `store: false`. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
