@@ -65,9 +65,11 @@ In [Marketplace publisher management](https://marketplace.visualstudio.com/manag
 With the GitHub CLI signed in, run the following from a clean `main` checkout that includes the latest `origin/main` commits.
 
 ```sh
-npm run release:preview
+npm run release
 ```
 
-This bumps the patch version, commits the two package manifests, pushes `main` and dispatches the publishing workflow for that commit. Pass `-- minor` or `-- major` to choose another bump. To publish a version you have already committed or to retry a failed release after checking the Actions run, use `npm run release:preview -- current`.
+This bumps the patch version, commits the two package manifests, pushes `main` and dispatches the publishing workflow for that commit. The default channel is pre-release. Use `npm run release -- --stable` for the stable channel. Pass `minor` or `major` after `--` to choose another bump. If you use `--stable`, put it before the bump type.
+
+To publish a version you have already committed or to retry a failed release after checking the Actions run, use `npm run release -- current` for pre-release or `npm run release -- --stable current` for stable.
 
 In **Actions → Marketplace release → Run workflow**, select `main` and enter the version from `package.json`. Leave **Publish** clear to check and build the portable and Apple silicon VSIX files. Select **Publish** to upload both builds. The **Publish to the pre-release channel** option defaults to on. For a stable release, commit a fresh version and clear that option. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=crunchycodes.conatus) after the workflow succeeds.

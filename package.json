@@ -124,7 +124,7 @@
     "package": "npm run check && node scripts/package.cjs",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
     "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package",
-    "release:preview": "bash scripts/release-preview.sh",
+    "release": "bash scripts/release-marketplace.sh",
     "protocol:generate": "node scripts/runtime.cjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.strict.json",
     "check": "npm run typecheck && npm test"
