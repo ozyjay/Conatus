@@ -2,7 +2,7 @@ const { stat } = require('node:fs/promises');
 const { buffer } = require('node:stream/consumers');
 const { openPromise } = require('yauzl');
 
-async function verify(file, target) {
+async function verify(file, target, preRelease = true) {
   if ((await stat(file)).size > 5 * 1024 * 1024) throw Error('Slim VSIX exceeds 5 MiB.');
   const manifestPath = 'extension.vsixmanifest';
   const helperPath = 'extension/native/apple-assessment';
@@ -34,8 +34,9 @@ async function verify(file, target) {
         if (!identity || identity.match(/\bTargetPlatform="([^"]+)"/)?.[1] !== target) {
           throw Error('Incorrect VSIX target for ' + file);
         }
-        if (!manifest.includes('Id="Microsoft.VisualStudio.Code.PreRelease" Value="true"')) {
-          throw Error('Expected a pre-release VSIX.');
+        const markedPreRelease = manifest.includes('Id="Microsoft.VisualStudio.Code.PreRelease" Value="true"');
+        if (markedPreRelease !== preRelease) {
+          throw Error('Expected a ' + (preRelease ? 'pre-release' : 'stable') + ' VSIX.');
         }
       }
       if (name === helperPath) {

@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
+
+### Effort Check
+
+- Guide suggests a response length that you can apply to the current draft.
+- Effort recommendations show the reply or task model alongside the effort. Settings explains what local rules and model checks can recommend.
+- Mode suggestions take precedence. When Work already identified the next priority, a question about what to implement next can suggest Guide and check effort after switching.
 
 ### Fixed
 

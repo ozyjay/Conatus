@@ -17,7 +17,7 @@ Use the **preview** for everyday testing. Choose a **diagnostic build** when inv
 | Apple silicon preview | `conatus-darwin-arm64-<version>.vsix` | Use the bundled Apple Foundation Models helper on compatible Macs. |
 | Apple silicon diagnostics | `conatus-diagnostics.vsix` | Reproduce an issue with extra logging for Guide access and research tools. |
 
-All packages use the same extension ID and appear as pre-releases in VS Code. Installing one can replace another with the same version. Keep the preview VSIX so you can switch back.
+Stable and pre-release packages use the same extension ID. VS Code shows the channel for each Marketplace version. Installing one can replace another with the same version. Keep the preview VSIX so you can switch back.
 
 After switching builds, run **Developer: Reload Window** from the Command Palette and reopen Conatus. To verify that Guide diagnostics are active, open **View → Output**, select **Conatus** and change **Guide**. Look for a new **Chat access selected** entry before reproducing the issue. To return to the preview, reinstall its VSIX and reload the window again.
 

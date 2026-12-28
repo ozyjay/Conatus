@@ -5,6 +5,7 @@ const { name, version } = require('../package.json');
 const { verify } = require('./verify.cjs');
 
 async function main() {
+  const preRelease = !process.argv.includes('--stable');
   await mkdir('out', { recursive: true });
   const staging = await mkdtemp(join('out', 'package-'));
   try {
@@ -16,8 +17,8 @@ async function main() {
       process.env.CONATUS_PORTABLE_PACKAGE = target ? '0' : '1';
       const filename = [name, target, version].filter(Boolean).join('-') + '.vsix';
       const packagePath = join(staging, filename);
-      await createVSIX({ packagePath, target, preRelease: true, ignoreFile: target ? undefined : ignoreFile });
-      await verify(packagePath, target);
+      await createVSIX({ packagePath, target, preRelease, ignoreFile: target ? undefined : ignoreFile });
+      await verify(packagePath, target, preRelease);
       await rename(packagePath, filename);
       console.log('Verified ' + filename);
     }
