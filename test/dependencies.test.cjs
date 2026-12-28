@@ -48,7 +48,7 @@ const allowed = new Map([
   ['src/handover', ['src/providers']],
   ['src/messages', ['src/assessment','src/conversations',rules]],
   ['src/providers', ['src/extension-root.cjs','src/usage','src/workspace',rules]],
-  ['media/composer', ['media/image-limits.cjs']],
+  ['media/composer', ['media/image-limits.cjs','media/assessment/automatic-draft-key.mjs']],
   ['media/conversation', ['media/sidebar.mjs',rules]],
   ['media/handover', ['media/sidebar.mjs',rules]],
   ['media/settings', ['media/sidebar.mjs']],

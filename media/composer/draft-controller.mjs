@@ -16,7 +16,7 @@ export function createDraftController({ composer, sessions, checks, handover, ne
 
   function suggestGuide() {
     if (composer.mode !== 'codex' || workMode() || !sessions.assessment.chatModel?.id) return;
-    const draft = composer.draft.trim().replace(/^(?:(?:okay|ok|so|right)[, ]+)+/i, '');
+    const draft = composer.draft.trim().replace(/ {2,}/g, ' ').replace(/^(?:(?:okay|ok|so|right)[, ]+)+/i, '');
     if (!/^(?:what(?:['’]s| is) next(?: to (?:implement|build))?|what should (?:we|i) (?:implement|build|work on) next)[?.!]*$/i.test(draft)) return;
     const {history} = assessmentInputs(currentDraft(), {mode:'chat', model:{}}, sessions.chat, sessions.codex, false);
     const reply = history[0]?.assistant.slice(-2000) ?? '';

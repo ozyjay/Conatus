@@ -137,6 +137,74 @@ test('mode detection runs before automatic effort checks and can be overridden f
   edit('');
 });
 
+test('automatic checks reuse pending and completed advice for cosmetic prose changes', async t => {
+  const {messages, receive, element, edit, state, astra} = await openSidebar(t, {chatgptTrigger:'automatic'});
+  t.mock.timers.enable({apis:['setTimeout']});
+  receive({...state, modeChecker:{provider:'ollama',model:'local'}});
+  const requests = type => messages.filter(message => message.type === type);
+
+  edit('Explain the retry policy.');
+  t.mock.timers.tick(700);
+  edit('explain  the retry policy.');
+  t.mock.timers.tick(300);
+  const [mode] = requests('modeCheckRequest');
+  assert.equal(mode.draft, 'explain  the retry policy.');
+  edit('Explain the  retry policy.');
+  assert.equal(requests('assessmentCancel').length, 0);
+  receive({...mode, type:'modeCheckResult'});
+  const [effort] = requests('assessmentRequest');
+  assert.equal(effort.draft, 'Explain the  retry policy.');
+
+  edit('EXPLAIN THE RETRY POLICY.');
+  assert.equal(requests('assessmentCancel').length, 0);
+  receive({...effort, type:'assessmentResult', result:{advice:{effort:'low', modelId:astra.id}}});
+  await Promise.resolve();
+  await Promise.resolve();
+  const chip = element('effort-check');
+  assert.equal(chip.textContent, 'Suggest Low');
+  const finalDraft = 'Explain  the retry  policy.';
+  edit(finalDraft);
+  t.mock.timers.tick(2000);
+  assert.equal(chip.textContent, 'Suggest Low');
+  assert.equal(requests('modeCheckRequest').length, 1);
+  assert.equal(requests('assessmentRequest').length, 1);
+
+  element('composer').dispatchEvent(new window.Event('submit'));
+  const [send] = requests('chatSend');
+  assert.equal(send.draft, finalDraft);
+  assert.equal(send.effort, astra.defaultEffort);
+  edit('Explain   the retry  policy.');
+  receive({type:'submission', requestId:send.requestId, accepted:true});
+  assert.equal(element('draft').value, 'Explain   the retry  policy.');
+  edit('');
+});
+
+test('mode advice stays applicable after cosmetic edits and rejects stale literal edits', async t => {
+  const {messages, receive, element, edit, state} = await openSidebar(t, {chatgptTrigger:'automatic'});
+  t.mock.timers.enable({apis:['setTimeout']});
+  receive({...state, modeChecker:{provider:'ollama',model:'local'}});
+  const modeRequests = () => messages.filter(message => message.type === 'modeCheckRequest');
+  const chip = element('effort-check');
+  edit('Reproduce the retry failure.');
+  t.mock.timers.tick(1000);
+  receive({...modeRequests()[0], type:'modeCheckResult', suggestion:{mode:'codex',reason:'Inspect the workspace.'}});
+  edit('Reproduce  the retry failure.');
+  t.mock.timers.tick(1000);
+  assert.equal(chip.textContent, 'Suggest Work');
+  assert.equal(modeRequests().length, 1);
+
+  edit('Reproduce the retry failure in `Retry.ts`.');
+  t.mock.timers.tick(1000);
+  const pending = modeRequests().at(-1);
+  edit('Reproduce the retry failure in `retry.ts`.');
+  assert.ok(messages.some(message => message.type === 'assessmentCancel' && message.checkId === pending.checkId));
+  receive({...pending, type:'modeCheckResult', suggestion:{mode:'codex',reason:'Stale.'}});
+  assert.equal(chip.textContent, 'Checking mode…');
+  t.mock.timers.tick(1000);
+  assert.equal(modeRequests().at(-1).draft, 'Reproduce the retry failure in `retry.ts`.');
+  edit('');
+});
+
 test('Switch and check waits for Work and checks the unchanged draft once', async t => {
   const {messages, receive, element, edit, state, sol} = await openSidebar(t, {chatgptTrigger:'manual'});
   t.mock.timers.enable({apis:['setTimeout']});

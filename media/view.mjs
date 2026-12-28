@@ -593,7 +593,7 @@ function openDetails(selected = false) {
   question.hidden = !openAdvice.question;
   question.textContent = openAdvice.question ?? '';
   clarifyNext.hidden = !openAdvice.question;
-  clarifyNext.textContent = composer.assessmentTrigger !== 'manual' ? 'Edit your draft to check it again.'
+  clarifyNext.textContent = composer.assessmentTrigger !== 'manual' ? 'Answer the question in your draft to check it again.'
     : checkOnEnter.checked ? 'Edit your draft, then press Enter or select Check draft.'
     : 'Edit your draft, then select Check draft again.';
   if (!openAdvice.question) {

@@ -45,6 +45,8 @@ The collapsed control occupies one slot on the composer toolbar. **Recommendatio
 
 The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. Conatus remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
 
+Automatic checks wait for a pause after changes to the request. Changing capitalisation or adding extra spaces in ordinary prose keeps any pending check or result. Word changes, punctuation, line breaks and edits to code, filenames or quoted text can trigger a new check. Changes to the mode, relevant conversation context or check settings still refresh advice. Send uses the text as typed.
+
 Under **On demand**, enable **Enter checks and applies advice** to review a text draft with Enter. A supported recommendation selects the model and effort for that draft and opens the review. A clarification opens as a question and keeps the current selection. Choose **Send** separately, or use Shift+Enter to add a line. The setting is off by default and applies in Guide and Work. **Check draft** still lets you review advice before choosing whether to apply it.
 
 Model-based checks include excerpts from the last four completed turns in the active conversation. The result shows how many recent turns were used. Changing the checker, model or timing keeps the conversation context. Local rules can use a recent single-task reply for a short follow-up such as “proceed”. A newly completed turn in the shared conversation clears earlier advice and schedules another check in automatic mode.
@@ -71,7 +73,7 @@ In Guide, the disclosure also suggests **Concise**, **Balanced** or **Detailed**
 
 If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
 
-After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. A check that compares models must return an explicit model and supported effort. Failed checks show a reason and offer **Check again** in either timing mode.
+After **Clarify goal**, answer the question in the draft to get fresh advice. In on-demand mode, select **Check draft** again. A check that compares models must return an explicit model and supported effort. Failed checks show a reason and offer **Check again** in either timing mode.
 
 When an on-demand local rules check finds no supported suggestion, a visible message replaces the button. Editing the draft brings back **Check draft**. Send remains available with the selected effort.
 

@@ -1,4 +1,5 @@
 import { validResponseLength } from '../response-length.cjs';
+import { automaticDraftKey } from '../assessment/automatic-draft-key.mjs';
 
 /** @typedef {import('../assessment/assessment.mjs').Advice} Advice */
 /** @typedef {import('../assessment/assessment.mjs').ResponseLength} ResponseLength */
@@ -85,9 +86,17 @@ export class Composer {
 
   /** @param {string} draft */
   edit(draft) {
+    const previous = this.draft;
     this.draft = draft;
     this.draftResponseLength = undefined;
     this.revision++;
+    if (this.assessmentTrigger === 'automatic' &&
+        (draft.length > 4000) === (previous.length > 4000) &&
+        (draft.length > 32000) === (previous.length > 32000) &&
+        automaticDraftKey(draft) === automaticDraftKey(previous)) {
+      this.onChange();
+      return;
+    }
     this.scheduleAssessment();
   }
 
