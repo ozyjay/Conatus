@@ -124,6 +124,7 @@ interface SidebarElements {
   'workActions': HTMLElementTagNameMap['select'];
   'work-actions-description': HTMLElementTagNameMap['p'];
   'assessment-source': HTMLElementTagNameMap['summary'];
+  'assessment-capabilities': HTMLElementTagNameMap['p'];
   'effort-selection': HTMLElementTagNameMap['select'];
   'check-on-enter-setting': HTMLElementTagNameMap['label'];
   'check-on-enter': HTMLElementTagNameMap['input'];

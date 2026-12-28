@@ -414,6 +414,7 @@ test('Guide sends the recommended reply model and effort only after applying the
   chip.click();
   assert.match(element('effort-details').textContent ?? '', /The mini model at Low suits the short update/);
   assert.equal(element('effort-model-used').textContent, 'Checked by ' + sol.name);
+  assert.match(element('effort-summary').textContent ?? '', /Current reply modelGPT-6.3 Astra/);
   assert.equal(element('apply-effort').textContent, 'Use ' + mini.name + ' · Low');
 
   const send = element('send');
@@ -642,11 +643,17 @@ test('Apple checks require host support, use separate timing and cancel on retur
   receive({ ...rules, appleSupported: false });
   assert.equal(button.hidden, true);
   receive(rules);
+  assert.equal(element('assessment-source').textContent, 'Effort Check · Local rules');
+  assert.match(element('assessment-capabilities').textContent ?? '', /effort and response length for your current Guide model/);
+  assert.match(element('assessment-capabilities').textContent ?? '', /Model checks can suggest a different reply model/);
   assert.equal(button.hidden, false);
   button.click();
   assert.deepEqual(messages.at(-1), { type: 'chooseApple' });
   const model = 'Apple Foundation Models';
   receive({ ...rules, enabled: true, localProvider: 'apple', model, modelId: model });
+  assert.equal(element('assessment-source').textContent, 'Effort Check · Apple Foundation Models');
+  assert.match(element('assessment-capabilities').textContent ?? '', /recent turns on this device/);
+  assert.equal(element('assessment-toggle').textContent, 'Use local rules');
   assert.equal(element('assessment-usage').hidden, true);
   assert.equal(element('assessment-model-field').hidden, true);
   assert.equal(element('compare-checkers').hidden, true);
@@ -745,7 +752,9 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(replyModel.options[0].textContent, 'Automatic (' + astra.name + ')');
   assert.equal(replyModel.value, astra.id);
   assert.equal(checker.value, astra.id);
-  assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
+  assert.equal(element('assessment-source').textContent, 'Effort Check · ChatGPT · GPT-6.3 Astra');
+  assert.match(element('assessment-capabilities').textContent ?? '', /draft, attachments and recent turns/);
+  assert.match(element('assessment-capabilities').textContent ?? '', /different reply model/);
   assert.equal(element('effort').hidden, true);
   change(element('effort-selection'), 'manual');
   assert.equal(element('effort').hidden, false);
@@ -769,7 +778,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   receive({ ...switched });
   assert.equal(checker.value, sol.id);
   assert.equal(replyModel.value, astra.id);
-  assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.2 Sol');
+  assert.equal(element('assessment-source').textContent, 'Effort Check · ChatGPT · GPT-6.2 Sol');
   const advice = { effort: 'low', purpose: 'Compare options.', work: 'Identify the criteria.', reason: 'The scope is small.' };
   receive({ type: 'assessmentResult', requestId: previous.requestId,
     result: { advice, requestedModel: astra, responseModel: astra.id } });
@@ -809,7 +818,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
   change(checker, astra.id);
   receive({ ...state, chatModel: mini, chatModelPreference: mini.id });
-  assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
+  assert.equal(element('assessment-source').textContent, 'Effort Check · ChatGPT · GPT-6.3 Astra');
   assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
 
   draft.value = 'Improv the worker.';

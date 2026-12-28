@@ -154,6 +154,7 @@ for (const [mode, control] of Object.entries(refreshControls)) {
   };
 }
 const assessmentSource = byId('assessment-source');
+const assessmentCapabilities = byId('assessment-capabilities');
 const assessmentStatus = byId('assessment-status');
 const assessmentToggle = byId('assessment-toggle');
 const chooseOllama = byId('choose-ollama');
@@ -418,11 +419,21 @@ function renderAssessmentSource() {
   const { assessment } = sessions;
   const { enabled, connecting, connectionStatus, model, account, error } = assessment;
   const { localProvider } = assessment;
-  const source = localProvider === 'ollama' ? 'Ollama · ' + model
-    : enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
+  const source = !enabled ? 'Local rules'
+    : localProvider === 'ollama' ? 'Ollama · ' + model
+    : localProvider === 'apple' ? 'Apple Foundation Models'
+    : ['ChatGPT', model].filter(Boolean).join(' · ');
   const label = 'Effort Check · ' + source;
   if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
-  const button = enabled ? 'Reset' : connecting ? 'Cancel connection' : 'Continue with ChatGPT';
+  const guide = composer.mode === 'chat';
+  const modelRole = guide ? 'reply' : 'task';
+  const modelAdvice = 'Model checks can suggest a different ' + modelRole + ' model for this draft when an eligible alternative is available.';
+  const capabilities = !enabled
+    ? 'Built-in rules check drafts on this device. They suggest ' + (guide
+      ? 'effort and response length for your current Guide model. ' : 'effort for your current Work model. ') + modelAdvice
+    : 'A model considers your draft, attachments and recent turns' + (localProvider ? ' on this device. ' : '. ') + modelAdvice;
+  if (assessmentCapabilities.textContent !== capabilities) assessmentCapabilities.textContent = capabilities;
+  const button = enabled ? 'Use local rules' : connecting ? 'Cancel connection' : 'Use ChatGPT for checks';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
   assessmentToggle.hidden = !!assessment.ollama && !enabled;
   chooseOllama.hidden = !!connecting || (enabled && localProvider !== 'ollama');
@@ -436,8 +447,7 @@ function renderAssessmentSource() {
   byId('check-on-enter-setting').hidden = composer.assessmentTrigger !== 'manual';
   checkOnEnter.checked = preferences.checkOnEnter === true;
   const notice = (!localProvider && (error || connectionStatus)) || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
-    (localProvider && 'Checks use the draft, attached context and up to four recent turns on this device.') ||
-    (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
+    (enabled && !localProvider ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
   if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
   let modelUsed = '';
   if (enabled && composer.assessmentState === 'checking') modelUsed = 'Checking with ' + assessment.model + '…';
@@ -557,14 +567,16 @@ function openDetails(selected = false) {
   }
   const model = composer.recommendedModel(openAdvice);
   const modelChange = model && model.id !== composer.model.id;
-  const showPair = model && (selected || modelChange || (composer.mode === 'chat' && sessions.assessment.enabled));
+  const modelCheck = sessions.assessment.enabled;
+  const showPair = modelCheck && model && (selected || modelChange || composer.mode === 'chat');
   const recommendation = [showPair && model.name, effortLabels[openAdvice.effort]].filter(Boolean).join(' · ');
   byId('effort-title').textContent = openAdvice.effort
     ? (selected ? 'Selected ' : 'Cona suggests ') + recommendation
     : openAdvice.question ? 'Cona has a question' : 'Cona suggests ' + responseLengthLabels[openAdvice.responseLength];
   summary.replaceChildren();
-  effortModelUsed.textContent = sessions.assessment.enabled ? checkedModelLabel()
-    : checks.result?.contextSource ? 'Checked using local rules and the attached brief' : 'Checked using local rules';
+  const localAttribution = checks.result?.contextSource ? 'Checked using local rules and the attached brief'
+    : 'Checked using local rules for your selected model';
+  effortModelUsed.textContent = modelCheck ? checkedModelLabel() || 'Checked with a model' : localAttribution;
   effortModelUsed.hidden = !effortModelUsed.textContent;
   question.hidden = !openAdvice.question;
   question.textContent = openAdvice.question ?? '';
@@ -575,10 +587,11 @@ function openDetails(selected = false) {
   if (!openAdvice.question) {
     const effortAdvice = openAdvice.effort ? openAdvice : undefined;
     const factors = effortAdvice?.factors ?? [];
-    const explainsModelChoice = showPair && sessions.assessment.enabled &&
+    const explainsModelChoice = showPair &&
       composer.candidateModels.some(candidate => candidate.id !== composer.model.id);
     const reasons = explainsModelChoice ? [...new Set([openAdvice.reason, ...factors])] : factors;
     for (const [name, value] of [
+      ...(openAdvice.effort && showPair && modelChange ? [[composer.mode === 'chat' ? 'Current reply model' : 'Current task model', composer.model.name ?? composer.model.id]] : []),
       ...(openAdvice.effort ? [['Current effort', effortLabels[composer.effort] ?? 'Default']] : []),
       ...(composer.mode === 'chat' && openAdvice.responseLength ? [
         ['Current response length', responseLengthLabels[currentResponseLength()]],
