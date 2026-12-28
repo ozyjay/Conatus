@@ -46,6 +46,42 @@ In Work, choose **Plan** to ask Codex for a proposed implementation. When the pl
 
 Effort Check follows the active mode and offers the model and effort choices available for that destination. [Effort Check UX](docs/effort-check.md)
 
+## Create Ollama models for different roles
+
+An Ollama Modelfile can reuse an installed model’s weights and give the new tag its own context window. Keep the window small for short draft checks and allow more room for conversation history, briefs and tool results. Larger windows use more memory. The examples below use a macOS or Linux terminal with Ollama running. [Ollama Modelfile reference](https://docs.ollama.com/modelfile) · [Context length](https://docs.ollama.com/context-length)
+
+### Automatic mode detection and Effort Check
+
+Start with a small chat model that supports structured output. Qwen 3.5 4B Q4_K_M is a compact option for checking whether a draft belongs in Guide or Work. Give Effort Check more room for longer drafts, conversation history and attached context.
+
+```sh
+ollama pull qwen3.5:4b-q4_K_M
+
+create_conatus_model() {
+  printf 'FROM %s\nPARAMETER num_ctx %s\n' "$2" "$3" |
+    ollama create "$1" -f /dev/stdin
+}
+
+create_conatus_model conatus-mode:8k qwen3.5:4b-q4_K_M 8192
+create_conatus_model conatus-effort:16k qwen3.5:4b-q4_K_M 16384
+```
+
+Choose `conatus-mode:8k` in **Settings → Automatic mode detection**. Choose `conatus-effort:16k` separately in **Settings → Effort Check → Choose Ollama model…**. Try both with drafts you typically send, including short follow-ups such as “Go ahead” and checks with attached context. Choose a vision-capable model for Effort Check drafts with screenshots.
+
+### Guide conversation, research, coding and review
+
+For a fixed model, choose its tag under **Settings → Guide and Work provider → Use Ollama**. Work and Guide workspace reads need a tool-capable model. For **Automatic · Qwen4 profiles**, Conatus looks for the four exact tags below. This example uses Qwen4’s NVFP4 build for Apple silicon. Run it in the same shell as the function above and choose a base build that fits your hardware. If you already use these profile tags, run `ollama show --modelfile <tag>` to inspect their settings before recreating them. [Qwen4 builds](https://ollama.com/library/qwen4/tags)
+
+```sh
+ollama pull qwen4:35b-a3b-nvfp4
+create_conatus_model qwen4-guide:32k    qwen4:35b-a3b-nvfp4 32768
+create_conatus_model qwen4-research:64k qwen4:35b-a3b-nvfp4 65536
+create_conatus_model qwen4-code:64k     qwen4:35b-a3b-nvfp4 65536
+create_conatus_model qwen4-review:64k   qwen4:35b-a3b-nvfp4 65536
+```
+
+Guide uses the conversation tag for general questions, Research for explicit public lookups, Code for coding and debugging, and Review for task and code reviews. Work uses Code. For a handover brief, select **Ollama (local)** under **Brief provider** and choose a tag under **Brief model** with room for the selected exchanges. Use `ollama ps` during a request to check the loaded context and memory. [Ollama provider and web search setup](docs/providers.md#ollama)
+
 ## Usage
 
 Open **Usage** beside **Settings** in the header. **Overall tokens** sums all available provider totals across retained records, independent of the selected period. With history off, it covers this session. **Overview** shows reported tokens, trends, thinking effort and Effort Check activity. Choose **This session**, **Today**, **Last 7 days** or **Last 30 days**. Calendar periods use local completion dates and include any retained sessions. Missing provider counts appear as unavailable and partial totals are labelled.
