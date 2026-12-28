@@ -2,7 +2,7 @@
   "name": "conatus",
   "displayName": "Conatus",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Get a suggested thinking effort based on your draft.",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "publisher": "CrunchyCodes",
   "license": "Apache-2.0",
   "private": true,
@@ -33,15 +33,30 @@
           "description": "Absolute Codex executable override, including prereleases. Automatic discovery uses stable releases only, trying standalone installations, the official Codex extension and then the verified cache."
         },
         "conatus.effortCheck.localChecker": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "default": null,
           "scope": "machine",
           "description": "Local provider for Effort Check. Change it from Effort Check in the Conatus sidebar.",
           "additionalProperties": false,
-          "required": ["provider"],
+          "required": [
+            "provider"
+          ],
           "properties": {
-            "provider": {"type": "string", "enum": ["rules", "apple", "ollama"]},
-            "model": {"type": "string", "description": "Installed Ollama model tag when the provider is Ollama."}
+            "provider": {
+              "type": "string",
+              "enum": [
+                "rules",
+                "apple",
+                "ollama"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "description": "Installed Ollama model tag when the provider is Ollama."
+            }
           }
         }
       }
