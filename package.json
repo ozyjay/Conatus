@@ -153,7 +153,6 @@
     "esbuild@0.28.2": true,
     "@vscode/vsce-sign": false
   },
-  "preview": true,
   "icon": "media/icon.png",
   "repository": {
     "type": "git",

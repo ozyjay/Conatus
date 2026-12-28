@@ -1,5 +1,6 @@
 import { byId } from '../sidebar.mjs';
 import { effortLabels } from '../assessment/assessment.mjs';
+import { responseLengthLabels, validResponseLength } from '../response-length.cjs';
 import { renderReply } from './reply-markdown.mjs';
 
 const turnPhases = { unknown:'Outcome unknown', inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed' };
@@ -246,9 +247,10 @@ export function createConversation({composer, handover, research, draftField, pe
       const phase = entry.status === 'completed' ? provider : turnPhases[entry.status] ?? 'Saved locally';
       const model = entry.localReview ? entry.modelId : entry.ollama ?? entry.modelId;
       const effort = entry.localReview ? undefined : effortLabels[entry.effort] ?? 'Default effort';
+      const length = !work && validResponseLength(entry.responseLength) && responseLengthLabels[entry.responseLength];
       const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
       const label = [work ? 'Work' : 'Guide', entry.workMode === 'plan' ? 'Plan' : entry.workMode === 'goal' ? 'Goal' : '',
-        phase, model, effort, effort && entry.fallback && 'Fallback effort'].filter(Boolean).join(' · ');
+        phase, model, effort, effort && entry.fallback && 'Fallback effort', length].filter(Boolean).join(' · ');
       if (metadata.textContent !== label) metadata.textContent = label;
       renderTurnContent(item, entry, work ? workActions : 'grouped');
       if (!work) research.result(item.querySelector('.research-result'), entry, index, chat, codex);

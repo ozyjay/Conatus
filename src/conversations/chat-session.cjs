@@ -239,7 +239,10 @@ class ChatSession {
         entry.imageCount = images.length;
         this.#recentImages = {entryId:entry.id, modelId:model.id, urls:images};
       }
-      if (validResponseLength(options.responseLength)) entry.responseLength = options.responseLength;
+      if (!options.reviewPrompt) {
+        const length = validResponseLength(options.responseLength) ? options.responseLength : this.connection.responseLength;
+        entry.responseLength = validResponseLength(length) ? length : 'balanced';
+      }
       entry.startedAt = this.nextConversationTurn?.() ?? Date.now();
       this.entries.push(entry);
     }

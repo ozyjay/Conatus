@@ -77,6 +77,7 @@ function createProviders(context, { post, log, cancelCheck }) {
     get local() { return local; },
     get chatModel() { return local ?? assessment.chatModel; },
     get models() { return local ? (local.automatic ? [] : providers.localModels) : assessment.models; },
+    get responseLength() { return assessment.responseLength; },
     reply(model, history, effort, signal, delta, research, onUsage, review, responseLength = assessment.responseLength) {
       if (!local) return assessment.reply(model, history, effort, signal, delta, research, onUsage, review, responseLength);
       return replyLocal(model, history, effort, signal, delta, research, responseLength, onUsage, review);

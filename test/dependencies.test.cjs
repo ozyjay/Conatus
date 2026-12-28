@@ -74,7 +74,7 @@ function permitted(file, target) {
   if (file === 'media/view.mjs') return target.startsWith('media/');
   if (file === rules) return false;
   if (target === 'media/response-length.cjs' &&
-      ['src/conversations','src/messages','src/providers','media/composer'].includes(from)) return true;
+      ['src/conversations','src/messages','src/providers','media/composer','media/conversation'].includes(from)) return true;
   if (file.startsWith('src/') && target === 'src/errors.cjs') return true;
   if (from === 'src/workflow') {
     const imports = workflowImports.get(posix.relative(from,file)) ?? [];

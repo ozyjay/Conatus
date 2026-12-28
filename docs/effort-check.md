@@ -71,6 +71,8 @@ The route shows a draft-specific model after it is applied. Settings offers **Us
 
 In Guide, the disclosure also suggests **Concise**, **Balanced** or **Detailed** based on the answer the draft calls for. Choose **Use concise response length**, **Use balanced response length** or **Use detailed response length** to apply it to this draft. The length action is separate from applying model and effort advice. **Enter checks and applies advice** still applies model and effort. Use the length button to apply the suggested length. The Send tooltip shows an applied length. Editing the draft, changing the destination or sending successfully clears it. **Use saved response length** in Guide settings also clears it. Explicit length and format requests in the message take priority.
 
+The Guide reply header shows the response length recorded at Send, alongside the model and thinking effort. **Continue** uses that recorded length for the rest of the reply.
+
 If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
 
 After **Clarify goal**, answer the question in the draft to get fresh advice. In on-demand mode, select **Check draft** again. A check that compares models must return an explicit model and supported effort. Failed checks show a reason and offer **Check again** in either timing mode.

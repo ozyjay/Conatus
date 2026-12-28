@@ -283,11 +283,35 @@ test('Guide reuses the latest pasted images in memory and restores text-only his
   assert.deepEqual(histories[2][0], {role:'user', content:'[Pasted image]'});
 });
 
+test('Guide records the response length from settings or the draft override', async () => {
+  const lengths = [];
+  const connection = {
+    chatModel: {id:'model', efforts:['low']},
+    responseLength: 'concise',
+    async reply(_model, _history, _effort, _signal, _delta, _research, _usage, _review, length) {
+      lengths.push(length);
+      return 'Reply.';
+    },
+  };
+  const chat = new ChatSession(connection, () => {});
+  assert.equal(chat.send('First question', 'low'), true);
+  assert.equal(chat.snapshot().entries[0].responseLength, 'concise');
+  await new Promise(setImmediate);
+  connection.responseLength = 'balanced';
+  assert.equal(chat.send('Second question', 'low', undefined, undefined, {responseLength:'detailed'}), true);
+  await new Promise(setImmediate);
+  assert.equal(chat.send('Third question', 'low'), true);
+  await new Promise(setImmediate);
+  assert.deepEqual(lengths, ['concise', 'detailed', 'balanced']);
+  assert.deepEqual(chat.snapshot().entries.map(entry => entry.responseLength), lengths);
+});
+
 test('Continue restores a partial turn, preserves streamed progress and rejects stale requests', async () => {
   const calls = [];
   const failures = [];
   const connection = {
     chatModel: { id: 'model', efforts: ['low', 'high'] },
+    responseLength: 'concise',
     async reply(model, history, effort, signal, delta, research, usage, review, responseLength) {
       calls.push({ history, effort, responseLength });
       if (calls.length === 1) {
