@@ -3,7 +3,7 @@ import FoundationModels
 
 @Generable
 struct Assessment: Codable {
-    @Guide(description: "Choose recommend for a clear task, clarify for an important missing decision, or none for incomplete text.", .anyOf(["recommend", "clarify", "none"]))
+    @Guide(description: "Choose recommend for a clear task, length for a clear Guide draft without effort choices, clarify for an important missing decision, or none for incomplete text.", .anyOf(["recommend", "clarify", "none", "length"]))
     var kind: String
     @Guide(description: "What would help the user next, independent of effort.", .anyOf(["discuss", "inspect", "execute"]))
     var interaction: String
@@ -13,7 +13,7 @@ struct Assessment: Codable {
     var purpose: String
     @Guide(description: "The work required in one short sentence.")
     var work: String
-    @Guide(description: "One supported effort for modelId, or a value from allowedEfforts when modelId is empty. Empty for clarify or none.")
+    @Guide(description: "One supported effort for modelId, or a value from allowedEfforts when modelId is empty. Empty for length, clarify or none.")
     var effort: String
     @Guide(description: "The exact ID of the chosen model for a recommendation with candidateModels, including when keeping the selected model. Otherwise empty.")
     var modelId: String
@@ -21,6 +21,8 @@ struct Assessment: Codable {
     var reason: String
     @Guide(description: "One focused question for clarify, otherwise empty.")
     var question: String
+    @Guide(description: "Response length for Guide recommendations. Empty for Work, clarify or none.", .anyOf(["", "concise", "balanced", "detailed"]))
+    var responseLength: String
 }
 
 @main

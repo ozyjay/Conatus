@@ -63,6 +63,8 @@ Opening the chip shows the purpose, work and reason for the recommendation. **Su
 
 The route shows a draft-specific model after it is applied. Settings offers **Use saved model and effort** to restore the usual choices. Send uses the committed selection even while a check is pending. If an applied pair becomes unavailable, the draft stays available for review.
 
+In Guide, the disclosure also suggests **Concise**, **Balanced** or **Detailed** based on the answer the draft calls for. Choose **Use concise response length**, **Use balanced response length** or **Use detailed response length** to apply it to this draft. The length action is separate from applying model and effort advice. **Enter checks and applies advice** still applies model and effort. Use the length button to apply the suggested length. The Send tooltip shows an applied length. Editing the draft, changing the destination or sending successfully clears it. **Use saved response length** in Guide settings also clears it. Explicit length and format requests in the message take priority.
+
 If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
 
 After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. A check that compares models must return an explicit model and supported effort. Failed checks show a reason and offer **Check again** in either timing mode.
@@ -84,7 +86,8 @@ For debugging, choose **Conatus** in the VS Code **Output** panel. The log recor
 | Draft | Purpose and work | Advice |
 | --- | --- | --- |
 | Compare two ways to explain this concept to a beginner. | In Guide, compare the explanations and judge which fits the audience. | Recommend an effort based on the reasoning the comparison calls for. |
-| Draft a short project update covering progress, blockers and next steps. | In Guide, turn the specified points into a concise update. | Lower effort can fit. |
+| Draft a short project update covering progress, blockers and next steps. | In Guide, turn the specified points into a concise update. | Lower effort can fit. Suggest Concise. |
+| Explain how to configure a reverse proxy step by step with an example. | In Guide, explain the steps and show how they fit together. | Suggest Detailed, with effort based on the reasoning and verification the answer needs. |
 | Help me write an email. | In Guide, identify the audience and intended outcome. | Ask what the email should accomplish and who will read it. |
 | Rename the Retry button to Try again in the failed-job dialog. | Adjust a specified label and verify the copy. | Lower effort can fit. |
 | Find out why queue jobs sometimes run twice after a worker restarts. | Trace restart and retry paths and test competing explanations. | Higher effort can fit. |

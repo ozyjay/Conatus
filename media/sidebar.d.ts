@@ -79,6 +79,7 @@ interface SidebarElements {
   'effort-question': HTMLElementTagNameMap['p'];
   'effort-clarify-next': HTMLElementTagNameMap['p'];
   'apply-effort': HTMLElementTagNameMap['button'];
+  'apply-response-length': HTMLElementTagNameMap['button'];
   'check-effort': HTMLElementTagNameMap['button'];
   'send': HTMLElementTagNameMap['button'];
   'stop': HTMLElementTagNameMap['button'];
@@ -111,6 +112,7 @@ interface SidebarElements {
   'guide-refresh-status': HTMLElementTagNameMap['span'];
   'guide-reset-draft-model': HTMLElementTagNameMap['button'];
   'response-length': HTMLElementTagNameMap['select'];
+  'reset-draft-response-length': HTMLElementTagNameMap['button'];
   'chat-plan': HTMLElementTagNameMap['p'];
   'chat-usage': HTMLElementTagNameMap['button'];
   'codex-settings': HTMLElementTagNameMap['details'];

@@ -6,6 +6,7 @@ import { HandoverView } from './handover/handover.mjs';
 import { AssessmentController } from './assessment/assessment-controller.mjs';
 import { ModeCheckController } from './assessment/mode-check-controller.mjs';
 import { effortLabels } from './assessment/assessment.mjs';
+import { responseLengthLabels, validResponseLength } from './response-length.cjs';
 import { createDraftController } from './composer/draft-controller.mjs';
 import { createSessionController, disconnectedModel } from './composer/session-controller.mjs';
 import { Composer } from './composer/composer.mjs';
@@ -63,6 +64,7 @@ const summary = byId('effort-summary');
 const question = byId('effort-question');
 const clarifyNext = byId('effort-clarify-next');
 const apply = byId('apply-effort');
+const applyLength = byId('apply-response-length');
 const modeReason = byId('mode-check-reason');
 const applyMode = byId('apply-mode');
 const switchAndCheck = byId('switch-and-check');
@@ -84,6 +86,7 @@ const chatNotice = byId('chat-notice');
 const chatConnect = byId('chat-connect');
 const replySettings = byId('reply-settings');
 const responseLength = byId('response-length');
+const resetLength = byId('reset-draft-response-length');
 const settings = byId('settings');
 const openSettings = byId('open-settings');
 const closeSettings = byId('close-settings');
@@ -119,7 +122,14 @@ const appearance = /** @type {const} */ (['spacing', 'palette', 'intensity', 'fo
   });
   return select;
 });
-responseLength.addEventListener('change', () => savePreference('responseLength', responseLength.value));
+responseLength.addEventListener('change', () => {
+  savePreference('responseLength', responseLength.value);
+  composer.resetResponseLength();
+});
+resetLength.addEventListener('click', () => {
+  composer.resetResponseLength();
+  responseLength.focus();
+});
 openSettings.addEventListener('click', () => {
   if (openAdvice || openModeAdvice) closeAdvice(false);
   settings.showModal();
@@ -193,7 +203,11 @@ const handover = new HandoverView({
     persist();
     draftField.focus();
   },
-  invalidate: () => { composer.scheduleAssessment(); renderConversation(); },
+  invalidate: () => {
+    composer.draftResponseLength = undefined;
+    composer.scheduleAssessment();
+    renderConversation();
+  },
 });
 
 const research = createResearch(post);
@@ -323,7 +337,9 @@ function render() {
   const local = assessment.ollama;
   const destination = isCodex ? 'Codex' : local ? 'Ollama' : 'ChatGPT';
   const sendLabel = isCodex && workMode === 'goal' ? nativeGoal ? 'Replace goal' : 'Start goal' : 'Send to ' + destination;
-  send.title = [sendLabel, composer.draftModel?.name, selectedEffortLabel(composer.effort)].filter(Boolean).join(' · ');
+  const lengthLabel = composer.draftResponseLength && responseLengthLabels[composer.draftResponseLength];
+  send.title = [sendLabel, composer.draftModel?.name, selectedEffortLabel(composer.effort),
+    lengthLabel && lengthLabel + ' response'].filter(Boolean).join(' · ');
   send.setAttribute('aria-label', sendLabel);
   stop.hidden = !send.hidden;
   stop.disabled = session.stopping;
@@ -388,6 +404,8 @@ function render() {
   chatNotice.hidden = !!assessment.chatModel && !assessment.error;
   replySettings.hidden = isCodex || !assessment.chatModel;
   responseLength.disabled = chat.busy || !!pendingSubmission;
+  resetLength.hidden = !composer.draftResponseLength;
+  resetLength.disabled = responseLength.disabled;
   chatModelSelect.disabled = chat.busy || changingChatModel || !!pendingSubmission;
   chatConnect.textContent = assessment.connecting ? 'Cancel connection' : 'Continue with ChatGPT';
   renderAssessmentSource();
@@ -447,6 +465,10 @@ function persist() {
   });
 }
 
+function currentResponseLength() {
+  return composer.draftResponseLength ?? preferences.responseLength ?? 'balanced';
+}
+
 function renderAdvice() {
   const { advice } = composer;
   const modeAdvice = modeChecks.suggestion;
@@ -467,9 +489,15 @@ function renderAdvice() {
     const modelChange = recommended && recommended.id !== composer.model.id;
     if (advice.question) text = 'Clarify goal';
     else if (modelChange) text = 'Suggest model';
+    else if (composer.mode === 'chat' && advice.responseLength && (!advice.effort || advice.effort === composer.effort) &&
+        advice.responseLength !== currentResponseLength()) text = 'Suggest ' + responseLengthLabels[advice.responseLength];
+    else if (!advice.effort) text = responseLengthLabels[advice.responseLength] + ' fits';
     else text = advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
     const showPair = recommended && (modelChange || (composer.mode === 'chat' && sessions.assessment.enabled && advice.effort));
     announcement = showPair ? 'Suggest ' + recommended.name + ' · ' + label + '.' : text + '.';
+    if (advice.effort && composer.mode === 'chat' && advice.responseLength) {
+      announcement += ' Response length ' + responseLengthLabels[advice.responseLength] + '.';
+    }
   } else if (checking) {
     text = 'Checking…';
     announcement = 'Checking draft.';
@@ -499,6 +527,10 @@ function renderAdvice() {
     apply.hidden = !openAdvice.effort ||
       (openAdvice.effort === composer.effort && composer.recommendedModel(openAdvice)?.id === composer.model.id);
     apply.disabled = chip.disabled;
+    const length = composer.mode === 'chat' && validResponseLength(openAdvice.responseLength) ? openAdvice.responseLength : undefined;
+    applyLength.hidden = !length || length === currentResponseLength();
+    applyLength.disabled = chip.disabled || !!composer.pendingSubmission;
+    applyLength.textContent = length ? 'Use ' + responseLengthLabels[length].toLowerCase() + ' response length' : '';
   }
   checkEffort.disabled = checking || chip.disabled;
   if (chip.hidden && chipHadFocus) draftField.focus();
@@ -518,7 +550,7 @@ function openDetails(selected = false) {
   checkEffort.hidden = !!openAdvice || composer.assessmentTrigger !== 'manual';
   if (!openAdvice) {
     byId('effort-title').textContent = 'Mode suggestion';
-    effortModelUsed.hidden = summary.hidden = question.hidden = clarifyNext.hidden = apply.hidden = true;
+    effortModelUsed.hidden = summary.hidden = question.hidden = clarifyNext.hidden = apply.hidden = applyLength.hidden = true;
     details.hidden = false;
     renderAdvice();
     return;
@@ -528,7 +560,8 @@ function openDetails(selected = false) {
   const showPair = model && (selected || modelChange || (composer.mode === 'chat' && sessions.assessment.enabled));
   const recommendation = [showPair && model.name, effortLabels[openAdvice.effort]].filter(Boolean).join(' · ');
   byId('effort-title').textContent = openAdvice.effort
-    ? (selected ? 'Selected ' : 'Cona suggests ') + recommendation : 'Cona has a question';
+    ? (selected ? 'Selected ' : 'Cona suggests ') + recommendation
+    : openAdvice.question ? 'Cona has a question' : 'Cona suggests ' + responseLengthLabels[openAdvice.responseLength];
   summary.replaceChildren();
   effortModelUsed.textContent = sessions.assessment.enabled ? checkedModelLabel()
     : checks.result?.contextSource ? 'Checked using local rules and the attached brief' : 'Checked using local rules';
@@ -539,19 +572,25 @@ function openDetails(selected = false) {
   clarifyNext.textContent = composer.assessmentTrigger !== 'manual' ? 'Edit your draft to check it again.'
     : checkOnEnter.checked ? 'Edit your draft, then press Enter or select Check draft.'
     : 'Edit your draft, then select Check draft again.';
-  if (openAdvice.effort) {
-    const factors = openAdvice.factors ?? [];
+  if (!openAdvice.question) {
+    const effortAdvice = openAdvice.effort ? openAdvice : undefined;
+    const factors = effortAdvice?.factors ?? [];
     const explainsModelChoice = showPair && sessions.assessment.enabled &&
       composer.candidateModels.some(candidate => candidate.id !== composer.model.id);
     const reasons = explainsModelChoice ? [...new Set([openAdvice.reason, ...factors])] : factors;
     for (const [name, value] of [
-      ['Current effort', effortLabels[composer.effort] ?? 'Default'],
+      ...(openAdvice.effort ? [['Current effort', effortLabels[composer.effort] ?? 'Default']] : []),
+      ...(composer.mode === 'chat' && openAdvice.responseLength ? [
+        ['Current response length', responseLengthLabels[currentResponseLength()]],
+        ['Suggested response length', responseLengthLabels[openAdvice.responseLength]],
+      ] : []),
       ['Purpose', openAdvice.purpose],
-      ['Suggested action', openAdvice.interaction],
+      ['Suggested action', effortAdvice?.interaction],
       ['Work', openAdvice.work],
-      [explainsModelChoice ? 'Why this model and effort' : 'Why ' + effortLabels[openAdvice.effort],
+      [explainsModelChoice ? 'Why this model and effort' : openAdvice.effort ? 'Why ' + effortLabels[openAdvice.effort] : 'Reason',
         reasons.filter(Boolean).join(' • ') || openAdvice.reason],
     ]) {
+      if (!value) continue;
       const term = document.createElement('dt');
       const description = document.createElement('dd');
       const group = document.createElement('div');
@@ -771,6 +810,12 @@ apply.addEventListener('click', () => {
     announceSelection();
   }
 });
+applyLength.addEventListener('click', () => {
+  if (composer.applyResponseLength(openAdvice)) {
+    closeAdvice(true);
+    status.textContent = responseLengthLabels[composer.draftResponseLength] + ' response length selected for this draft.';
+  }
+});
 function checkSwitchedDraft() {
   if (!pendingSwitchCheck) return;
   if (pendingSwitchCheck.mode !== composer.mode || pendingSwitchCheck.draft !== composer.draft ||
@@ -805,7 +850,7 @@ checkEffort.addEventListener('click', async () => {
   if (openModeAdvice) {
     const focused = document.activeElement === checkEffort;
     openDetails();
-    if (focused && checkEffort.hidden) (apply.hidden ? applyMode : apply).focus();
+    if (focused && checkEffort.hidden) [apply, applyLength, applyMode].find(button => !button.hidden)?.focus();
   }
 });
 byId('unlink-correction').onclick = () => {

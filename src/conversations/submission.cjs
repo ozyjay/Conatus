@@ -1,4 +1,5 @@
 const { validImages } = require('./images.cjs');
+const { validResponseLength } = require('../../media/response-length.cjs');
 
 /** @typedef {{id: string} | null | undefined} SubmissionModel */
 
@@ -25,7 +26,8 @@ function submit(message, chatModel, codexModel, sessions, handover, beforeSend) 
   if (images !== undefined && !validImages(images)) return false;
 
   const mode = message.type === 'chatSend' ? 'chat' : 'codex';
-  const {workMode} = message;
+  const {workMode, responseLength} = message;
+  if (responseLength !== undefined && (mode !== 'chat' || !validResponseLength(responseLength))) return false;
   if (workMode !== undefined && (mode !== 'codex' || (workMode !== 'plan' && workMode !== 'goal'))) return false;
   const model = mode === 'chat' ? chatModel : codexModel;
   if (!model) return false;
@@ -42,6 +44,7 @@ function submit(message, chatModel, codexModel, sessions, handover, beforeSend) 
     sessions.chat.tasks?.().some(task => task.id === correction && task.summary);
   const options = { recommendation, applied, checkId, origin: context?.origin, ...(linked ? { correction } : {}),
     ...(workMode && {workMode}),
+    ...(responseLength && {responseLength}),
     ...(images && { images }),
     ...(override && {modelId:message.modelId}) };
   const accepted = sessions[mode].send(message.draft, message.effort, context?.attachment, undefined, options);

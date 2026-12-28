@@ -908,7 +908,7 @@ select {
 #effort-question { margin-top: 7px; }
 #mode-check-reason { margin-top: 7px; overflow-wrap: anywhere; }
 #apply-mode, #switch-and-check, #check-effort { width: 100%; margin-top: 7px; }
-#apply-effort { width: 100%; margin-top: 11px; }
+#apply-effort, #apply-response-length { width: 100%; margin-top: 11px; }
 
 @media (max-width: 225px) {
   :root { --gutter: 8px; }

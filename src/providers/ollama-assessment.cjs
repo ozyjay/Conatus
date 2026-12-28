@@ -30,7 +30,7 @@ async function listLocalModels() {
 const format = {
   type: 'object',
   properties: {
-    kind: { type: 'string', enum: ['recommend', 'clarify', 'none'] },
+    kind: { type: 'string', enum: ['recommend', 'clarify', 'none', 'length'] },
     interaction: { type:'string', enum:['discuss','inspect','execute'] },
     factors: { type:'array', maxItems:3, items:{type:'string'} },
     purpose: { type: 'string' },
@@ -39,8 +39,9 @@ const format = {
     modelId: { type: 'string' },
     reason: { type: 'string' },
     question: { type: 'string' },
+    responseLength: { type: 'string', enum: ['', 'concise', 'balanced', 'detailed'] },
   },
-  required: ['interaction','factors','kind', 'purpose', 'work', 'effort', 'modelId', 'reason', 'question'],
+  required: ['interaction','factors','kind', 'purpose', 'work', 'effort', 'modelId', 'reason', 'question', 'responseLength'],
   additionalProperties: false,
 };
 
@@ -130,7 +131,7 @@ async function assessWithOllama(model, input, signal) {
     throw new Error('Incomplete Ollama response.');
   }
   return {
-    ...parseAdvice(response.message.content, input.allowedEfforts, input.candidateModels),
+    ...parseAdvice(response.message.content, input.allowedEfforts, input.candidateModels, input.mode),
     requestedModel: { id: model, name: model },
     responseModel: response.model || model,
     contextTurns: input.history.length,

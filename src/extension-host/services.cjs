@@ -60,9 +60,9 @@ function createProviders(context, { post, log }) {
     get local() { return local; },
     get chatModel() { return local ?? assessment.chatModel; },
     get models() { return local ? (local.automatic ? [] : providers.localModels) : assessment.models; },
-    reply(model, history, effort, signal, delta, research, onUsage, review) {
-      if (!local) return assessment.reply(model, history, effort, signal, delta, research, onUsage, review);
-      return replyLocal(model, history, effort, signal, delta, research, assessment.responseLength, onUsage, review);
+    reply(model, history, effort, signal, delta, research, onUsage, review, responseLength = assessment.responseLength) {
+      if (!local) return assessment.reply(model, history, effort, signal, delta, research, onUsage, review, responseLength);
+      return replyLocal(model, history, effort, signal, delta, research, responseLength, onUsage, review);
     },
   };
 

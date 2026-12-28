@@ -1864,3 +1864,67 @@ test('Workflow usage groups retries and distinguishes absent and reset account r
   Reflect.deleteProperty(rows[0],'weekly');
   assert.match(render(),/M1 · Weekly change unavailable/);
 });
+
+test('Guide applies response length to one draft and rejects stale checks', async t => {
+  const {element, messages, receive, edit, sol} = await openSidebar(t, {chatgptTrigger:'manual', responseLength:'balanced'});
+  const chip = element('effort-check');
+  const apply = element('apply-response-length');
+  const submit = () => {
+    element('composer').dispatchEvent(new window.Event('submit'));
+    return messages.findLast(message => message.type === 'chatSend');
+  };
+  const acknowledge = (requestId, accepted) => receive({type:'submission', requestId, accepted});
+  function check() {
+    chip.click();
+    return messages.findLast(message => message.type === 'assessmentRequest')?.requestId;
+  }
+  async function advise(requestId) {
+    receive({type:'assessmentResult', requestId, result:{advice:{
+      effort:'high', responseLength:'concise', purpose:'Explain the decision.',
+      work:'Compare the evidence.', reason:'Verify the conclusion.',
+    }}});
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+
+  edit('Which option fits? Answer briefly.');
+  const beforeEdit = check();
+  edit('Which option fits the deadline? Answer briefly.');
+  await advise(beforeEdit);
+  assert.equal(chip.textContent, 'Check draft');
+
+  receive({type:'codexState', model:sol, entries:[], loading:false});
+  const beforeSwitch = check();
+  /** @type {HTMLInputElement} */ (document.querySelector('input[value="codex"]')).click();
+  await advise(beforeSwitch);
+  assert.equal(chip.textContent, 'Check draft');
+  /** @type {HTMLInputElement} */ (document.querySelector('input[value="chat"]')).click();
+
+  const pending = check();
+  const original = submit();
+  assert.equal(original?.effort, 'medium');
+  assert.equal(original?.responseLength, undefined);
+  acknowledge(original?.requestId, false);
+  await advise(pending);
+  chip.click();
+  assert.match(element('effort-summary').textContent ?? '', /Suggested response lengthConcise/);
+  apply.focus();
+  document.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  assert.equal(element('effort-details').hidden, true);
+  assert.equal(document.activeElement, chip);
+  chip.click();
+  apply.click();
+  assert.equal(element('response-length').value, 'balanced');
+  assert.equal(element('effort').value, 'medium');
+  assert.match(element('send').title, /Concise response/);
+  assert.equal(messages.some(message => message.type === 'composerPreference' && message.key === 'responseLength'), false);
+
+  const first = submit();
+  assert.equal(first?.responseLength, 'concise');
+  acknowledge(first?.requestId, false);
+  const retry = submit();
+  assert.equal(retry?.responseLength, 'concise');
+  acknowledge(retry?.requestId, true);
+  edit('Explain the trade-offs.');
+  assert.equal(submit()?.responseLength, undefined);
+});

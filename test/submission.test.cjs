@@ -22,6 +22,17 @@ test('ordinary Guide and Work messages dispatch directly without handover', () =
   }
 });
 
+test('only Guide submissions can carry a recognised response length', () => {
+  assert.equal(submit({...request, responseLength:'arbitrary'}, chat, codex, never), false);
+  assert.equal(submit({...request, type:'codexSend', modelId:codex.id, responseLength:'concise'}, chat, codex, never), false);
+  const sessions = {...never, chat:{send(draft, effort, attachment, task, options) {
+    assert.equal(effort, request.effort);
+    assert.equal(options.responseLength, 'concise');
+    return true;
+  }}};
+  assert.equal(submit({...request, responseLength:'concise'}, chat, codex, sessions), true);
+});
+
 test('image-only sends validate attachments at the host boundary', () => {
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAarVyFEAAAAASUVORK5CYII=';
   const message = {...request, draft:''};

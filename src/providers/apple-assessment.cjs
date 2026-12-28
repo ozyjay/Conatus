@@ -67,7 +67,7 @@ async function assess(input, signal) {
   const output = await runHelper(payload, signal);
   if (!output.startsWith('{')) throw Object.assign(new Error('Apple assessment failed.'), { code: output });
   return {
-    ...parseAdvice(output, input.allowedEfforts, input.candidateModels),
+    ...parseAdvice(output, input.allowedEfforts, input.candidateModels, input.mode),
     requestedModel: { id: model, name: model },
     responseModel: model,
     contextTurns: input.history.length,

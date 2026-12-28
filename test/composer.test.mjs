@@ -38,8 +38,27 @@ test('Chat assesses starter drafts, focused questions and decisions using Chat e
     draft: decision,
     mode: 'chat',
     model: { efforts: ['low', 'medium'] },
-  }), null);
+  })?.responseLength, 'balanced');
   assert.equal(assessDraft({ draft: 'Could you help me', mode: 'chat', model }), null);
+});
+
+test('Guide length rules account for the answer format independently of effort', () => {
+  const cases = [
+    ['Define caching.', 'concise', 'low'],
+    ['Summarise the conflicting findings briefly.', 'concise', 'high'],
+    ['Explain how caching reduces latency.', 'balanced', 'medium'],
+    ['Explain how caching reduces latency with a worked example.', 'detailed', 'medium'],
+  ];
+  for (const [draft, length, effort] of cases) {
+    const advice = assessDraft({draft, mode:'chat', model});
+    assert.equal(advice?.responseLength, length);
+    assert.equal(advice?.effort, effort);
+    assert.equal(assessDraft({draft, mode:'codex', model})?.responseLength, undefined);
+  }
+  const draft = 'Define caching.';
+  const replyOnly = assessDraft({draft, mode:'chat', model:{efforts:[]}});
+  assert.equal(replyOnly?.responseLength, 'concise');
+  assert.equal(replyOnly?.effort, undefined);
 });
 
 test('local Codex checks explain the work behind different kinds of requests', () => {

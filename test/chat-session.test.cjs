@@ -288,8 +288,8 @@ test('Continue restores a partial turn, preserves streamed progress and rejects 
   const failures = [];
   const connection = {
     chatModel: { id: 'model', efforts: ['low', 'high'] },
-    async reply(model, history, effort, signal, delta) {
-      calls.push({ history, effort });
+    async reply(model, history, effort, signal, delta, research, usage, review, responseLength) {
+      calls.push({ history, effort, responseLength });
       if (calls.length === 1) {
         delta(' a');
         throw new DOMException('Expired', 'TimeoutError');
@@ -299,7 +299,7 @@ test('Continue restores a partial turn, preserves streamed progress and rejects 
     },
   };
   const chat = new ChatSession(connection, () => {}, undefined, reason => failures.push(reason));
-  const entry = { draft: 'Explain', effort: 'low', reply: 'Make', status: 'failed', error: 'Failed' };
+  const entry = { draft: 'Explain', effort: 'low', responseLength:'detailed', reply: 'Make', status: 'failed', error: 'Failed' };
   chat.restoreConversation({ entries: [entry] });
   const request = { continuationId: chat.snapshot().continuationId, modelId: 'model', effort: 'high' };
   assert.equal(chat.continueReply({ ...request, modelId: 'old' }), false);
@@ -314,6 +314,7 @@ test('Continue restores a partial turn, preserves streamed progress and rejects 
   assert.equal(chat.continueReply({ ...request, continuationId: chat.snapshot().continuationId }), true);
   await new Promise(setImmediate);
   assert.equal(calls[1].effort, 'high');
+  assert.deepEqual(calls.map(call => call.responseLength), ['detailed', 'detailed']);
   assert.deepEqual(calls[1].history.slice(0, 2), [
     { role: 'user', content: 'Explain' }, { role: 'assistant', content: 'Make a' },
   ]);

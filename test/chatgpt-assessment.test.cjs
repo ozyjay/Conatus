@@ -23,6 +23,24 @@ test('a checker can name an alternate only with effort supported by that exact m
   assert.equal(parseAdvice(JSON.stringify({...advice, modelId:'', effort:'medium'}), ['medium']).advice.effort,'medium');
   assert.equal(parseAdvice(JSON.stringify({kind:'clarify',question:'Which outcome matters?'}),[]).outcome,'clarification');
 });
+test('checker response lengths are validated independently of the Guide model and effort', () => {
+  const recommendation = {kind:'recommend', effort:'high', responseLength:'concise',
+    purpose:'Resolve the decision.', work:'Compare the evidence.', reason:'The reasoning needs verification.'};
+  for (const [mode, length, expected] of [
+    ['chat', 'concise', 'concise'], ['chat', 'extra long', undefined], ['codex', 'concise', undefined],
+  ]) {
+    const result = parseAdvice(JSON.stringify({...recommendation, responseLength:length}), ['high'], [], mode);
+    assert.equal(result.advice?.effort, 'high');
+    assert.equal(result.advice?.responseLength, expected);
+  }
+  const lengthOnly = JSON.stringify({...recommendation, kind:'length', effort:''});
+  assert.deepEqual(parseAdvice(lengthOnly, [], [], 'chat').advice, {
+    responseLength:'concise', purpose:recommendation.purpose, work:recommendation.work, reason:recommendation.reason,
+  });
+  assert.throws(() => parseAdvice(lengthOnly, ['high'], [], 'chat'), {code:'invalid-assessment'});
+  assert.throws(() => parseAdvice(lengthOnly, [], [], 'codex'), {code:'invalid-assessment'});
+});
+
 const { resolveModel } = require('../src/codex/codex-session.cjs');
 
 test('manual catalogue refresh restores a returning Guide choice with its documented effort levels', async t => {
@@ -557,6 +575,10 @@ test('Chat response length guides prose independently of reasoning effort', asyn
     assert.doesNotMatch(body.instructions, /Plan title: .*\nGoal: /);
     assert.equal(body.reasoning.effort, 'high');
   }
+  await service.reply({id:'fixture'}, [], 'high', new AbortController().signal, undefined, undefined, undefined, undefined, 'concise');
+  assert.match(body?.instructions ?? '', /shortest useful/);
+  assert.equal(body?.reasoning.effort, 'high');
+  assert.equal(service.responseLength, 'detailed');
   await service.reply({id:'fixture'}, [], 'high', new AbortController().signal, undefined, undefined, undefined, {});
   assert.ok(body);
   assert.match(body.instructions,/reviewing completed Work/);

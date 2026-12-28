@@ -38,7 +38,7 @@ The extension builds from `src/extension.cjs` and the sidebar from `media/view.m
 
 The host entry point and its `src/extension-host/` factories compose host features. The sidebar entry point composes sidebar features. The dependency tests also check for property assignments in activation and the host service factories. Other modules may import within their feature, subject to the workflow and shared rules restrictions below. The `allowed` map lists permitted cross-feature dependencies. For example, Codex can use task evidence from Usage, while Usage cannot depend on Codex or workflow execution. Host features can share `src/errors.cjs`. Nested directories inherit their feature’s rules.
 
-The sidebar cannot import host code. The only host import from the sidebar is the shared local rules module `media/assessment/assessment.mjs`, available to assessment, messages, providers and Guide review. Keep that module independent of the DOM and other local modules.
+The sidebar cannot import host code. The host and sidebar share the local rules in `media/assessment/assessment.mjs` and the validation contracts for pasted images and Guide response length. Keep these modules independent of the DOM.
 
 Within `src/workflow/`, the `workflowImports` map restricts individual modules. The application wires the coordinators together. Neither coordinator can import the other. WorkflowCoordinator receives the store, review runner, verification function and live Git capability through application wiring. Pure transition and effort policies cannot import execution or persistence modules.
 
@@ -146,6 +146,8 @@ On Apple silicon with macOS 26 or later, the extension can launch a bundled Swif
 Ollama is an opt-in assessment provider. The extension host lists local models over loopback, checks the selected tag before each request and uses structured chat output. Both model providers use the same instructions and validate recommendations against the target model. Requests carry the selected Ollama model so a stale check cannot cross providers. Provider errors leave Send available.
 
 Treat assessment as separate from a user-sent turn. Its inputs include the current draft, the active mode, any expressly attached context and the destination's supported capabilities. For model-based assessment, the extension host also supplies up to four completed user and assistant exchanges from the shared conversation. Guide checks exclude reviewed Work turns. Task preview checks use the reviewed destination thread. Each message excerpt is capped at 1,000 characters. Advice includes the purpose, work, a supported model and effort, and a short reason. A missing decision can produce a focused question. An incomplete draft can produce no suggestion.
+
+Guide advice can include one of the three response lengths independently of model and effort. Applying it commits an override for the draft. The host validates the override before submission and uses it for that Guide reply and any continuation. Ordinary Guide turns use the saved preference.
 
 Debounce automatic assessment. On-demand assessment runs when the user presses **Check draft**. Tie each result to the draft, mode, model, trigger and completed history that produced it. Streaming updates leave that history snapshot intact until the turn completes. A send action takes the committed selector value independently of assessment.
 

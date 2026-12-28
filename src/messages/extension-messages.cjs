@@ -1,4 +1,5 @@
 const { assessmentTriggers } = require('../assessment/assessment-host.cjs');
+const { validResponseLength } = require('../../media/response-length.cjs');
 const preferencePrefix = 'composer.';
 
 function composerPreferences(storage) {
@@ -15,7 +16,7 @@ function validPreference(key, value) {
   if (key === 'intensity') return ['rich','subtle'].includes(value);
   if (key === 'font') return ['comic', 'vscode', 'system', 'serif', 'mono'].includes(value);
   if (key === 'fontSize') return ['auto', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22'].includes(value);
-  if (key === 'responseLength') return ['concise', 'balanced', 'detailed'].includes(value);
+  if (key === 'responseLength') return validResponseLength(value);
   if (key === 'selection') return ['manual', 'recommendations'].includes(value);
   if (key === 'checkOnEnter') return typeof value === 'boolean';
   if (['localTrigger', 'chatgptTrigger', 'ollamaTrigger', 'appleTrigger'].includes(key)) return assessmentTriggers.includes(value);

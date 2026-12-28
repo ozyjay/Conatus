@@ -53,6 +53,7 @@ export function createDraftController({ composer, sessions, checks, handover, ne
       }),
       draft: turn.draft,
       effort: turn.effort,
+      ...(turn.responseLength && {responseLength:turn.responseLength}),
     });
     return true;
   }

@@ -1,9 +1,14 @@
+import { validResponseLength } from '../response-length.cjs';
+
 /** @typedef {import('../assessment/assessment.mjs').Advice} Advice */
+/** @typedef {import('../assessment/assessment.mjs').ResponseLength} ResponseLength */
 /** @typedef {{id?:string, name?:string, defaultEffort:string, efforts:string[]}} Model */
 /** @typedef {{mode:string, model:Model, draft:string, modelOverride?:boolean, candidateModels?:Model[]}} Draft */
 
 export class Composer {
   draft = '';
+  /** @type {ResponseLength | undefined} */
+  draftResponseLength;
   /** @type {{url:string, size:number}[]} */
   images = [];
   /** @type {Advice | null} */
@@ -15,7 +20,7 @@ export class Composer {
   effortRevision = 0;
   /** @type {{id:string} | undefined} */
   correction;
-  /** @type {{requestId:number, turn:{mode:string, draft:string, effort:string, modelId?:string, baseModelId?:string},
+  /** @type {{requestId:number, turn:{mode:string, draft:string, effort:string, modelId?:string, baseModelId?:string, responseLength?:ResponseLength},
    *   images:{url:string, size:number}[], attachmentId?:string, correction?:{id:string}, revision:number, effortRevision:number} | undefined} */
   pendingSubmission;
 
@@ -45,6 +50,7 @@ export class Composer {
     if (mode !== this.mode) this.correction = undefined;
     this.mode = mode;
     this.baseModel = model;
+    this.draftResponseLength = undefined;
     this.draftModel = undefined;
     this.candidateModels = candidateModels;
     this.effort = model.efforts.includes(effort) ? effort : model.defaultEffort;
@@ -79,6 +85,7 @@ export class Composer {
   /** @param {string} draft */
   edit(draft) {
     this.draft = draft;
+    this.draftResponseLength = undefined;
     this.revision++;
     this.scheduleAssessment();
   }
@@ -123,6 +130,20 @@ export class Composer {
     return true;
   }
 
+  /** @param {Advice | null} advice */
+  applyResponseLength(advice) {
+    if (this.mode !== 'chat' || this.pendingSubmission || advice !== this.advice ||
+        !advice?.responseLength || !validResponseLength(advice.responseLength)) return false;
+    this.draftResponseLength = advice.responseLength;
+    this.onChange();
+    return true;
+  }
+
+  resetResponseLength() {
+    this.draftResponseLength = undefined;
+    this.onChange();
+  }
+
   /** @param {string | undefined} id */
   setCorrection(id) {
     // Re-linking the same task is a new selection, even while Send is pending.
@@ -133,6 +154,7 @@ export class Composer {
   /** @param {{url:string, size:number}[]} images */
   setImages(images) {
     this.images = images;
+    this.draftResponseLength = undefined;
     this.scheduleAssessment();
   }
 
@@ -140,7 +162,8 @@ export class Composer {
   prepareSubmission(requestId, { draft, attachmentId } = { draft: this.draft }) {
     if (this.pendingSubmission || (!this.draft.trim() && !this.images.length)) return null;
     const turn = { mode: this.mode, draft, effort: this.effort, ...(this.model.id !== undefined && {modelId:this.model.id}),
-      ...(this.draftModel && {baseModelId:this.baseModel.id}) };
+      ...(this.draftModel && {baseModelId:this.baseModel.id}),
+      ...(this.mode === 'chat' && this.draftResponseLength && {responseLength:this.draftResponseLength}) };
     this.pendingSubmission = {
       requestId, turn, attachmentId, images: this.images, correction: this.correction,
       revision: this.revision, effortRevision: this.effortRevision,
@@ -155,6 +178,7 @@ export class Composer {
     if (!submission || !accepted) return;
 
     const { revision, effortRevision, correction } = submission;
+    this.draftResponseLength = undefined;
     this.images = this.images.filter(image => !submission.images.includes(image));
     const correctionConsumed = !!correction && correction === this.correction;
     if (correctionConsumed) this.correction = undefined;
@@ -204,7 +228,8 @@ export class Composer {
     if (advice?.question) this.advice = advice;
     else if (advice?.effort && this.recommendedModel(advice)?.efforts.includes(advice.effort)) {
       this.advice = advice.modelId || !model.id ? advice : {...advice, modelId:model.id};
-    }
+    } else if (this.mode === 'chat' && advice?.responseLength && !advice.effort &&
+        validResponseLength(advice.responseLength)) this.advice = advice;
     this.assessmentState = this.advice ? 'ready' : 'noAdvice';
     this.onChange();
     return this.advice;

@@ -11,9 +11,11 @@ export const effortLabels = {
 };
 
 /**
+ * @typedef {import('../response-length.cjs').ResponseLength} ResponseLength
  * @typedef {{effort:string, purpose:string, work:string, reason:string, question?:never,
- *   factors?:string[], interaction?:string, modelId?:string}} Recommendation
- * @typedef {Recommendation | {question:string, effort?:never, purpose?:never, work?:never, reason?:never, modelId?:never}} Advice
+ *   factors?:string[], interaction?:string, modelId?:string, responseLength?:ResponseLength}} Recommendation
+ * @typedef {{responseLength:ResponseLength, effort?:never, question?:never, modelId?:never, purpose:string, work:string, reason:string}} LengthRecommendation
+ * @typedef {Recommendation | LengthRecommendation | {question:string, effort?:never, purpose?:never, work?:never, reason?:never, modelId?:never, responseLength?:never}} Advice
  */
 
 /** @param {string} effort @param {string} purpose @param {string} work @param {string} reason */
@@ -54,7 +56,7 @@ function compare(prompt) {
     'The comparison calls for judgement about which differences matter.');
 }
 
-/** @param {string} prompt @returns {Advice | null} */
+/** @param {string} prompt @returns {Recommendation | Extract<Advice, {question:string}> | null} */
 function assessChat(prompt) {
   if (/^(?:draft|write|compose) (?:an? |the )?(?:email|message|letter|reply|outline|report|post)[.!?]?$/i.test(prompt)) {
     return { question: 'What should the draft accomplish, and who will read it?' };
@@ -182,7 +184,7 @@ export function draftObservations(draft) {
   return observations;
 }
 
-/** @param {string} prompt @returns {Advice | null} */
+/** @param {string} prompt @returns {Recommendation | Extract<Advice, {question:string}> | null} */
 function assessCodex(prompt) {
   if (/^(?:implement|do) (?:it|this|that)[.!]?$/i.test(prompt)) return null;
   if (vagueTarget.test(prompt)) return { question: 'What behaviour do you expect, and what happens today?' };
@@ -327,6 +329,17 @@ function assessCodex(prompt) {
   return null;
 }
 
+/** @param {string} prompt @returns {ResponseLength} */
+function guideResponseLength(prompt) {
+  const concise = /\b(?:briefly|concisely|in (?:a few|one|two|three|[1-3]) sentences?|one[- ]line (?:answer|summary)|short (?:answer|summary|reply|update)|just (?:give me|tell me))\b/i;
+  const detailed = /\b(?:in detail|in depth|step[- ]by[- ]step|(?:detailed|comprehensive) (?:analysis|explanation|guide|plan|review|walkthrough)|with (?:(?:a|an) )?(?:worked )?examples?)\b/i;
+  if (concise.test(prompt)) return 'concise';
+  if (detailed.test(prompt)) return 'detailed';
+  if (/^(?:define\b|what does .+ mean[?.!]*$|what (?:is|are) (?:an? )?[\w-]+(?: [\w-]+){0,2}[?.!]*$|(?:summari[sz]e|condense|shorten|recap|extract)\b)/i.test(prompt) &&
+      !/\b(?:conflicting|contradictory|reconcile|assess the evidence)\b/i.test(prompt)) return 'concise';
+  return 'balanced';
+}
+
 /**
  * @param {{draft:string, mode:string, model:{efforts:string[], defaultEffort?:string, id?:string}, access?:{web?:boolean,files?:boolean},
  *   history?:{assistant:string}[], automatic?:boolean}} context
@@ -384,7 +397,10 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
   const effort = mode === 'chat' && model.efforts.includes('on')
     ? (result.effort === 'low' && model.efforts.includes('off') ? 'off' : 'on')
     : result.effort;
-  return model.efforts.includes(effort) ? {...result, effort} : null;
+  const responseLength = mode === 'chat' ? guideResponseLength(prompt) : undefined;
+  if (model.efforts.includes(effort)) return {...result, effort, ...(responseLength && {responseLength})};
+  if (!responseLength) return null;
+  return {purpose:result.purpose, work:result.work, reason:result.reason, responseLength};
 }
 
 // This describes a possible next action. Only the composer can select a destination.

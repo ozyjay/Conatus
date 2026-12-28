@@ -1,3 +1,4 @@
+const { validResponseLength } = require('../../media/response-length.cjs');
 const { randomUUID } = require('node:crypto');
 const { Research } = require('../workspace/research.cjs');
 const { OpenAI } = require('openai');
@@ -238,6 +239,7 @@ class ChatSession {
         entry.imageCount = images.length;
         this.#recentImages = {entryId:entry.id, modelId:model.id, urls:images};
       }
+      if (validResponseLength(options.responseLength)) entry.responseLength = options.responseLength;
       entry.startedAt = this.nextConversationTurn?.() ?? Date.now();
       this.entries.push(entry);
     }
@@ -329,7 +331,7 @@ class ChatSession {
         usage.push(u);
         this.tokenUsage = aggregateUsage(usage);
         this.#scheduleStreamUpdate();
-      }, review);
+      }, review, validResponseLength(entry.responseLength) ? entry.responseLength : undefined);
       signal.throwIfAborted();
       if (research?.publicSearchOutcome === 'empty') entry.searchNotice = searchEmpty;
       if (research?.publicSearchOutcome === 'rejected') entry.searchNotice = searchNotRun;
