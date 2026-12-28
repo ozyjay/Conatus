@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createConversationHandlers } = require('../src/messages/conversation-handlers.cjs');
 const {qwenProfiles, workProfile} = require('../src/providers/local-routing.cjs');
-const { createProviderHandlers } = require('../src/messages/provider-handlers.cjs');
+const { createProviderHandlers, localCheckerPreference, restoreLocalChecker, localCheckerKey } = require('../src/messages/provider-handlers.cjs');
 const { createMessageHandler } = require('../src/messages/extension-messages.cjs');
 const { createAssessments } = require('../src/assessment/assessment-host.cjs');
 
@@ -20,7 +20,7 @@ function fixture(overrides = {}) {
   const post = message => posted.push(message);
   const cancelAssessment = reason => cancelled.push(reason);
   const deps = {
-    post, cancelAssessment, globalState: storage(), workspaceState: storage(),
+    post, cancelAssessment, globalState: storage(), workspaceState: storage(), saveLocalChecker: assert.fail,
     providers: {}, connection: { chatModel: { id: 'guide' } },
     sessions: {
       chat: { send(draft, effort) { sent.push(['chat', draft, effort]); return true; } },
@@ -162,11 +162,12 @@ test('request cancellation and disabling Effort Check abort real pending checks 
 
 test('a stale picker cannot change the checker and local mode requires a local checker', async () => {
   let current = true;
-  const requests = [];
+  const requests = [], saved = [];
   const { receive, cancelled, providers } = fixture({
     providers: { local: { tag: 'local' } }, isCurrent: () => current,
     window: { showQuickPick: async () => 'tiny', showWarningMessage: assert.fail },
     listLocalModels: async () => ['tiny'],
+    saveLocalChecker: async choice => { saved.push(choice); },
     checks: { assess: m => requests.push(m.requestId), cancelAssessment: reason => cancelled.push(reason) },
   });
   const pending = receive({ type: 'chooseOllama' });
@@ -177,9 +178,10 @@ test('a stale picker cannot change the checker and local mode requires a local c
   current = true;
   await receive({ type: 'chooseOllama' });
   receive({ type: 'assessmentRequest', requestId: 2 });
-  receive({ type: 'assessmentDisable' });
+  await receive({ type: 'assessmentDisable' });
   receive({ type: 'assessmentRequest', requestId: 3 });
   assert.deepEqual(requests, [2]);
+  assert.deepEqual(saved, [{provider:'ollama',model:'tiny'}, {provider:'rules'}]);
   assert.deepEqual(cancelled, ['Ollama model changed', 'assessment disabled']);
 });
 
@@ -208,14 +210,28 @@ test('selecting automatic Qwen4 saves the Guide profile and connects Work with t
   });
 });
 
-test('local Effort Check provider and model restore from the profile and Reset clears them', async () => {
-  const {restoreLocalChecker,localCheckerKey} = require('../src/messages/provider-handlers.cjs');
-  const {receive,globalState,posted} = fixture({
+test('local Effort Check selection follows the profile across extension storage keys', async () => {
+  const settings = storage();
+  const createPreference = globalState => localCheckerPreference({
+    globalState, read:() => settings.get(localCheckerKey), write:value => settings.update(localCheckerKey, value), warn:assert.fail,
+  });
+  const previous = storage();
+  const apple = {supported:true, model:'Apple Foundation Models'};
+  await previous.update(localCheckerKey, {provider:'apple'});
+  const selected = createPreference(previous);
+  assert.equal(restoreLocalChecker(selected.restore(),apple,assert.fail)?.provider,'apple');
+  await Promise.resolve();
+  assert.equal(previous.get(localCheckerKey),undefined);
+
+  const reinstalled = createPreference(storage());
+  assert.deepEqual(reinstalled.restore(),{provider:'apple'});
+  const {receive,posted} = fixture({
     window:{showQuickPick:async () => 'local-checker',showWarningMessage:assert.fail},
     listLocalModels:async () => ['local-checker'],
+    saveLocalChecker: reinstalled.save,
   });
   await receive({type:'chooseOllama'});
-  const saved = globalState.get(localCheckerKey);
+  const saved = selected.restore();
   assert.deepEqual(saved,{provider:'ollama',model:'local-checker'});
   const inputs = {draft:'Explain the result'};
   const signal = new AbortController().signal;
@@ -229,7 +245,8 @@ test('local Effort Check provider and model restore from the profile and Reset c
   assert.equal(checker.assess(inputs,signal),'checked');
   assert.equal(restoreLocalChecker({provider:'apple'},{supported:false},assert.fail),undefined);
   await receive({type:'assessmentDisable'});
-  assert.equal(globalState.get(localCheckerKey),undefined);
+  assert.deepEqual(selected.restore(),{provider:'rules'});
+  assert.equal(restoreLocalChecker(selected.restore(),apple,assert.fail),undefined);
   assert.deepEqual(posted,['assessment state','assessment state']);
 });
 

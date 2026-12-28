@@ -77,7 +77,7 @@ After **Clarify goal**, answer the question in the draft to get fresh advice. In
 
 When an on-demand local rules check finds no supported suggestion, a visible message replaces the button. Editing the draft brings back **Check draft**. Send remains available with the selected effort.
 
-**Choose Ollama model…** opens a picker for installed local models. Ollama checks use the same draft, history and attachment as ChatGPT checks. They start on demand and remember their timing separately. Switching providers or models clears pending advice. The selected Ollama model is restored from your VS Code profile. Choose **Use local rules** to return to built-in checks.
+**Choose Ollama model…** opens a picker for installed local models. Ollama checks use the same draft, history and attachment as ChatGPT checks. They start on demand and remember their timing separately. Switching providers or models clears pending advice. Conatus saves your local checker choice and Ollama model in your VS Code profile’s user settings on this machine. Choose **Use local rules** to return to built-in checks.
 
 On supported Macs, **Use Apple Foundation Models** checks system availability before enabling on-device assessment. It starts on demand and remembers its own timing and provider choice. The helper uses the same context as other model checks, with local rules as a classification hint.
 

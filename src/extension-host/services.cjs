@@ -13,7 +13,7 @@ const { TaskCoordinator } = require('../workflow/tasks.cjs');
 const { Handover } = require('../handover/handover.cjs');
 const { ConversationStore } = require('../conversations/conversation-store.cjs');
 const { ConversationStream } = require('../conversations/conversation-stream.cjs');
-const { restoreLocalChecker, restoreModeChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, modeCheckerKey } = require('../messages/provider-handlers.cjs');
+const { localCheckerPreference, restoreLocalChecker, restoreModeChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, modeCheckerKey } = require('../messages/provider-handlers.cjs');
 const { preferencePrefix } = require('../messages/extension-messages.cjs');
 const { locateCodex, localWorkspace } = require('../runtime/runtime-host.cjs');
 const { createGuideFileEdits } = require('../workspace/guide-file-edits.cjs');
@@ -21,9 +21,17 @@ const { createGuideFileEdits } = require('../workspace/guide-file-edits.cjs');
 const trustedWorkspace = () => vscode.workspace.isTrusted && localWorkspace();
 const warn = message => void vscode.window.showWarningMessage(message);
 
-function createProviders(context, { post, log }) {
+function createProviders(context, { post, log, cancelCheck }) {
+  const settings = () => vscode.workspace.getConfiguration('conatus');
+  const readLocalChecker = () => settings().inspect(localCheckerKey)?.globalValue;
+  const preference = localCheckerPreference({
+    globalState: context.globalState,
+    read: readLocalChecker,
+    write: value => settings().update(localCheckerKey, value, vscode.ConfigurationTarget.Global),
+    warn: () => warn('Could not save the Effort Check provider.'),
+  });
   let local = context.workspaceState.get(localKey);
-  let localChecker = restoreLocalChecker(context.globalState.get(localCheckerKey),apple,assessWithOllama);
+  let localChecker = restoreLocalChecker(preference.restore(), apple, assessWithOllama);
   const providers = {
     localModels: [],
     modeChecker: restoreModeChecker(context.globalState.get(modeCheckerKey), apple, checkModeWithOllama),
@@ -56,6 +64,15 @@ function createProviders(context, { post, log }) {
     responseLength: context.globalState.get(preferencePrefix + 'responseLength', 'balanced'),
     log: (event, details) => log.info(event, details),
   });
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+    if (!event.affectsConfiguration('conatus.' + localCheckerKey)) return;
+    const checker = restoreLocalChecker(readLocalChecker(), apple, assessWithOllama);
+    if (checker?.provider === localChecker?.provider && checker?.model === localChecker?.model) return;
+    cancelCheck('Effort Check provider changed');
+    localChecker = checker;
+    if (checker) assessment.disable();
+    else publishAssessment();
+  }));
   const connection = {
     get local() { return local; },
     get chatModel() { return local ?? assessment.chatModel; },
@@ -66,7 +83,7 @@ function createProviders(context, { post, log }) {
     },
   };
 
-  return { auth, providers, accessKey, assessment, connection, publishAssessment };
+  return { auth, providers, accessKey, assessment, connection, publishAssessment, saveLocalChecker: preference.save };
 }
 
 function createSessions(context, resolver, log, { connection, accessKey, metrics, post, saveChat, saveWork, conversation, workRequests }) {
@@ -101,8 +118,8 @@ function createSessions(context, resolver, log, { connection, accessKey, metrics
   return { sessions: { chat, codex }, publish };
 }
 
-function createExtensionServices(context, resolver, log, { post, postUsage, workRequests }) {
-  const providerServices = createProviders(context, { post, log });
+function createExtensionServices(context, resolver, log, { post, postUsage, workRequests, cancelCheck }) {
+  const providerServices = createProviders(context, { post, log, cancelCheck });
   const { workspaceState } = context;
   for (const key of ['conversations.chat', 'conversations.codex', 'conversationLinks', 'codex.taskJournal']) {
     if (workspaceState.get(key) !== undefined)

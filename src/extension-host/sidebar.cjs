@@ -23,7 +23,7 @@ function createSidebarState() {
 
 function createSidebarProvider(context, sidebar, log, services, account) {
   const { chat, session, tasks, handover, conversation, codexStore, assessment, metrics, sessions,
-    connection, publish, publishAssessment, accessKey, providers, workRequests } = services;
+    connection, publish, publishAssessment, accessKey, providers, workRequests, saveLocalChecker } = services;
   const { signInCodex, connectChatGPT, manageUsage, isSigningOut } = account;
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   return {
@@ -46,7 +46,7 @@ function createSidebarProvider(context, sidebar, log, services, account) {
         isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
       });
       const providerHandlers = createProviderHandlers({
-        providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
+        providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState, saveLocalChecker,
         publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
         window: vscode.window, progressLocation:vscode.ProgressLocation.Notification, apple, listLocalModels, localChatModel,
         assessWithOllama, checkModeWithOllama, qwenProfiles, workProfile,

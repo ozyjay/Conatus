@@ -31,6 +31,18 @@
           "default": "",
           "scope": "machine",
           "description": "Absolute Codex executable override, including prereleases. Automatic discovery uses stable releases only, trying standalone installations, the official Codex extension and then the verified cache."
+        },
+        "conatus.effortCheck.localChecker": {
+          "type": ["object", "null"],
+          "default": null,
+          "scope": "machine",
+          "description": "Local provider for Effort Check. Change it from Effort Check in the Conatus sidebar.",
+          "additionalProperties": false,
+          "required": ["provider"],
+          "properties": {
+            "provider": {"type": "string", "enum": ["rules", "apple", "ollama"]},
+            "model": {"type": "string", "description": "Installed Ollama model tag when the provider is Ollama."}
+          }
         }
       }
     },

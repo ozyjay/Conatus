@@ -18,7 +18,7 @@ function activate(context) {
   });
   const cancelCheck = reason => sidebar.cancelAssessment?.(reason);
   const services = createExtensionServices(context, resolver, log, {
-    post, workRequests,
+    post, workRequests, cancelCheck,
     postUsage: data => { if (sidebar.showingMetrics && sidebar.view?.visible) post(data); },
   });
   const { auth, chat, session, assessment, metrics, connection, providers } = services;

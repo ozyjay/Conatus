@@ -7,6 +7,18 @@ const localCheckerKey = 'effortCheck.localChecker';
 const modeCheckerKey = 'modeCheck.localChecker';
 const consentKey = 'chatgpt.privacy.v3';
 
+function localCheckerPreference({globalState, read, write, warn}) {
+  const save = selection => write(selection).then(undefined, warn);
+  function restore() {
+    const configured = read();
+    if (configured !== undefined) return configured;
+    const previous = globalState.get(localCheckerKey);
+    if (previous) void write(previous).then(() => globalState.update(localCheckerKey, undefined)).then(undefined, warn);
+    return previous;
+  }
+  return {restore, save};
+}
+
 function restoreLocalChecker(saved, apple, assessWithOllama) {
   if (saved?.provider === 'apple' && apple.supported)
     return {provider:'apple', model:apple.model, assess:apple.assess};
@@ -28,6 +40,7 @@ function restoreModeChecker(saved, apple, checkModeWithOllama) {
 
 function createProviderHandlers({
   providers, assessment, checks, sessions, conversation, handover, globalState, workspaceState,
+  saveLocalChecker,
   publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
   window, progressLocation, apple, listLocalModels, localChatModel, assessWithOllama, checkModeWithOllama, qwenProfiles, workProfile,
 }) {
@@ -81,10 +94,6 @@ function createProviderHandlers({
   function enableChecks() {
     if (providers.checker || providers.local || isSigningOut()) return;
     return connectChatGPT(true);
-  }
-  function saveLocalChecker(checker) {
-    return globalState.update(localCheckerKey,checker).then(undefined,
-      () => window.showWarningMessage('Could not save the Effort Check provider.'));
   }
   async function chooseLocalModel(provider) {
     if (choosingModel || assessment.assessmentEnabled || assessment.connection) return;
@@ -269,7 +278,7 @@ function createProviderHandlers({
       if (providers.checker) {
         providers.checker = undefined;
         publishAssessment();
-        return saveLocalChecker(undefined);
+        return saveLocalChecker({provider:'rules'});
       }
       if (assessment.connection) assessment.cancelConnection();
       assessment.disable();
@@ -288,4 +297,4 @@ function createProviderHandlers({
   };
 }
 
-module.exports = { createProviderHandlers, restoreLocalChecker, restoreModeChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, modeCheckerKey, consentKey };
+module.exports = { createProviderHandlers, localCheckerPreference, restoreLocalChecker, restoreModeChecker, assessmentModelKey, chatModelKey, codexModelKey, localKey, localCheckerKey, modeCheckerKey, consentKey };
