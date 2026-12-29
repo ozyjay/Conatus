@@ -7,15 +7,10 @@ die() {
 }
 
 usage='Usage: npm run release -- [--stable] [patch|minor|major|current]
-The default is a patch pre-release. Use --stable for the stable channel.
+The default is a patch release on the stable channel.
 Use current to publish the existing version.'
-pre_release=true
-channel=pre-release
 retry='npm run release -- current'
 if [[ ${1:-} == --stable ]]; then
-  pre_release=false
-  channel=stable
-  retry='npm run release -- --stable current'
   shift
 fi
 if [[ ${1:-} == --help ]]; then
@@ -58,7 +53,7 @@ if ! git -c push.followTags=false push origin "$commit:refs/heads/main"; then
   die "Push failed. Resolve the Git error, then retry with $retry."
 fi
 if ! gh workflow run publish.yml --repo "$repository" --ref main \
-  -f "version=$version" -f "commit=$commit" -f "pre_release=$pre_release" -f publish=true; then
+  -f "version=$version" -f "commit=$commit" -f pre_release=false -f publish=true; then
   die "Dispatch failed for $version. Check the Actions page, then use $retry if no run was created."
 fi
-printf 'Requested Marketplace publishing for %s on the %s channel. Follow it at https://github.com/%s/actions/workflows/publish.yml\n' "$version" "$channel" "$repository"
+printf 'Requested Marketplace publishing for %s on the stable channel. Follow it at https://github.com/%s/actions/workflows/publish.yml\n' "$version" "$repository"

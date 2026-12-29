@@ -68,8 +68,8 @@ With the GitHub CLI signed in, run the following from a clean `main` checkout th
 npm run release
 ```
 
-This bumps the patch version, commits the two package manifests, pushes `main` and dispatches the publishing workflow for that commit. The default channel is pre-release. Use `npm run release -- --stable` for the stable channel. Pass `minor` or `major` after `--` to choose another bump. If you use `--stable`, put it before the bump type.
+This bumps the patch version, commits the two package manifests, pushes `main` and dispatches the publishing workflow for a stable release. Pass `minor` or `major` after `--` to choose another bump. The older `--stable` flag is still accepted before the bump type.
 
-To publish a version you have already committed or to retry a failed release after checking the Actions run, use `npm run release -- current` for pre-release or `npm run release -- --stable current` for stable.
+To publish a version you have already committed or to retry a failed stable release after checking the Actions run, use `npm run release -- current`.
 
-In **Actions → Marketplace release → Run workflow**, select `main` and enter the version from `package.json`. Leave **Publish** clear to check and build the portable and Apple silicon VSIX files. Select **Publish** to upload both builds. The **Publish to the pre-release channel** option defaults to on. For a stable release, commit a fresh version and clear that option. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=crunchycodes.conatus) after the workflow succeeds.
+In **Actions → Marketplace release → Run workflow**, select `main` and enter the version from `package.json`. Leave **Publish** clear to check and build the portable and Apple silicon VSIX files. Select **Publish** to upload both builds. For a pre-release, select **Publish to the pre-release channel** explicitly. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=crunchycodes.conatus) after the workflow succeeds.
